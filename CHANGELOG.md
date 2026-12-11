@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.99.0
+
+- Support optional `mail.domainProfiles` in `arcane.config.json` to map
+  lowercase sender domains to named Resend credential profiles in
+  `.arcane.env.json` (`mail.profiles[name].apiKey`, with existing
+  `MAIL_PROFILES[name].RESEND_API_KEY` fallback) for `arcane mail serve`.
+- Validate and load the default/selected `mail` credential plus every mapped
+  profile at `mail serve` startup, failing fast with
+  `ARCANE_PREREQUISITE_MISSING` naming any missing or empty mapped profile
+  before binding, without exposing provider API keys.
+- Route each `POST /v1/mail` request by extracting the sender domain
+  case-insensitively from the effective `from` address (`Display Name <user@domain>`
+  or bare `user@domain`), authenticating with the matching profile key or falling
+  back to the default/selected key when unmatched or omitted. Preserve existing
+  single-key behavior when `domainProfiles` is omitted and keep
+  `arcane mail key set|status|delete [profile]` unchanged.
+
 ## 0.98.0
 
 - Add public `packageApp({moduleFormat: 'embedded'})` output for browser folders

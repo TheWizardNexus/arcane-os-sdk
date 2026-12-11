@@ -314,7 +314,7 @@ test('mail gateway exposes an exact, credential-free lifecycle contract',async f
     assert.equal(new URL(instance.origin).protocol, 'http:');
     assert.equal(instance.server.timeout,0);
     assert.equal(instance.closed,instance.lifecycle);
-    for(const secretProperty of ['apiKey','subscriptionKey','from','recipientAllowlist','allowedOrigins']){
+    for(const secretProperty of ['apiKey','domainApiKeys','subscriptionKey','from','recipientAllowlist','allowedOrigins']){
         assert.equal(Object.hasOwn(instance,secretProperty),false);
     }
     const firstClose=instance.close();
@@ -1419,4 +1419,193 @@ test('closing the gateway aborts active provider work and drains lifecycle',asyn
     assert.equal(result.body.status,'delivery_uncertain');
     await firstClose;
     await instance.lifecycle;
+});
+
+test('mail gateway routes Resend API keys by effective From domain with case-insensitive matching and default fallback',async function testDomainApiKeyRouting(t){
+    const precrisisKey='re_synthetic_precrisis_gateway_key';
+    const alertsKey='re_synthetic_alerts_gateway_key';
+    const providerCalls=[];
+    const events=[];
+    const originalConsoleError=console.error;
+    const loggedErrors=[];
+    console.error=function captureConsoleError(...args){
+        loggedErrors.push(args.map(value=>typeof value==='string'?value:JSON.stringify(value)).join(' '));
+    };
+    t.after(function restoreConsoleError(){
+        console.error=originalConsoleError;
+    });
+
+    const instance=await startGateway(t,{
+        from:undefined,
+        domainApiKeys:{
+            'Mail.PreCrisis.AI':precrisisKey,
+            'alerts.example.test':alertsKey
+        },
+        onEvent:function captureRoutingEvent(event){
+            events.push(event);
+            if(event.type==='mail.provider.started'&&event.report?.subject==='Trigger observer error'){
+                throw new Error('Synthetic observer failure.');
+            }
+        },
+        fetchImpl:async function captureRoutedResendCall(url,options){
+            providerCalls.push({
+                url,
+                authorization:options.headers.Authorization,
+                body:JSON.parse(options.body)
+            });
+            if(JSON.parse(options.body).subject==='Trigger Resend rejection'){
+                return jsonResponse({name:'validation_error',message:'Domain test rejection.'},{status:422});
+            }
+            return defaultFetch();
+        }
+    });
+
+    const cases=[
+        {
+            name:'display-name From',
+            from:'PreCrisis <session@mail.precrisis.ai>',
+            expectedKey:precrisisKey
+        },
+        {
+            name:'display-name with @ and mixed-case domain',
+            from:'"PreCrisis @ HQ" <Clinical@Mail.PreCrisis.AI>',
+            expectedKey:precrisisKey
+        },
+        {
+            name:'bare From',
+            from:'urgent@mail.precrisis.ai',
+            expectedKey:precrisisKey
+        },
+        {
+            name:'bare uppercase From',
+            from:'SUPPORT@ALERTS.EXAMPLE.TEST',
+            expectedKey:alertsKey
+        },
+        {
+            name:'unmatched domain falls back to default',
+            from:'TWiN <connect@mail.thewizardnexus.com>',
+            expectedKey:API_KEY
+        },
+        {
+            name:'missing From falls back to default',
+            from:undefined,
+            expectedKey:API_KEY
+        },
+        {
+            name:'malformed From falls back to default',
+            from:'Display Name without-brackets@mail.precrisis.ai',
+            expectedKey:API_KEY
+        },
+        {
+            name:'observer error keeps secrets out of logs and events',
+            from:'PreCrisis <session@mail.precrisis.ai>',
+            subject:'Trigger observer error',
+            expectedKey:precrisisKey
+        },
+        {
+            name:'provider rejection keeps secrets out of error response and events',
+            from:'PreCrisis <session@mail.precrisis.ai>',
+            subject:'Trigger Resend rejection',
+            expectedKey:precrisisKey,
+            expectedStatus:422
+        }
+    ];
+
+    const responses=[];
+    for(let index=0;index<cases.length;index+=1){
+        const entry=cases[index];
+        const report=validReport({
+            ...(entry.from===undefined?{}:{from:entry.from}),
+            ...(entry.subject?{subject:entry.subject}:{})
+        });
+        const response=await requestMail(instance,{
+            body:report,
+            reportKey:`domain-routing-key-${String(index)}`
+        });
+        assert.equal(response.response.status,entry.expectedStatus??202,entry.name);
+        responses.push(response);
+    }
+
+    assert.deepEqual(
+        providerCalls.map(call=>call.authorization),
+        cases.map(entry=>`Bearer ${entry.expectedKey}`)
+    );
+    assert.equal(providerCalls[0].body.from,'PreCrisis <session@mail.precrisis.ai>');
+    assert.equal(providerCalls[2].body.from,'urgent@mail.precrisis.ai');
+    assert.equal(loggedErrors.length,1);
+
+    const serializedLeakCheck=JSON.stringify({events,responses,loggedErrors});
+    for(const secret of [API_KEY,precrisisKey,alertsKey,SUBSCRIPTION_KEY]){
+        assert.equal(serializedLeakCheck.includes(secret),false);
+    }
+});
+
+test('mail gateway effective configured from override governs domainApiKeys routing',async function testConfiguredFromOverrideRouting(t){
+    const precrisisKey='re_synthetic_precrisis_override_key';
+    const providerCalls=[];
+    const overriddenToMatched=await startGateway(t,{
+        from:'PreCrisis Override <override@mail.precrisis.ai>',
+        domainApiKeys:{'mail.precrisis.ai':precrisisKey},
+        fetchImpl:async function captureMatchedOverride(_url,options){
+            providerCalls.push({
+                authorization:options.headers.Authorization,
+                from:JSON.parse(options.body).from
+            });
+            return defaultFetch();
+        }
+    });
+    const matchedResult=await requestMail(overriddenToMatched,{
+        body:validReport({from:'caller@unmatched.example.test'}),
+        reportKey:'override-matched-domain-key'
+    });
+    assert.equal(matchedResult.response.status,202);
+    assert.deepEqual(providerCalls[0],{
+        authorization:`Bearer ${precrisisKey}`,
+        from:'PreCrisis Override <override@mail.precrisis.ai>'
+    });
+
+    const overriddenToDefault=await startGateway(t,{
+        from:'Default Override <ops@mail.thewizardnexus.com>',
+        domainApiKeys:{'mail.precrisis.ai':precrisisKey},
+        fetchImpl:async function captureDefaultOverride(_url,options){
+            providerCalls.push({
+                authorization:options.headers.Authorization,
+                from:JSON.parse(options.body).from
+            });
+            return defaultFetch();
+        }
+    });
+    const fallbackResult=await requestMail(overriddenToDefault,{
+        body:validReport({from:'PreCrisis <session@mail.precrisis.ai>'}),
+        reportKey:'override-fallback-domain-key'
+    });
+    assert.equal(fallbackResult.response.status,202);
+    assert.deepEqual(providerCalls[1],{
+        authorization:`Bearer ${API_KEY}`,
+        from:'Default Override <ops@mail.thewizardnexus.com>'
+    });
+});
+
+test('mail gateway rejects invalid domainApiKeys configuration before binding without exposing secrets',function testInvalidDomainApiKeys(){
+    const privateLeak='re_synthetic_must_never_leak_config_error';
+    for(const invalid of [
+        'not-an-object',
+        [],
+        {'':'re_synthetic'},
+        {'user@mail.precrisis.ai':'re_synthetic'},
+        {'mail.precrisis.ai':''},
+        {'mail.precrisis.ai':123},
+        {'mail.precrisis.ai':privateLeak,'MAIL.PRECRISIS.AI':privateLeak}
+    ]){
+        assert.throws(
+            function rejectInvalidDomainApiKeys(){
+                createResendMailRequestHandler(gatewayOptions({domainApiKeys:invalid}));
+            },
+            function checkConfigError(error){
+                assert.equal(error?.code,'ARCANE_MAIL_CONFIG_INVALID');
+                assert.equal(error.message.includes(privateLeak),false);
+                return true;
+            }
+        );
+    }
 });

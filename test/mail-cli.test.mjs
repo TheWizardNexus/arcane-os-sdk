@@ -6,7 +6,7 @@ import test from '../src/testing.mjs';
 import {runCli} from '../src/cli/main.mjs';
 import {executeMailCommand} from '../src/mail.mjs';
 import {executeOperation} from '../src/toolchain.mjs';
-import {temporaryDirectory} from './helpers.mjs';
+import {temporaryDirectory,useSyntheticTls,writeSyntheticTlsFiles} from './helpers.mjs';
 
 function memoryStream(){
     let value='';
@@ -990,5 +990,267 @@ test(
         assert.equal(sent.apiKey, 're_synthetic_injected');
         assert.equal(sent.from, 'postmaster@example.com');
         assert.equal(sent.report.from, 'dragons@example.com');
+    }
+);
+
+test(
+    'mail serve loads domainProfiles alongside the selected default profile without leaking keys',
+    async function mailServeDomainProfilesCli(context) {
+        const cwd = await temporaryDirectory(context);
+        const defaultSecret = 're_synthetic_starkeeper_secret';
+        const precrisisSecret = 're_synthetic_precrisis_secret';
+        await writeFile(
+            path.join(cwd, 'arcane.config.json'),
+            JSON.stringify({
+                mail: {
+                    profile: 'starkeeper',
+                    domainProfiles: {
+                        'mail.precrisis.ai': 'precrisis'
+                    },
+                    certPath: 'certificates/fullchain.pem',
+                    keyPath: 'certificates/private-key.pem'
+                }
+            })
+        );
+        await writeFile(
+            path.join(cwd, '.arcane.env.json'),
+            JSON.stringify({
+                mail: {
+                    profiles: {
+                        starkeeper: {apiKey: defaultSecret},
+                        precrisis: {apiKey: precrisisSecret}
+                    }
+                }
+            })
+        );
+
+        const stdout = memoryStream();
+        const stderr = memoryStream();
+        let started;
+        const exitCode = await runCli(
+            ['mail', 'serve', '--output', 'ndjson'],
+            {
+                cwd,
+                stdout: stdout.stream,
+                stderr: stderr.stream,
+                execute: async function executeDomainProfilesServe(command, options) {
+                    assert.equal(command, 'mail');
+                    return executeMailCommand({
+                        ...options,
+                        startServer: async function captureDomainProfilesStart(settings) {
+                            started = settings;
+                            return {
+                                target: 'mail',
+                                mode: 'mail',
+                                host: settings.host,
+                                port: settings.port,
+                                url: 'https://0.0.0.0:4433/v1/mail',
+                                callerAuthentication: 'none',
+                                lifecycle: Promise.resolve(),
+                                close: async function closeCapturedMailServer() {}
+                            };
+                        }
+                    });
+                }
+            }
+        );
+
+        assert.equal(exitCode, 0, stderr.read());
+        assert.equal(started.apiKey, defaultSecret);
+        assert.deepEqual(started.domainApiKeys, {'mail.precrisis.ai': precrisisSecret});
+        const outputText = `${stdout.read()}\n${stderr.read()}`;
+        assert.equal(outputText.includes(defaultSecret), false);
+        assert.equal(outputText.includes(precrisisSecret), false);
+    }
+);
+
+test(
+    'mail serve fails fast at startup when a domainProfiles credential is absent or empty without leaking keys',
+    async function mailServeMissingMappedProfileFailure(context) {
+        const defaultSecret = 're_synthetic_default_must_not_leak';
+        for (const variant of ['absent', 'empty']) {
+            const cwd = await temporaryDirectory(context);
+            await writeFile(
+                path.join(cwd, 'arcane.config.json'),
+                JSON.stringify({
+                    mail: {
+                        domainProfiles: {
+                            'mail.precrisis.ai': 'precrisis'
+                        },
+                        certPath: 'certificates/fullchain.pem',
+                        keyPath: 'certificates/private-key.pem'
+                    }
+                })
+            );
+            await writeFile(
+                path.join(cwd, '.arcane.env.json'),
+                JSON.stringify({
+                    mail: {
+                        apiKey: defaultSecret,
+                        ...(variant === 'empty' ? {profiles: {precrisis: {apiKey: ''}}} : {})
+                    }
+                })
+            );
+
+            const stdout = memoryStream();
+            const stderr = memoryStream();
+            let started = false;
+            const exitCode = await runCli(
+                ['mail', 'serve', '--output', 'ndjson'],
+                {
+                    cwd,
+                    stdout: stdout.stream,
+                    stderr: stderr.stream,
+                    execute: async function executeMissingMappedProfile(_command, options) {
+                        return executeMailCommand({
+                            ...options,
+                            startServer: async function unexpectedServe() {
+                                started = true;
+                            }
+                        });
+                    }
+                }
+            );
+
+            assert.equal(exitCode, 1);
+            assert.equal(started, false);
+            const events = parseNdjson(stdout.read());
+            const terminalError = events.at(-1).data.error;
+            assert.equal(terminalError.code, 'ARCANE_PREREQUISITE_MISSING');
+            assert.match(terminalError.message, /precrisis/u);
+            assert.match(terminalError.message, /mail\.precrisis\.ai/u);
+            assert.match(terminalError.message, /\.arcane\.env\.json/u);
+            const combinedOutput = `${stdout.read()}\n${stderr.read()}`;
+            assert.equal(combinedOutput.includes(defaultSecret), false);
+        }
+    }
+);
+
+test(
+    'mail serve routes real requests end-to-end using arcane.config.json domainProfiles and .arcane.env.json',
+    async function mailServeDomainRoutingIntegration(context) {
+        useSyntheticTls(context);
+        const cwd = await temporaryDirectory(context);
+        await writeSyntheticTlsFiles(cwd, {certPath: 'fullchain.pem', keyPath: 'private-key.pem'});
+        const defaultSecret = 're_synthetic_default_integration';
+        const precrisisSecret = 're_synthetic_precrisis_integration';
+        await writeFile(
+            path.join(cwd, 'arcane.config.json'),
+            JSON.stringify({
+                mail: {
+                    host: '127.0.0.1',
+                    port: 0,
+                    domainProfiles: {
+                        'mail.precrisis.ai': 'precrisis'
+                    },
+                    certPath: 'fullchain.pem',
+                    keyPath: 'private-key.pem'
+                }
+            })
+        );
+        await writeFile(
+            path.join(cwd, '.arcane.env.json'),
+            JSON.stringify({
+                mail: {
+                    apiKey: defaultSecret,
+                    profiles: {
+                        precrisis: {apiKey: precrisisSecret}
+                    }
+                }
+            })
+        );
+
+        const outboundAuth = [];
+        const events = [];
+        const server = await executeMailCommand({
+            action: 'serve',
+            cwd,
+            onEvent: function collectGatewayEvents(event) {
+                events.push(event);
+            },
+            fetchImpl: async function captureOutboundResend(_url, init) {
+                outboundAuth.push({
+                    authorization: init.headers.Authorization,
+                    body: JSON.parse(init.body)
+                });
+                return new Response(JSON.stringify({id: `provider-${outboundAuth.length}`}), {
+                    status: 200,
+                    headers: {'content-type': 'application/json'}
+                });
+            }
+        });
+        context.after(function closeIntegrationMailServer() {
+            return server.close();
+        });
+
+        assert.equal(Object.hasOwn(server, 'apiKey'), false);
+        assert.equal(Object.hasOwn(server, 'domainApiKeys'), false);
+
+        const {default: http} = await import('node:http');
+        function postMail(report, idempotencyKey) {
+            return new Promise(function performLocalPost(resolve, reject) {
+                const request = http.request({
+                    hostname: server.host,
+                    port: server.port,
+                    path: server.path,
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Idempotency-Key': idempotencyKey
+                    }
+                }, function readLocalResponse(response) {
+                    const chunks = [];
+                    response.on('data', chunk => chunks.push(chunk));
+                    response.once('end', () => {
+                        resolve({
+                            status: response.statusCode,
+                            body: JSON.parse(Buffer.concat(chunks).toString('utf8'))
+                        });
+                    });
+                });
+                request.once('error', reject);
+                request.end(JSON.stringify(report));
+            });
+        }
+
+        const displayNameResponse = await postMail({
+            from: 'PreCrisis <session@mail.precrisis.ai>',
+            to: ['inbox@example.test'],
+            subject: 'Display name routing',
+            text: 'Sent via precrisis display name.'
+        }, 'integration-display-name-1');
+        assert.equal(displayNameResponse.status, 202);
+
+        const bareResponse = await postMail({
+            from: 'clinical@MAIL.PRECRISIS.AI',
+            to: ['inbox@example.test'],
+            subject: 'Bare routing',
+            text: 'Sent via precrisis bare address.'
+        }, 'integration-bare-2');
+        assert.equal(bareResponse.status, 202);
+
+        const fallbackResponse = await postMail({
+            from: 'TWiN <connect@mail.thewizardnexus.com>',
+            to: ['inbox@example.test'],
+            subject: 'Default fallback routing',
+            text: 'Sent via default starkeeper profile.'
+        }, 'integration-fallback-3');
+        assert.equal(fallbackResponse.status, 202);
+
+        assert.deepEqual(
+            outboundAuth.map(entry => entry.authorization),
+            [
+                `Bearer ${precrisisSecret}`,
+                `Bearer ${precrisisSecret}`,
+                `Bearer ${defaultSecret}`
+            ]
+        );
+        assert.equal(outboundAuth[0].body.from, 'PreCrisis <session@mail.precrisis.ai>');
+        assert.equal(outboundAuth[1].body.from, 'clinical@MAIL.PRECRISIS.AI');
+        assert.equal(outboundAuth[2].body.from, 'TWiN <connect@mail.thewizardnexus.com>');
+
+        const serialized = JSON.stringify({events, displayNameResponse, bareResponse, fallbackResponse});
+        assert.equal(serialized.includes(defaultSecret), false);
+        assert.equal(serialized.includes(precrisisSecret), false);
     }
 );

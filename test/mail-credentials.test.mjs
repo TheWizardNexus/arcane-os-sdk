@@ -6,6 +6,7 @@ import {
     deleteMailCredential,
     getMailCredentialStatus,
     mailCredentialLocation,
+    normalizeMailDomainProfiles,
     readMailCredential,
     readMailConfiguration,
     setMailCredential
@@ -386,6 +387,139 @@ test(
         await assert.rejects(
             readFile(path.join(cwd, '.arcane.env.json')),
             {code: 'ENOENT'}
+        );
+    }
+);
+
+test(
+    'domainProfiles configuration validates mappings and loads mapped keys without affecting mail send',
+    async function domainProfilesConfiguration(context) {
+        const cwd = await temporaryDirectory(context);
+        const config = {
+            mail: {
+                domainProfiles: {
+                    'Mail.PreCrisis.AI': 'precrisis',
+                    'alerts.example.test': 'alerts'
+                },
+                certPath: 'certificates/fullchain.pem',
+                keyPath: 'certificates/private-key.pem'
+            }
+        };
+        const secrets = {
+            MAIL_PROFILES: {
+                alerts: {RESEND_API_KEY: 're_synthetic_alerts'}
+            },
+            mail: {
+                apiKey: 're_synthetic_default',
+                profiles: {
+                    precrisis: {apiKey: 're_synthetic_precrisis'}
+                }
+            }
+        };
+        await writeFile(path.join(cwd, 'arcane.config.json'), JSON.stringify(config));
+        await writeFile(path.join(cwd, '.arcane.env.json'), JSON.stringify(secrets));
+
+        const serveConfig = await readMailConfiguration({cwd, action: 'serve'});
+        assert.deepEqual(serveConfig, {
+            profile: 'mail',
+            apiKey: 're_synthetic_default',
+            domainProfiles: {
+                'mail.precrisis.ai': 'precrisis',
+                'alerts.example.test': 'alerts'
+            },
+            domainApiKeys: {
+                'mail.precrisis.ai': 're_synthetic_precrisis',
+                'alerts.example.test': 're_synthetic_alerts'
+            },
+            certPath: path.join(cwd, 'certificates', 'fullchain.pem'),
+            keyPath: path.join(cwd, 'certificates', 'private-key.pem')
+        });
+
+        const sendConfig = await readMailConfiguration({cwd, action: 'send'});
+        assert.deepEqual(sendConfig, {
+            profile: 'mail',
+            apiKey: 're_synthetic_default'
+        });
+
+        const clearedConfig = await readMailConfiguration({cwd, domainProfiles: null});
+        assert.equal(Object.hasOwn(clearedConfig, 'domainProfiles'), false);
+        assert.equal(Object.hasOwn(clearedConfig, 'domainApiKeys'), false);
+
+        for (const invalid of [
+            'not-an-object',
+            [],
+            null,
+            {'': 'precrisis'},
+            {'user@mail.precrisis.ai': 'precrisis'},
+            {' mail.precrisis.ai': 'precrisis'},
+            {'mail.precrisis.ai': ''},
+            {'mail.precrisis.ai': 123},
+            {'mail.precrisis.ai': 'p1', 'MAIL.PRECRISIS.AI': 'p2'}
+        ]) {
+            await writeFile(
+                path.join(cwd, 'arcane.config.json'),
+                JSON.stringify({mail: {domainProfiles: invalid}})
+            );
+            await assert.rejects(
+                readMailConfiguration({cwd, action: 'serve'}),
+                {code: ERROR_CODES.usage}
+            );
+        }
+
+        assert.deepEqual(
+            normalizeMailDomainProfiles({'Mail.PreCrisis.AI': 'precrisis'}),
+            {'mail.precrisis.ai': 'precrisis'}
+        );
+
+        const precrisisStatus = await getMailCredentialStatus({cwd, profile: 'precrisis'});
+        assert.deepEqual(precrisisStatus, {
+            profile: 'precrisis',
+            provider: 'resend',
+            storage: '.arcane.env.json',
+            exists: true
+        });
+        await setMailCredential({cwd, profile: 'precrisis', secret: 're_synthetic_precrisis_updated'});
+        assert.equal(await readMailCredential({cwd, profile: 'precrisis'}), 're_synthetic_precrisis_updated');
+        assert.equal(await readMailCredential({cwd}), 're_synthetic_default');
+        await deleteMailCredential({cwd, profile: 'precrisis'});
+        assert.equal((await getMailCredentialStatus({cwd, profile: 'precrisis'})).exists, false);
+        assert.equal(await readMailCredential({cwd}), 're_synthetic_default');
+    }
+);
+
+test(
+    'absent or empty mapped profile keys resolve to null while invalid key types fail safely',
+    async function missingDomainProfileCredentials(context) {
+        const cwd = await temporaryDirectory(context);
+        await writeFile(
+            path.join(cwd, 'arcane.config.json'),
+            JSON.stringify({mail: {domainProfiles: {'mail.precrisis.ai': 'precrisis'}}})
+        );
+        await writeFile(
+            path.join(cwd, '.arcane.env.json'),
+            JSON.stringify({mail: {apiKey: 're_synthetic_default', profiles: {precrisis: {apiKey: ''}}}})
+        );
+        const emptyMapped = await readMailConfiguration({cwd, action: 'serve'});
+        assert.equal(emptyMapped.apiKey, 're_synthetic_default');
+        assert.deepEqual(emptyMapped.domainApiKeys, {'mail.precrisis.ai': null});
+
+        await writeFile(
+            path.join(cwd, '.arcane.env.json'),
+            JSON.stringify({
+                mail: {
+                    apiKey: 're_synthetic_default',
+                    profiles: {precrisis: {apiKey: {secret: 're_synthetic_private'}}}
+                }
+            })
+        );
+        await assert.rejects(
+            readMailConfiguration({cwd, action: 'serve'}),
+            function inspectInvalidMappedKey(error) {
+                assert.equal(error.code, ERROR_CODES.usage);
+                assert.match(error.message, /precrisis/u);
+                assert.equal(error.message.includes('re_synthetic_private'), false);
+                return true;
+            }
         );
     }
 );

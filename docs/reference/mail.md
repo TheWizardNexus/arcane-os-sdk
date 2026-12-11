@@ -289,7 +289,7 @@ request. `mail key set|status|delete` manages the provider credential.
 | `--origin <origin>` | `mail serve` | Replaces the configured CORS origins with one exact browser origin, including scheme and any nondefault port. Use the JSON `origins` array for multiple origins; repeated flags keep only the last value. | Uses `mail.origins`; an absent or empty list uses the current request authority. Requests without an `Origin` header continue normally. |
 | `--allow-to <addresses>` | `mail serve` | Replaces the recipient allowlist with a comma-separated list. Applies to `to`, `cc`, and `bcc`, and supplies error-report fallback recipients unless `mail.errorRecipients` is configured separately. | Uses `mail.recipientAllowlist`; an absent or empty list leaves recipients unrestricted. |
 | `--request-timeout <ms>` | `mail serve`, `mail send` | Sets the deadline for one Resend request, in milliseconds. A timeout after sending begins leaves delivery uncertain; it does not schedule a retry. | Uses `mail.providerTimeoutMs`; absent or null adds no provider deadline. |
-| `--profile <name>` | `mail serve`, `mail send` | Selects an alternate saved Resend credential for this invocation. One listener uses that selected provider key for all callers. | Uses `mail.profile` if configured, otherwise the normal `mail.apiKey`. The single-key setup needs no profile setting. |
+| `--profile <name>` | `mail serve`, `mail send` | Selects an alternate saved Resend credential for this invocation. `mail send` uses that key; `mail serve` uses it as the default/fallback key when a sender domain does not match `mail.domainProfiles`. | Uses `mail.profile` if configured, otherwise the normal `mail.apiKey`. The single-key setup needs no profile setting. |
 | `[profile]` | `mail key set\|status\|delete` | Optional positional name of the credential to manage; it is not a flag. | Manages the normal `mail.apiKey`, independently of `mail.profile`. |
 | `--secret-stdin` | `mail key set` | Reads the Resend API key from deliberately redirected standard input instead of the hidden terminal prompt. | Prompts with hidden input. Machine-output mode requires redirected input. |
 | `--output human\|json\|ndjson` | All mail commands | Selects readable console output, one JSON result, or newline-delimited JSON events. | Uses `human`. |
@@ -350,7 +350,8 @@ The supported `arcane.config.json.mail` fields are:
 | `host` | string | Listener bind address; defaults to `0.0.0.0`. |
 | `port` | integer | Listener port; defaults to `4433`. Explicit `0` selects an available port. |
 | `origins` | string array | Exact allowed browser origins. An absent or empty list uses the current request authority as described below. |
-| `profile` | string | Resend credential profile for send/serve; defaults to `mail`. |
+| `profile` | string | Default/fallback Resend credential profile for send/serve; defaults to `mail`. |
+| `domainProfiles` | object or null | Optional `mail serve` map from lowercase sender domain to named Resend profile in `.arcane.env.json`, e.g. `{"mail.precrisis.ai": "precrisis"}`. Unmatched or omitted senders fall back to the default or selected `profile` key. |
 | `from` | string | Optional shared sender override. Omit it to retain each report's sender or provider template default. |
 | `appId` | string | Optional server event label; does not restrict incoming application names. |
 | `recipientAllowlist` | string array | Optional allowed recipients; absent or empty means unrestricted recipients. |
@@ -374,14 +375,75 @@ domains can share that provider key.
 For callers that already select an alternate credential, named-profile support
 remains available: `--profile <name>` or `mail.profile` selects
 `.arcane.env.json.mail.profiles[name].apiKey`. An absent named profile does not
-fall back to the default key. Selection happens once when send or serve starts;
-it does not map incoming apps or domains to different provider accounts.
+fall back to the default key. When `mail.domainProfiles` is omitted, selection
+happens once when send or serve starts and one key serves all requests.
 The profile selects Resend provider credentials, separately from the incoming
 application name and subscriber key. Existing top-level `RESEND_API_KEY` and
 `MAIL_PROFILES[profile].RESEND_API_KEY` remain supported. A nested selected
 `apiKey` takes precedence when the property exists, including null or an empty
 string, which means the selected key is absent. Only an absent nested key
 property permits fallback to the corresponding root or profile key.
+
+### Per-domain Resend profile routing
+
+When a shared `arcane mail serve` gateway sends for domains belonging to
+different Resend accounts, add an optional `domainProfiles` map under `mail` in
+`arcane.config.json`:
+
+```json
+{
+  "mail": {
+    "domainProfiles": {
+      "mail.precrisis.ai": "precrisis"
+    },
+    "certPath": "certificates/fullchain.pem",
+    "keyPath": "certificates/private-key.pem"
+  }
+}
+```
+
+Each key in `mail.domainProfiles` is a lowercase sender domain (such as
+`"mail.precrisis.ai"`), and each value is the named profile in `.arcane.env.json`:
+
+```json
+{
+  "mail": {
+    "apiKey": "",
+    "profiles": {
+      "precrisis": {
+        "apiKey": ""
+      }
+    }
+  }
+}
+```
+
+Populate named profiles with `arcane mail key set <profile>` (for example,
+`arcane mail key set precrisis`), keeping credentials out of `arcane.config.json`
+and command-line arguments.
+
+Startup and request routing behave as follows:
+
+1. **Startup validation:** `mail serve` loads the default `mail.apiKey` (or the
+   key selected by `--profile` / `mail.profile`) plus every profile referenced by
+   `mail.domainProfiles` before opening the listener. If any required or mapped
+   key is absent or empty, startup fails immediately with
+   `ARCANE_PREREQUISITE_MISSING`, naming the missing profile, domain, and
+   `.arcane.env.json` setting without exposing any credential value.
+2. **Per-request routing (`POST /v1/mail`):** The gateway extracts the sender
+   domain case-insensitively from the effective `from` address (`mail.from` or
+   `--from` when configured, otherwise the request's `report.from`), supporting
+   both `Display Name <user@domain>` and bare `user@domain` forms. When that
+   domain matches an entry in `mail.domainProfiles`, the Resend API request
+   authenticates with that profile's `apiKey`; otherwise it falls back to the
+   default/selected `apiKey`.
+3. **Compatibility:** Omitting `mail.domainProfiles` preserves existing
+   single-key behavior. `mail send` uses only its single selected profile and
+   ignores `mail.domainProfiles`. Programmatic callers may pass `domainProfiles`
+   to `executeMailCommand` / `readMailConfiguration` (or `null` to clear a
+   file-configured map), and internal gateway callers pass `domainApiKeys`.
+   No provider API key is ever written to logs, events, errors, responses, or
+   lifecycle return objects.
 
 Programmatic operations resolve both files from `options.cwd`, then
 `options.workspaceRoot`, then `process.cwd()`, choosing the first supplied

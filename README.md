@@ -25,7 +25,7 @@ selected SDK projection or an explicit live SDK source mount. Both profiles
 share the theme, packaging, event, cancellation,
 and browser run contracts while retaining their selected application layout.
 
-This checkout defines the `0.98.0` SDK contract. Development applications declare
+This checkout defines the `0.99.0` SDK contract. Development applications declare
 `arcane-os` as `latest` and retain their lockfile. Exact SDK pins begin when Roshi
 designates a production build. Follow [Consumer updates](docs/consumer-updates.md)
 to refresh and compare the installed SDK and lockfile with the published channel;
@@ -65,9 +65,9 @@ layout. Node services continue to
 use the installed CLI or public imports such as `arcane-os/mail`.
 
 The [mail gateway](docs/reference/mail.md) serves HTTPS with HTTP/2 on port 4433
-by default. Configure its host, port, origin list, certificate paths, and other
-mail settings in `arcane.config.json.mail`; keep provider keys in the ignored
-`.arcane.env.json.mail`. Both files belong in the command's working directory.
+by default. Configure its host, port, origin list, certificate paths, optional
+per-domain `domainProfiles` routing, and other mail settings in
+`arcane.config.json.mail`; keep provider keys in the ignored `.arcane.env.json.mail`. Both files belong in the command's working directory.
 Existing root credential, profile, and TLS settings remain supported. Browser
 mail defaults to `/v1/mail` on the current domain, and multiple applications can
 share one server with explicit allowed origins. Subscription verification is disabled

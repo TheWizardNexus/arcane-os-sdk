@@ -142,6 +142,41 @@ export async function readMailCredential(options={}){
     return configuredMailKey(settings,location);
 }
 
+export function normalizeMailDomainProfiles(domainProfiles, sourceLabel = 'mail.domainProfiles') {
+    if (!domainProfiles || !is.object(domainProfiles) || is.array(domainProfiles)) {
+        throw new ArcaneError(ERROR_CODES.usage, `${sourceLabel} must be an object.`);
+    }
+    const normalized = {};
+    for (const [rawDomain, profileName] of Object.entries(domainProfiles)) {
+        if (!is.string(rawDomain) || !rawDomain || rawDomain !== rawDomain.trim() || /[\s@<>]/u.test(rawDomain)) {
+            throw new ArcaneError(
+                ERROR_CODES.usage,
+                `${sourceLabel} domain keys must be nonempty domain names (for example "mail.precrisis.ai").`
+            );
+        }
+        const domain = rawDomain.toLowerCase();
+        if (Object.hasOwn(normalized, domain)) {
+            throw new ArcaneError(
+                ERROR_CODES.usage,
+                `${sourceLabel} contains duplicate domain entry for ${JSON.stringify(domain)}.`
+            );
+        }
+        if (!is.string(profileName) || !profileName) {
+            throw new ArcaneError(
+                ERROR_CODES.usage,
+                `${sourceLabel}[${JSON.stringify(rawDomain)}] must be a nonempty profile name string.`
+            );
+        }
+        Object.defineProperty(normalized, domain, {
+            value: profileName,
+            enumerable: true,
+            writable: true,
+            configurable: true
+        });
+    }
+    return normalized;
+}
+
 export async function readMailConfiguration(options = {}) {
     const directory = path.resolve(options.cwd ?? options.workspaceRoot ?? process.cwd());
     const configPath = path.join(directory, 'arcane.config.json');
@@ -172,8 +207,41 @@ export async function readMailConfiguration(options = {}) {
     if (readCredentialFromFile) {
         configuration.apiKey = configuredMailKey(secrets, location);
     }
-    // Sending a report does not consume listener certificate configuration.
+    // Sending a report does not consume listener certificate or domain-routing configuration.
     if (options.action === 'send') return configuration;
+    const rawDomainProfiles = options.domainProfiles !== undefined
+        ? options.domainProfiles
+        : mailSettings.domainProfiles;
+    if (rawDomainProfiles !== undefined && rawDomainProfiles !== null) {
+        const sourceLabel = options.domainProfiles !== undefined
+            ? 'mail.domainProfiles'
+            : `mail.domainProfiles in ${configPath}`;
+        const domainProfiles = normalizeMailDomainProfiles(rawDomainProfiles, sourceLabel);
+        configuration.domainProfiles = domainProfiles;
+        if (readCredentialFromFile) {
+            const profileKeys = new Map();
+            const domainApiKeys = {};
+            for (const [domain, profileName] of Object.entries(domainProfiles)) {
+                let profileKey;
+                if (profileKeys.has(profileName)) {
+                    profileKey = profileKeys.get(profileName);
+                } else {
+                    const profileLocation = mailCredentialLocation({...options, profile: profileName});
+                    profileKey = configuredMailKey(secrets, profileLocation);
+                    profileKeys.set(profileName, profileKey);
+                }
+                Object.defineProperty(domainApiKeys, domain, {
+                    value: profileKey,
+                    enumerable: true,
+                    writable: true,
+                    configurable: true
+                });
+            }
+            configuration.domainApiKeys = domainApiKeys;
+        }
+    } else if (options.domainProfiles === undefined && mailSettings.domainProfiles === null) {
+        throw new ArcaneError(ERROR_CODES.usage, `mail.domainProfiles in ${configPath} must be an object.`);
+    }
     const tlsSettings = {
         MAIL_TLS_CERT_PATH: 'certPath',
         MAIL_TLS_KEY_PATH: 'keyPath'

@@ -80,6 +80,59 @@ function retryDelayOrZero(value){
     return is.safeInteger(value)&&value>0?value:0;
 }
 
+function extractMailSenderDomain(from){
+    if(!is.string(from)) return null;
+    const trimmed=from.trim();
+    if(!trimmed) return null;
+    const angleMatch=/<([^<>]+)>\s*$/u.exec(trimmed);
+    const address=angleMatch?angleMatch[1].trim():trimmed;
+    if(!angleMatch&&/\s/u.test(address)) return null;
+    const atIndex=address.lastIndexOf('@');
+    if(atIndex<=0||atIndex===address.length-1) return null;
+    const localPart=address.slice(0,atIndex);
+    const domain=address.slice(atIndex+1).toLowerCase();
+    if(!localPart||!domain||/\s/u.test(domain)) return null;
+    if(!localPart.startsWith('"')&&/\s/u.test(localPart)) return null;
+    return domain;
+}
+
+function resolveDomainApiKeys(rawDomainApiKeys){
+    const domainApiKeys=new Map();
+    if(rawDomainApiKeys===undefined||rawDomainApiKeys===null){
+        return domainApiKeys;
+    }
+    if(!is.object(rawDomainApiKeys)||is.array(rawDomainApiKeys)){
+        throw configurationError('domainApiKeys must be an object or Map.');
+    }
+    const entries=rawDomainApiKeys instanceof Map
+        ? rawDomainApiKeys.entries()
+        : Object.entries(rawDomainApiKeys);
+    for(const [rawDomain,apiKey] of entries){
+        if(!is.string(rawDomain)||!rawDomain||rawDomain!==rawDomain.trim()||/[\s@<>]/u.test(rawDomain)){
+            throw configurationError('domainApiKeys domain keys must be nonempty domain names.');
+        }
+        const domain=rawDomain.toLowerCase();
+        if(domainApiKeys.has(domain)){
+            throw configurationError(`domainApiKeys contains duplicate domain entry for ${JSON.stringify(domain)}.`);
+        }
+        if(!is.string(apiKey)||!apiKey){
+            throw configurationError(`domainApiKeys[${JSON.stringify(rawDomain)}] must be a nonempty string.`);
+        }
+        domainApiKeys.set(domain,apiKey);
+    }
+    return domainApiKeys;
+}
+
+function resolveProviderApiKey(configuration,effectiveFrom){
+    if(configuration.domainApiKeys?.size){
+        const senderDomain=extractMailSenderDomain(effectiveFrom);
+        if(senderDomain!==null&&configuration.domainApiKeys.has(senderDomain)){
+            return configuration.domainApiKeys.get(senderDomain);
+        }
+    }
+    return configuration.apiKey;
+}
+
 function resolveMailServerConfiguration(options={}){
     if(!options||!is.object(options)||is.array(options)){
         throw configurationError('Mail server options must be an object.');
@@ -107,6 +160,7 @@ function resolveMailServerConfiguration(options={}){
         apiKey:options.apiKey,
         appId:options.appId,
         bodyTimeoutMs:optionalTimeoutMs(options.bodyTimeoutMs,'bodyTimeoutMs'),
+        domainApiKeys:resolveDomainApiKeys(options.domainApiKeys),
         errorRecipients,
         fetchImpl,
         from:options.from,
@@ -597,13 +651,15 @@ async function attemptResendDelivery(configuration,delivery,idempotencyKey,signa
         report:delivery.report,
         requestId
     });
+    const effectiveFrom=configuration.from!==undefined?configuration.from:delivery.report.from;
+    const providerApiKey=resolveProviderApiKey(configuration,effectiveFrom);
     let response;
     try{
         try{
             response=await waitForResultOrAbort(configuration.fetchImpl(RESEND_EMAIL_ENDPOINT,{
                 method:'POST',
                 headers:{
-                    'Authorization':`Bearer ${configuration.apiKey}`,
+                    'Authorization':`Bearer ${providerApiKey}`,
                     'Content-Type':'application/json',
                     'Idempotency-Key':idempotencyKey,
                     'User-Agent':'arcane-os-sdk-mail/1'

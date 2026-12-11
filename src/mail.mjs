@@ -4,6 +4,7 @@ import {
     deleteMailCredential,
     getMailCredentialStatus,
     mailCredentialLocation,
+    normalizeMailDomainProfiles,
     readMailCredential,
     readMailConfiguration,
     setMailCredential
@@ -135,22 +136,41 @@ async function sendMailFromReport(options){
     }
 }
 
+function missingMailKeyError(credentialOptions, context = '') {
+    const location = mailCredentialLocation(credentialOptions);
+    const nestedSetting = location.profile === 'mail'
+        ? 'mail.apiKey'
+        : `mail.profiles[${JSON.stringify(location.profile)}].apiKey`;
+    return new ArcaneError(
+        ERROR_CODES.prerequisiteMissing,
+        `Missing ${location.setting} or ${nestedSetting} in ${location.filePath}${context}.`
+    );
+}
+
+function resolveValidatedProviderKey(apiKey, credentialOptions, context = '') {
+    if (apiKey === null || apiKey === '') {
+        throw missingMailKeyError(credentialOptions, context);
+    }
+    if (!is.string(apiKey)) {
+        throw new ArcaneError(
+            ERROR_CODES.operationFailed,
+            context
+                ? `The configured Resend credential${context} could not be read.`
+                : 'The configured Resend credential could not be read.'
+        );
+    }
+    return apiKey;
+}
+
 async function readMailProviderKey(options, mailSettings){
     const credentialOptions=mailCredentialOptions(
-        {...options,profile:options.profile??mailSettings?.profile}
+        {...options,profile:options.profile!==undefined?options.profile:mailSettings?.profile}
     );
     const apiKey = mailSettings !== undefined && (options.readCredential ?? null) === null
         ? mailSettings.apiKey
         : await resolveMailCommandDependency(options, 'readCredential', readMailCredential)(credentialOptions);
     if(apiKey===null){
-        const location=mailCredentialLocation(credentialOptions);
-        const nestedSetting = location.profile === 'mail'
-            ? 'mail.apiKey'
-            : `mail.profiles[${JSON.stringify(location.profile)}].apiKey`;
-        throw new ArcaneError(
-            ERROR_CODES.prerequisiteMissing,
-            `Missing ${location.setting} or ${nestedSetting} in ${location.filePath}.`
-        );
+        throw missingMailKeyError(credentialOptions);
     }
     if(!is.string(apiKey)||!apiKey){
         throw new ArcaneError(
@@ -161,14 +181,71 @@ async function readMailProviderKey(options, mailSettings){
     return apiKey;
 }
 
+async function readMappedDomainApiKeys(options, serverSettings, defaultProfile, defaultApiKey) {
+    const rawDomainProfiles = configuredMailOption(options, serverSettings, 'domainProfiles');
+    if (rawDomainProfiles === undefined || rawDomainProfiles === null) {
+        return undefined;
+    }
+    const domainProfiles = normalizeMailDomainProfiles(rawDomainProfiles, 'mail.domainProfiles');
+    const entries = Object.entries(domainProfiles);
+    if (entries.length === 0) {
+        return undefined;
+    }
+    const readCredential = (options.readCredential ?? null) === null
+        ? null
+        : resolveMailCommandDependency(options, 'readCredential', readMailCredential);
+    const resolvedDefaultProfile = defaultProfile ?? 'mail';
+    const loadedProfiles = new Map([[resolvedDefaultProfile, defaultApiKey]]);
+    const domainApiKeys = {};
+    try {
+        for (const [domain, profileName] of entries) {
+            const profileContext = ` for mail.domainProfiles[${JSON.stringify(domain)}] (profile ${JSON.stringify(profileName)})`;
+            const profileCredentialOptions = mailCredentialOptions({...options, profile: profileName});
+            let profileKey;
+            if (loadedProfiles.has(profileName)) {
+                profileKey = loadedProfiles.get(profileName);
+            } else if (
+                readCredential === null
+                && serverSettings?.domainProfiles?.[domain] === profileName
+                && serverSettings?.domainApiKeys
+                && Object.hasOwn(serverSettings.domainApiKeys, domain)
+            ) {
+                profileKey = serverSettings.domainApiKeys[domain];
+            } else {
+                const readProfile = readCredential ?? readMailCredential;
+                throwIfAborted(options.signal);
+                profileKey = await readProfile(profileCredentialOptions);
+            }
+            const validatedKey = resolveValidatedProviderKey(
+                profileKey,
+                profileCredentialOptions,
+                profileContext
+            );
+            loadedProfiles.set(profileName, validatedKey);
+            Object.defineProperty(domainApiKeys, domain, {
+                value: validatedKey,
+                enumerable: true,
+                writable: true,
+                configurable: true
+            });
+        }
+        return domainApiKeys;
+    } finally {
+        loadedProfiles.clear();
+    }
+}
+
 async function serveMailGateway(options){
     const startServer=resolveMailCommandDependency(options,'startServer',startResendMailServer);
     const readServerSettings = resolveMailCommandDependency(options, 'readServerSettings', readMailConfiguration);
     throwIfAborted(options.signal);
     const serverSettings = await readServerSettings(options);
     throwIfAborted(options.signal);
+    const defaultProfile = options.profile !== undefined ? options.profile : serverSettings?.profile;
     let apiKey=await readMailProviderKey(options, serverSettings);
     try{
+        throwIfAborted(options.signal);
+        const domainApiKeys = await readMappedDomainApiKeys(options, serverSettings, defaultProfile, apiKey);
         throwIfAborted(options.signal);
         const missingSettings = [];
         if (!serverSettings.certPath) missingSettings.push('MAIL_TLS_CERT_PATH');
@@ -190,6 +267,7 @@ async function serveMailGateway(options){
         const origins=configuredMailOption(options,serverSettings,'origins','origin');
         return await startServer({
             apiKey,
+            ...(domainApiKeys===undefined?{}:{domainApiKeys}),
             appId:configuredMailOption(options,serverSettings,'appId'),
             allowedOrigins:origins===undefined
                 ?[]
