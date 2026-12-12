@@ -9,6 +9,8 @@
         --modal-max-height:min(80vh,calc(100vh - 2em));
         --modal-radius:.65em;
         --modal-padding:3em;
+        --modal-transition-ms:var(--arcane-modal-transition-ms,150ms);
+        --modal-color-transition-ms:var(--arcane-theme-transition-ms,300ms);
         display:contents;
     }
 
@@ -25,11 +27,48 @@
         color:var(--text-color,CanvasText);
         background:var(--modal-surface);
         box-shadow:var(--modal-shadow);
+        opacity:0;
+        transition:
+            opacity var(--modal-transition-ms) ease,
+            overlay var(--modal-transition-ms) ease allow-discrete,
+            display var(--modal-transition-ms) ease allow-discrete,
+            color var(--modal-color-transition-ms) ease,
+            background-color var(--modal-color-transition-ms) ease,
+            border-color var(--modal-color-transition-ms) ease;
+    }
+
+    dialog.modal[open]:not([data-closing]){
+        opacity:1;
+    }
+
+    dialog.modal[data-closing]{
+        opacity:0;
+        pointer-events:none;
     }
 
     dialog.modal::backdrop{
         background:var(--modal-backdrop);
         backdrop-filter:blur(var(--modal-backdrop-blur,0));
+        opacity:0;
+        transition:
+            opacity var(--modal-transition-ms) ease,
+            overlay var(--modal-transition-ms) ease allow-discrete,
+            display var(--modal-transition-ms) ease allow-discrete;
+    }
+
+    dialog.modal[open]:not([data-closing])::backdrop{
+        opacity:1;
+    }
+
+    dialog.modal[data-closing]::backdrop{
+        opacity:0;
+    }
+
+    @starting-style{
+        dialog.modal[open]:not([data-closing]),
+        dialog.modal[open]:not([data-closing])::backdrop{
+            opacity:0;
+        }
     }
 
     .modal-shell{
@@ -140,8 +179,21 @@
         }
     }
 
+    :host-context([data-reduce-motion="true"]){
+        --modal-transition-ms:0ms;
+        --modal-color-transition-ms:0ms;
+    }
+
     @media(prefers-reduced-motion:reduce){
-        dialog.modal{scroll-behavior:auto}
+        :host{
+            --modal-transition-ms:0ms;
+            --modal-color-transition-ms:0ms;
+        }
+        dialog.modal,
+        dialog.modal::backdrop{
+            scroll-behavior:auto;
+            transition:none;
+        }
     }
 </style>
 
@@ -178,6 +230,8 @@
     let disposed=false;
     let activeRun=Promise.resolve([]);
     let returnFocus=null;
+    let closeSequence=0;
+    let closingPromise=null;
 
     host.ready=false;
     host.configure = configure;
@@ -194,21 +248,21 @@
 
     Object.defineProperties(host,{
         running:{get:function getRunningState(){return running;}},
-        opened:{get:function getOpenedState(){return dialog.open;}}
+        opened:{get:function getOpenedState(){return dialog.open&&!dialog.hasAttribute('data-closing');}}
     });
 
     dialog.addEventListener(
         'cancel',
         function handleDialogCancellation(event) {
             event.preventDefault();
-            if (dismissible) {
+            if (dismissible && !dialog.hasAttribute('data-closing')) {
                 close(event);
             }
         }
     );
 
     dialog.addEventListener('click',function closeFromDialogBackdrop(event){
-        if (event.target !== dialog || running || !dismissible) {
+        if (event.target !== dialog || running || !dismissible || dialog.hasAttribute('data-closing')) {
             return;
         }
         const bounds=dialog.getBoundingClientRect();
@@ -279,43 +333,95 @@
         emit('modal-action',detail,{action:String(detail.action||'')});
     });
 
-    async function open(){
-        if(disposed){
-            return false;
+    function parseTransitionTimeMs(value){
+        if(!is.string(value)) return 0;
+        const normalized=value.trim();
+        if(!normalized) return 0;
+        if(normalized.endsWith('ms')){
+            const parsed=Number.parseFloat(normalized.slice(0,-2));
+            return is.finite(parsed)&&parsed>0?parsed:0;
         }
-
-        const wasOpen=dialog.open;
-        const stackIndex=modalStack.indexOf(host);
-        if(stackIndex>-1){
-            modalStack.splice(stackIndex,1);
+        if(normalized.endsWith('s')){
+            const parsed=Number.parseFloat(normalized.slice(0,-1));
+            return is.finite(parsed)&&parsed>0?parsed*1000:0;
         }
-        modalStack.push(host);
-
-        if(!wasOpen){
-            let focusedElement = document.activeElement;
-            while (focusedElement?.shadowRoot?.activeElement) {
-                focusedElement = focusedElement.shadowRoot.activeElement;
-            }
-            returnFocus = focusedElement instanceof HTMLElement
-                ? focusedElement
-                : null;
-            dialog.showModal();
-            queueMicrotask(focusOpenedModal);
-            emit('modal-opened',{}, {opened:true});
-        }
-        return true;
+        const parsed=Number.parseFloat(normalized);
+        return is.finite(parsed)&&parsed>0?parsed:0;
     }
 
-    async function close(_event,force=false){
-        if(disposed){
-            return false;
-        }
-        if(running&&!force){
-            return true;
-        }
+    function prefersReducedMotion(){
+        if(document.documentElement?.dataset?.reduceMotion==='true') return true;
+        const matchMedia=window?.matchMedia||globalThis.matchMedia;
+        return Boolean(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)')?.matches);
+    }
 
-        const wasOpen=dialog.open;
-        if(wasOpen){
+    function readCloseTransitionMs(){
+        if(prefersReducedMotion()) return 0;
+        const getComputedStyleFn=window?.getComputedStyle||globalThis.getComputedStyle;
+        if(typeof getComputedStyleFn!=='function') return 0;
+        try{
+            const style=getComputedStyleFn(dialog);
+            const rawVar=style?.getPropertyValue?.('--modal-transition-ms')?.trim();
+            if(rawVar&&!rawVar.startsWith('var(')) return parseTransitionTimeMs(rawVar);
+            const transitionList=is.string(style?.transitionDuration)?style.transitionDuration.split(','):[];
+            let maxMs=0;
+            for(const entry of transitionList){
+                const ms=parseTransitionTimeMs(entry);
+                if(ms>maxMs) maxMs=ms;
+            }
+            if(maxMs>0) return maxMs;
+            const rootStyle=document.documentElement?getComputedStyleFn(document.documentElement):null;
+            return parseTransitionTimeMs(rootStyle?.getPropertyValue?.('--arcane-modal-transition-ms')||'');
+        }catch{
+            return 0;
+        }
+    }
+
+    async function waitForExitTransition(sequence){
+        const durationMs=readCloseTransitionMs();
+        if(durationMs<=0){
+            if(typeof dialog.getAnimations==='function'){
+                const animations=dialog.getAnimations();
+                if(animations.length){
+                    await Promise.allSettled(animations.map(animation=>animation.finished));
+                }
+            }
+            return sequence===closeSequence&&!disposed;
+        }
+        await new Promise(resolve=>{
+            let settled=false;
+            let timer=null;
+            function finish(){
+                if(settled) return;
+                settled=true;
+                if(timer!==null) clearTimeout(timer);
+                dialog.removeEventListener('transitionend',onTransitionEnd);
+                dialog.removeEventListener('transitioncancel',onTransitionEnd);
+                resolve();
+            }
+            function onTransitionEnd(event){
+                if(event?.target!==dialog) return;
+                if(!event.propertyName||event.propertyName==='opacity') finish();
+            }
+            dialog.addEventListener('transitionend',onTransitionEnd);
+            dialog.addEventListener('transitioncancel',onTransitionEnd);
+            timer=setTimeout(finish,durationMs+20);
+            if(typeof dialog.getAnimations==='function'){
+                Promise.resolve().then(()=>{
+                    if(settled) return;
+                    const animations=dialog.getAnimations();
+                    if(animations.length){
+                        Promise.allSettled(animations.map(animation=>animation.finished)).then(finish);
+                    }
+                });
+            }
+        });
+        return sequence===closeSequence&&!disposed;
+    }
+
+    function finalizeClose(wasOpen){
+        dialog.removeAttribute('data-closing');
+        if(wasOpen&&dialog.open){
             dialog.close();
         }
         updateCloseButton();
@@ -342,11 +448,92 @@
         return true;
     }
 
+    async function open(){
+        if(disposed){
+            return false;
+        }
+
+        const wasClosing=dialog.hasAttribute('data-closing');
+        closeSequence+=1;
+        closingPromise=null;
+        if(wasClosing){
+            dialog.removeAttribute('data-closing');
+        }
+
+        const wasOpen=dialog.open&&!wasClosing;
+        const stackIndex=modalStack.indexOf(host);
+        if(stackIndex>-1){
+            modalStack.splice(stackIndex,1);
+        }
+        modalStack.push(host);
+
+        if(!wasOpen){
+            let focusedElement = document.activeElement;
+            while (focusedElement?.shadowRoot?.activeElement) {
+                focusedElement = focusedElement.shadowRoot.activeElement;
+            }
+            if(!wasClosing){
+                returnFocus = focusedElement instanceof HTMLElement
+                    ? focusedElement
+                    : null;
+            }
+            if(!dialog.open){
+                dialog.showModal();
+            }
+            queueMicrotask(focusOpenedModal);
+            emit('modal-opened',{}, {opened:true});
+        }
+        return true;
+    }
+
+    async function close(_event,force=false){
+        if(disposed){
+            return false;
+        }
+        if(running&&!force){
+            return true;
+        }
+        if(closingPromise&&!force){
+            return closingPromise;
+        }
+
+        const wasOpen=dialog.open;
+        if(!wasOpen){
+            return finalizeClose(false);
+        }
+
+        const transitionMs=readCloseTransitionMs();
+        const supportsAnimations=typeof dialog.getAnimations==='function';
+        if(transitionMs<=0&&!supportsAnimations){
+            closeSequence+=1;
+            closingPromise=null;
+            return finalizeClose(true);
+        }
+
+        const sequence=++closeSequence;
+        dialog.setAttribute('data-closing','true');
+        const pending=(async function runExitTransition(){
+            const shouldFinalize=await waitForExitTransition(sequence);
+            if(closingPromise===pending){
+                closingPromise=null;
+            }
+            if(!shouldFinalize){
+                return false;
+            }
+            return finalizeClose(true);
+        })();
+        closingPromise=pending;
+        return pending;
+    }
+
     function dispose(){
         if(disposed){
             return false;
         }
         disposed=true;
+        closeSequence+=1;
+        closingPromise=null;
+        dialog.removeAttribute('data-closing');
         host.ready=false;
         const stackIndex=modalStack.indexOf(host);
         if(stackIndex>-1){

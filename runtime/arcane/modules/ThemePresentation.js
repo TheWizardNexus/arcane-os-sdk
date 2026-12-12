@@ -104,6 +104,41 @@
         return palette;
     }
 
+    const REGISTERED_COLOR_PROPERTIES=[
+        ['--background','rgb(244, 246, 251)'],
+        ['--modal-background','rgb(255, 255, 255)'],
+        ['--text-color','rgb(23, 34, 56)'],
+        ['--primary-color','rgb(23, 34, 56)'],
+        ['--secondary-color','rgb(229, 233, 243)'],
+        ['--accent-color','rgb(118, 87, 213)'],
+        ['--button-text-color','rgb(255, 255, 255)'],
+        ['--border-color','rgb(203, 211, 226)'],
+        ['--focus-color','rgb(118, 87, 213)'],
+        ['--muted-text-color','rgb(95, 107, 130)'],
+        ['--shadow-color','rgba(23, 34, 56, 0.16)'],
+        ['--platinum','rgb(102, 112, 133)'],
+        ['--chat-user-bubble-bg','rgb(23, 34, 56)'],
+        ['--chat-user-bubble-text','rgb(255, 255, 255)'],
+        ['--chat-user-bubble-border','rgb(23, 34, 56)'],
+        ['--chat-user-name-color','rgb(255, 255, 255)'],
+        ['--chat-user-time-color','rgb(255, 255, 255)'],
+        ['--chat-ai-bubble-bg','rgb(244, 246, 251)'],
+        ['--chat-ai-bubble-text','rgb(23, 34, 56)'],
+        ['--chat-ai-bubble-border','rgb(203, 211, 226)'],
+        ['--chat-ai-name-color','rgb(23, 34, 56)'],
+        ['--chat-ai-time-color','rgb(95, 107, 130)']
+    ];
+
+    function registerThemeColorProperties(){
+        const register=globalThis.CSS?.registerProperty;
+        if(typeof register!=='function') return;
+        for(const [name,initialValue] of REGISTERED_COLOR_PROPERTIES){
+            try{
+                register.call(globalThis.CSS,{name,syntax:'<color>',inherits:true,initialValue});
+            }catch{}
+        }
+    }
+
     function restore(root=globalThis.document?.documentElement){
         try{
             const saved=cacheRecord(root)?.value;
@@ -114,6 +149,11 @@
                     if(value===null||value===undefined) delete root.dataset[name];
                     else root.dataset[name]=value;
                 }
+                if(saved.appearance.baseColorScheme){
+                    root.style.colorScheme=saved.appearance.baseColorScheme;
+                }else{
+                    root.style.colorScheme='';
+                }
                 root.style.fontSize=saved.appearance.fontSize||'';
                 for(const property of restoredProperties.get(root)||[]){
                     root.style.removeProperty(property);
@@ -121,10 +161,14 @@
                 const properties=Object.entries(saved.customProperties||{});
                 for(const [property,value] of properties) root.style.setProperty(property,value);
                 restoredProperties.set(root,properties.map(([property])=>property));
-                if(saved.customProperties) root.dataset.arcaneSkin='custom';
+                if(saved.customProperties) root.dataset.arcaneSkin=saved.arcaneSkin||'custom';
                 else delete root.dataset.arcaneSkin;
             }
             applyUserSkin(saved.skin,{root,cache:false});
+            if(root?.dataset){
+                if('arcaneFouc' in root.dataset) delete root.dataset.arcaneFouc;
+                if(root.dataset.arcaneReveal==='pending') root.dataset.arcaneReveal='ready';
+            }
             return saved;
         }catch(error){
             api.reportError('[Arcane theme] Unable to restore the previous presentation.',error);
@@ -132,6 +176,7 @@
         }
     }
 
+    registerThemeColorProperties();
     const api={applyUserSkin,remember,restore,reportError};
     globalThis.arcaneThemePresentation=api;
     restore();

@@ -565,3 +565,124 @@ test(
         assert.equal(fixture.errors.length, 0);
     }
 );
+
+test(
+    'modal waits for exit fade transition before closing or disposing data-once unless reduced motion is active or reopened',
+    async function exerciseAnimatedModalTransitions(context) {
+        const source = await readFile(
+            new URL('../runtime/arcane/components/modal.html', import.meta.url),
+            'utf8'
+        );
+        assert.match(source, /--modal-transition-ms:var\(--arcane-modal-transition-ms,150ms\)/u);
+        assert.match(source, /@starting-style\s*\{/u);
+        assert.match(source, /allow-discrete/u);
+        assert.match(source, /prefers-reduced-motion:reduce/u);
+
+        async function animatedModalFixture({transitionMs = '150ms', reducedMotion = false, once = false} = {}) {
+            const base = await modalFixture(context);
+            const script = source.match(/<script type="module">(?<script>[\s\S]*?)<\/script>/u).groups.script;
+            const AsyncFunction = Object.getPrototypeOf(async function componentScript() {}).constructor;
+            const elements = new Map();
+            const shadowRoot = {activeElement: null};
+            const document = {
+                activeElement: null,
+                documentElement: {dataset: {}}
+            };
+            const publications = [];
+            class AnimElement extends base.dialog.constructor {
+                constructor(tagName = 'div') {
+                    super(tagName);
+                }
+            }
+            for (const id of ['modal', 'modal-content', 'modal-search', 'close', 'header-slot', 'footer-slot']) {
+                elements.set(`#${id}`, new AnimElement());
+            }
+            for (const id of ['header-slot', 'footer-slot']) {
+                elements.get(`#${id}`).parentElement = new AnimElement();
+            }
+            shadowRoot.querySelector = selector => elements.get(selector);
+            document.createElement = tagName => new AnimElement(tagName);
+            const host = new AnimElement('html-import');
+            host.shadowRoot = shadowRoot;
+            if (once) host.setAttribute('data-once', '');
+            const window = {
+                getComputedStyle(target) {
+                    if (target === elements.get('#modal')) {
+                        return {
+                            transitionDuration: transitionMs,
+                            getPropertyValue(name) {
+                                return name === '--modal-transition-ms' ? transitionMs : '';
+                            }
+                        };
+                    }
+                    return {getPropertyValue() {return '';}};
+                },
+                matchMedia(query) {
+                    return {matches: reducedMotion && query.includes('prefers-reduced-motion')};
+                }
+            };
+            async function loadDependency(specifier) {
+                if (specifier === 'strong-type') return {default: Is};
+                if (specifier === 'arcane-os/logging') return {arcaneLogging: {error() {}}};
+                if (specifier === 'arcane-os/event-manager') {
+                    return {
+                        createArcaneEventSource() {
+                            return {
+                                dispatch(type, detail, options) {return {occurrence: {type, detail, ...options}};},
+                                dispose() {}
+                            };
+                        },
+                        projectArcaneDOMEvent(_target, occurrence) {
+                            publications.push(occurrence);
+                            return true;
+                        }
+                    };
+                }
+                throw new Error(`Unknown modal dependency: ${specifier}`);
+            }
+            const initialize = new AsyncFunction(
+                'loadDependency', 'window', 'document', 'Node', 'HTMLElement',
+                script.replaceAll('await import(', 'await loadDependency(')
+            );
+            await initialize.call(host, loadDependency, window, document, AnimElement, AnimElement);
+            return {host, dialog: elements.get('#modal'), document, publications};
+        }
+
+        // Exit fade waits before closing dialog or disposing data-once.
+        const fading = await animatedModalFixture({transitionMs: '60ms', once: true});
+        await fading.host.open();
+        assert.equal(fading.host.opened, true);
+        const closing = fading.host.close();
+        assert.equal(fading.host.opened, false);
+        assert.equal(fading.dialog.hasAttribute('data-closing'), true);
+        assert.equal(fading.dialog.open, true, 'Dialog remains open while fading out.');
+        assert.equal(fading.host.isConnected, true, 'data-once host remains connected until fade-out finishes.');
+
+        const transitionEnd = new Event('transitionend');
+        transitionEnd.propertyName = 'opacity';
+        fading.dialog.dispatchEvent(transitionEnd);
+        assert.equal(await closing, true);
+        assert.equal(fading.dialog.open, false);
+        assert.equal(fading.dialog.hasAttribute('data-closing'), false);
+        assert.equal(fading.host.isConnected, false);
+
+        // Reopening during close cancels fade-out and keeps modal open.
+        const reopened = await animatedModalFixture({transitionMs: '60ms', once: true});
+        await reopened.host.open();
+        const abortedClose = reopened.host.close();
+        assert.equal(reopened.dialog.hasAttribute('data-closing'), true);
+        assert.equal(await reopened.host.open(), true);
+        assert.equal(reopened.dialog.hasAttribute('data-closing'), false);
+        assert.equal(reopened.host.opened, true);
+        assert.equal(await abortedClose, false);
+        assert.equal(reopened.dialog.open, true);
+        assert.equal(reopened.host.isConnected, true);
+
+        // Reduced motion skips the fade wait cleanly.
+        const reduced = await animatedModalFixture({transitionMs: '150ms', reducedMotion: true, once: true});
+        await reduced.host.open();
+        assert.equal(await reduced.host.close(), true);
+        assert.equal(reduced.dialog.open, false);
+        assert.equal(reduced.host.isConnected, false);
+    }
+);

@@ -7,12 +7,38 @@
     button{
         margin:0;
     }
+
+    .maintenance_tasks{
+        margin:.75rem 0;
+        padding-inline-start:1.25rem;
+        color:var(--text-color);
+    }
+
+    .maintenance_tasks[hidden]{
+        display:none;
+    }
+
+    .maintenance_tasks li+li{
+        margin-top:.35rem;
+    }
+
+    .maintenance_task_description{
+        display:block;
+        color:var(--muted-text-color,var(--text-color));
+        font-size:.9em;
+    }
+
+    .maintenance_status{
+        white-space:pre-line;
+    }
 </style>
 
 <button id="openMaintenance" type="button" aria-haspopup="dialog">Maintenance</button>
 <html-import id="maintenanceModal" class="modal" href="./arcane/components/modal.html"></html-import>
 
 <script type="module">
+    const {default:Is}=await import('strong-type');
+    const is=new Is(false);
     const {arcaneLogging}=await import('arcane-os/logging');
 
     const host=this;
@@ -24,13 +50,26 @@
     const events=createArcaneEventSource(host,{source:'arcane.component.data-maintenance',eventTypes:['data-maintenance-complete','data-maintenance-ready']});
     const lifecycleController=new AbortController();
 
+    const registeredTasks=new Map();
+    let includeDefaultTask=true;
+    let customTitle='Data Maintenance';
+    let customDescription='Remove chat logs with no user entries, their associated memories, and memory records with no content.';
+    let customActionLabel='Clear Empty Chats & Memories';
     let content=null;
+    let contentRefs=null;
     let openGeneration=0;
     let clearGeneration=0;
+    let taskSequence=0;
     let operationSequence=0;
+    let runningMaintenance=false;
     let destroyed=false;
 
     host.open=openMaintenance;
+    host.configure=configure;
+    host.registerTask=registerTask;
+    host.unregisterTask=unregisterTask;
+    host.listTasks=listTasks;
+    host.runMaintenance=runMaintenance;
     host.destroy=destroy;
 
     openButton.addEventListener(
@@ -78,70 +117,367 @@
         return opened===true;
     }
 
+    function normalizeTaskDefinition(definition,handler=null,extra={}){
+        if(is.string(definition)){
+            if(!is.function(handler)){
+                throw new TypeError('Maintenance task handler must be a function.');
+            }
+            return normalizeTaskDefinition({...extra,label:definition,run:handler});
+        }
+        if(!definition||!is.object(definition)||is.array(definition)){
+            throw new TypeError('Maintenance task definition must be an object.');
+        }
+        const label=String(definition.label??definition.name??'').trim();
+        if(!label){
+            throw new TypeError('Maintenance task label must be a non-empty string.');
+        }
+        const run=is.function(definition.run)?definition.run:definition.task;
+        if(!is.function(run)){
+            throw new TypeError('Maintenance task runner must be a function.');
+        }
+        const rawId=is.string(definition.id)?definition.id.trim():'';
+        const slug=label.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'task';
+        const id=rawId||`${slug}-${++taskSequence}`;
+        const description=is.string(definition.description)?definition.description.trim():'';
+        return {id,label,description,run};
+    }
+
+    function renderContent(){
+        if(!contentRefs){
+            return;
+        }
+        contentRefs.heading.innerText=customTitle;
+        contentRefs.message.innerText=customDescription;
+        contentRefs.clearButton.innerText=customActionLabel;
+        contentRefs.taskList.replaceChildren();
+        const tasks=[...registeredTasks.values()];
+        contentRefs.taskList.hidden=tasks.length===0;
+        for(const task of tasks){
+            const item=document.createElement('li');
+            item.dataset.taskId=task.id;
+            const title=document.createElement('strong');
+            title.innerText=task.label;
+            item.append(title);
+            if(task.description){
+                const desc=document.createElement('span');
+                desc.className='maintenance_task_description';
+                desc.innerText=task.description;
+                item.append(desc);
+            }
+            contentRefs.taskList.append(item);
+        }
+    }
+
+    function registerTask(definition,handler=null,extra={}){
+        if(destroyed){
+            return function noopUnregister(){return false;};
+        }
+        const task=normalizeTaskDefinition(definition,handler,extra);
+        registeredTasks.set(task.id,task);
+        renderContent();
+        const unregister=function unregisterMaintenanceTask(){
+            return unregisterTask(task.id);
+        };
+        unregister.id=task.id;
+        unregister.label=task.label;
+        return unregister;
+    }
+
+    function unregisterTask(id){
+        if(!is.string(id)||!id.trim()){
+            return false;
+        }
+        const removed=registeredTasks.delete(id.trim());
+        if(removed){
+            renderContent();
+        }
+        return removed;
+    }
+
+    function listTasks(){
+        return [...registeredTasks.values()].map(task=>Object.freeze({
+            id:task.id,
+            label:task.label,
+            description:task.description
+        }));
+    }
+
+    function configure(options={}){
+        if(destroyed){
+            return false;
+        }
+        if(!options||!is.object(options)||is.array(options)){
+            throw new TypeError('Data maintenance configuration must be an object.');
+        }
+        if(Object.prototype.hasOwnProperty.call(options,'includeDefaultTask')){
+            if(!is.boolean(options.includeDefaultTask)){
+                throw new TypeError('includeDefaultTask must be a boolean.');
+            }
+            includeDefaultTask=options.includeDefaultTask;
+        }
+        if(Object.prototype.hasOwnProperty.call(options,'title')){
+            if(!is.string(options.title)||!options.title.trim()){
+                throw new TypeError('Maintenance title must be a non-empty string.');
+            }
+            customTitle=options.title.trim();
+        }
+        if(Object.prototype.hasOwnProperty.call(options,'description')){
+            if(!is.string(options.description)){
+                throw new TypeError('Maintenance description must be a string.');
+            }
+            customDescription=options.description;
+        }
+        if(Object.prototype.hasOwnProperty.call(options,'actionLabel')){
+            if(!is.string(options.actionLabel)||!options.actionLabel.trim()){
+                throw new TypeError('Maintenance actionLabel must be a non-empty string.');
+            }
+            customActionLabel=options.actionLabel.trim();
+        }
+        if(Object.prototype.hasOwnProperty.call(options,'buttonLabel')){
+            if(!is.string(options.buttonLabel)||!options.buttonLabel.trim()){
+                throw new TypeError('Maintenance buttonLabel must be a non-empty string.');
+            }
+            openButton.innerText=options.buttonLabel.trim();
+        }
+        if(options.tasks!==undefined){
+            if(is.array(options.tasks)){
+                for(const task of options.tasks){
+                    registerTask(task);
+                }
+            }else if(is.object(options.tasks)){
+                for(const [id,entry] of Object.entries(options.tasks)){
+                    if(is.function(entry)){
+                        registerTask({id,label:id,run:entry});
+                    }else{
+                        registerTask({id,...entry});
+                    }
+                }
+            }else{
+                throw new TypeError('Maintenance tasks must be an array or keyed object.');
+            }
+        }
+        renderContent();
+        return {
+            includeDefaultTask,
+            title:customTitle,
+            description:customDescription,
+            actionLabel:customActionLabel,
+            tasks:listTasks()
+        };
+    }
+
+    function formatTaskSummary(task,outcome){
+        if(is.string(outcome)&&outcome.trim()){
+            const text=outcome.trim();
+            return text.startsWith(task.label)?text:`${task.label}: ${text}`;
+        }
+        if(outcome&&is.object(outcome)&&!is.array(outcome)){
+            const customText=outcome.summary??outcome.message??outcome.status;
+            if(is.string(customText)&&customText.trim()){
+                const text=customText.trim();
+                return text.startsWith(task.label)?text:`${task.label}: ${text}`;
+            }
+            const removed=outcome.deletedCount??outcome.removedCount??outcome.deleted;
+            const cleaned=outcome.cleanedCount??outcome.count??outcome.updatedCount;
+            if(is.finite(removed)){
+                return removed>0
+                    ?`${task.label}: Removed ${removed} ${removed===1?'item':'items'}.`
+                    :`${task.label}: No items needed removal.`;
+            }
+            if(is.finite(cleaned)){
+                return cleaned>0
+                    ?`${task.label}: Updated ${cleaned} ${cleaned===1?'item':'items'}.`
+                    :`${task.label}: Already clean.`;
+            }
+        }
+        return `${task.label}: Complete.`;
+    }
+
+    async function runMaintenance(){
+        if(destroyed||runningMaintenance){
+            return null;
+        }
+        if(!content){
+            content=createContent();
+        }
+        const refs=contentRefs;
+        const generation=++clearGeneration;
+        const operationId=`${events.descriptor.instanceId}:clear:${++operationSequence}`;
+        runningMaintenance=true;
+        refs.clearButton.disabled=true;
+        refs.status.innerText=includeDefaultTask?'Checking chat logs...':'Running maintenance tasks...';
+
+        const summaryParts=[];
+        const coreResult={
+            checkedChats:0,
+            checkedMemories:0,
+            deletedChats:0,
+            deletedMemories:0,
+            failed:0
+        };
+        const taskResults=[];
+        let totalFailed=0;
+
+        try{
+            if(includeDefaultTask){
+                try{
+                    const chatResult=await clearEmptyChatsAndMemories();
+                    if(destroyed||generation!==clearGeneration){
+                        return null;
+                    }
+                    Object.assign(coreResult,chatResult);
+                    totalFailed+=Number(chatResult.failed||0);
+                    if(chatResult.deletedChats||chatResult.deletedMemories){
+                        summaryParts.push(`Deleted ${chatResult.deletedChats} empty ${chatResult.deletedChats===1?'chat':'chats'} and ${chatResult.deletedMemories} empty or associated ${chatResult.deletedMemories===1?'memory':'memories'}.`);
+                    }else{
+                        summaryParts.push('No empty chats or memories were found.');
+                    }
+                    if(chatResult.failed){
+                        summaryParts.push(`${chatResult.failed} could not be deleted.`);
+                    }
+                }catch(error){
+                    if(destroyed||generation!==clearGeneration){
+                        return null;
+                    }
+                    if(registeredTasks.size===0){
+                        throw error;
+                    }
+                    totalFailed+=1;
+                    coreResult.failed+=1;
+                    summaryParts.push('Unable to clear empty chats and memories.');
+                    arcaneLogging.error('Unable to clear empty chats and memories:',error);
+                }
+            }
+
+            const tasks=[...registeredTasks.values()];
+            for(const task of tasks){
+                if(destroyed||generation!==clearGeneration){
+                    return null;
+                }
+                refs.status.innerText=`Running ${task.label}...`;
+                try{
+                    const outcome=await task.run({
+                        id:task.id,
+                        label:task.label,
+                        reportStatus(message){
+                            if(!destroyed&&generation===clearGeneration&&is.string(message)&&message.trim()){
+                                refs.status.innerText=`${task.label}: ${message.trim()}`;
+                            }
+                        }
+                    });
+                    if(destroyed||generation!==clearGeneration){
+                        return null;
+                    }
+                    const failedCount=outcome&&is.object(outcome)&&!is.array(outcome)
+                        ?Number(outcome.failedCount??outcome.failed??0)
+                        :0;
+                    const taskFailed=is.finite(failedCount)&&failedCount>0?failedCount:0;
+                    totalFailed+=taskFailed;
+                    const taskSummary=formatTaskSummary(task,outcome);
+                    summaryParts.push(taskSummary);
+                    taskResults.push({
+                        id:task.id,
+                        label:task.label,
+                        status:taskFailed>0?'partial':'complete',
+                        failed:taskFailed,
+                        summary:taskSummary,
+                        result:outcome??null
+                    });
+                }catch(error){
+                    if(destroyed||generation!==clearGeneration){
+                        return null;
+                    }
+                    totalFailed+=1;
+                    const reason=error?.message?String(error.message):'Unable to complete';
+                    const taskSummary=`${task.label}: Unable to complete (${reason}).`;
+                    summaryParts.push(taskSummary);
+                    taskResults.push({
+                        id:task.id,
+                        label:task.label,
+                        status:'failed',
+                        failed:1,
+                        summary:taskSummary,
+                        error:reason
+                    });
+                    arcaneLogging.error(`Unable to run maintenance task "${task.label}":`,error);
+                }
+            }
+
+            if(summaryParts.length===0){
+                summaryParts.push('No maintenance tasks were registered.');
+            }
+            const summaryText=summaryParts.join('\n');
+            refs.status.innerText=summaryText;
+
+            const payload={
+                ...coreResult,
+                failed:totalFailed,
+                summary:summaryText,
+                tasks:taskResults
+            };
+            const publication=events.dispatch(
+                'data-maintenance-complete',
+                payload,
+                {
+                    operationId,
+                    publicDetail:{
+                        deletedChats:Number(coreResult.deletedChats||0),
+                        deletedMemories:Number(coreResult.deletedMemories||0),
+                        failed:Number(totalFailed||0),
+                        summary:summaryText,
+                        tasks:taskResults.map(({id,label,status,failed,summary})=>({
+                            id,
+                            label,
+                            status,
+                            failed,
+                            summary
+                        }))
+                    }
+                }
+            );
+            projectArcaneDOMEvent(host,publication.occurrence);
+            return payload;
+        }catch(error){
+            if(destroyed||generation!==clearGeneration){
+                return null;
+            }
+            refs.status.innerText='Unable to complete data maintenance.';
+            arcaneLogging.error('Unable to clear empty chats and memories:',error);
+            return null;
+        }finally{
+            if(!destroyed&&generation===clearGeneration){
+                runningMaintenance=false;
+                refs.clearButton.disabled=false;
+            }
+        }
+    }
+
     function createContent(){
         const section=document.createElement('section');
         const heading=document.createElement('h1');
         const message=document.createElement('p');
+        const taskList=document.createElement('ul');
         const clearButton=document.createElement('button');
         const status=document.createElement('p');
 
-        heading.innerText='Data Maintenance';
-        message.innerText='Remove chat logs with no user entries, their associated memories, and memory records with no content.';
+        taskList.className='maintenance_tasks';
         clearButton.type='button';
-        clearButton.innerText='Clear Empty Chats & Memories';
+        status.className='maintenance_status';
         status.setAttribute('aria-live','polite');
+
+        contentRefs={heading,message,taskList,clearButton,status};
+        renderContent();
 
         clearButton.addEventListener(
             'click',
-            async function clearChats(){
-                if(destroyed){
-                    return;
-                }
-                const generation=++clearGeneration;
-                const operationId=`${events.descriptor.instanceId}:clear:${++operationSequence}`;
-                clearButton.disabled=true;
-                status.innerText='Checking chat logs...';
-
-                try{
-                    const result=await clearEmptyChatsAndMemories();
-                    if(destroyed||generation!==clearGeneration){
-                        return;
-                    }
-
-                    if(result.deletedChats||result.deletedMemories){
-                        status.innerText=`Deleted ${result.deletedChats} empty ${result.deletedChats===1?'chat':'chats'} and ${result.deletedMemories} empty or associated ${result.deletedMemories===1?'memory':'memories'}.`;
-                    }else{
-                        status.innerText='No empty chats or memories were found.';
-                    }
-
-                    if(result.failed){
-                        status.innerText+=` ${result.failed} could not be deleted.`;
-                    }
-
-                    const publication=events.dispatch(
-                        'data-maintenance-complete',
-                        result,
-                        {operationId,publicDetail:{deletedChats:Number(result.deletedChats||0),deletedMemories:Number(result.deletedMemories||0),failed:Number(result.failed||0)}}
-                    );
-                    projectArcaneDOMEvent(host,publication.occurrence);
-                }catch(error){
-                    if(destroyed||generation!==clearGeneration){
-                        return;
-                    }
-                    status.innerText='Unable to complete data maintenance.';
-                    arcaneLogging.error('Unable to clear empty chats and memories:',error);
-                }finally{
-                    if(!destroyed&&generation===clearGeneration){
-                        clearButton.disabled=false;
-                    }
-                }
-            },
+            ()=>{void runMaintenance();},
             {signal:lifecycleController.signal}
         );
 
         section.append(
             heading,
             message,
+            taskList,
             clearButton,
             status
         );
@@ -156,6 +492,9 @@
         destroyed=true;
         openGeneration+=1;
         clearGeneration+=1;
+        runningMaintenance=false;
+        registeredTasks.clear();
+        contentRefs=null;
         lifecycleController.abort('data-maintenance-destroyed');
         maintenanceModal.destroy?.();
         events.dispose();

@@ -17,6 +17,10 @@ class FixtureIs {
     string(value) {return typeof value === 'string';}
     function(value) {return typeof value === 'function';}
     object(value) {return typeof value === 'object';}
+    array(value) {return Array.isArray(value);}
+    number(value) {return typeof value === 'number';}
+    finite(value) {return Number.isFinite(value);}
+    boolean(value) {return typeof value === 'boolean';}
 }
 
 function deferred() {
@@ -893,4 +897,162 @@ test('theme switcher initial options and later configuration preserve pending se
     assert.equal(current.host.shadowRoot.activeElement,current.button('system'),'Settlement must preserve an intentional focus move.');
     assert.equal(current.host.dataset.mode,'custom');
     assert.equal(current.buttons.every(function enabled(button){return !button.disabled;}),true);
+});
+
+test('theme properties, WCAG AA contrast helper, custom schemes, and FOUC rules integrate across Theme entities and managers', async function customSchemesAndContrast() {
+    const [cssSource, themeSource, managerSource, presentationSource, bootstrapSource] = await Promise.all([
+        readFile(new URL('css/theme.css', runtime), 'utf8'),
+        readFile(new URL('entities/Theme.js', runtime), 'utf8'),
+        readFile(new URL('modules/ThemeManager.js', runtime), 'utf8'),
+        readFile(new URL('modules/ThemePresentation.js', runtime), 'utf8'),
+        readFile(new URL('modules/ThemeBootstrap.js', runtime), 'utf8')
+    ]);
+
+    for (const token of [
+        '--background', '--modal-background', '--text-color', '--primary-color',
+        '--secondary-color', '--accent-color', '--border-color',
+        '--chat-user-bubble-bg', '--chat-user-bubble-text', '--chat-user-bubble-border',
+        '--chat-user-name-color', '--chat-user-time-color',
+        '--chat-ai-bubble-bg', '--chat-ai-bubble-text', '--chat-ai-bubble-border',
+        '--chat-ai-name-color', '--chat-ai-time-color'
+    ]) {
+        assert.match(cssSource, new RegExp(`@property\\s+${token}\\s*\\{syntax:'<color>';inherits:true;initial-value:`, 'u'));
+    }
+    assert.match(cssSource, /--arcane-theme-transition-ms:300ms;/u);
+    assert.match(cssSource, /--arcane-modal-transition-ms:150ms;/u);
+    assert.match(cssSource, /@starting-style\s*\{[\s\S]*main\s*\{\s*opacity:0/u);
+    assert.match(cssSource, /\[data-arcane-fouc\]/u);
+    assert.match(cssSource, /@media\s*\(prefers-reduced-motion:reduce\)\s*\{[\s\S]*--arcane-theme-transition-ms:0ms/u);
+
+    const registeredProperties = [];
+    const env = environment('precrisis-app');
+    env.root.dataset.arcaneFouc = 'true';
+    env.scope.CSS = {
+        registerProperty(definition) {
+            registeredProperties.push(definition);
+            if (definition.name === '--background' && registeredProperties.length > 1) {
+                throw new Error('Duplicate registration must be ignored safely.');
+            }
+        }
+    };
+    Function('globalThis', presentationSource)(env.scope);
+    assert.equal(registeredProperties.length >= 22, true);
+    assert.equal(registeredProperties.find(entry => entry.name === '--background')?.syntax, '<color>');
+    assert.equal(registeredProperties.find(entry => entry.name === '--chat-user-bubble-bg')?.inherits, true);
+
+    const {Theme, arcaneDarkThemeTokens, arcaneLightThemeTokens, themeTokens} = Function(
+        'Is',
+        fixtureModule(themeSource)
+            + '\nreturn {Theme,arcaneDarkThemeTokens,arcaneLightThemeTokens,themeTokens};'
+    )(FixtureIs);
+    const lowContrastUser = Theme.ensureReadableColor('rgb(120, 130, 145)', 'rgb(20, 28, 46)');
+    assert.ok(Theme.contrastRatio(lowContrastUser, 'rgb(20, 28, 46)') >= 4.5);
+    const lowContrastLight = Theme.ensureReadableColor('rgb(185, 192, 204)', 'rgb(248, 250, 252)');
+    assert.ok(Theme.contrastRatio(lowContrastLight, 'rgb(248, 250, 252)') >= 4.5);
+    const translucentAdjusted = Theme.ensureReadableColor('rgba(235, 240, 248, 0.25)', 'rgb(18, 24, 38)');
+    assert.ok(Theme.contrastRatio(translucentAdjusted, 'rgb(18, 24, 38)') >= 4.5);
+    const largeTextOnly = Theme.ensureReadableColor('rgb(148, 155, 168)', 'rgb(255, 255, 255)', {largeText: true});
+    assert.ok(Theme.contrastRatio(largeTextOnly, 'rgb(255, 255, 255)') >= 3);
+    assert.throws(() => Theme.ensureReadableColor('rgb(0,0,0)', 'rgb(255,255,255)', {minRatio: 25}), RangeError);
+
+    const appearanceValues = {'appearance.colorScheme': 'system', 'appearance.density': 'comfortable', 'appearance.reduceMotion': false, 'appearance.fontSize': 'medium'};
+    const skinValues = {'appearance.activeSkin': '', 'appearance.customSkin': ''};
+    const appearanceStore = {
+        defaults: () => ({...appearanceValues}),
+        load: async () => ({...appearanceValues}),
+        set: async (key, value) => { appearanceValues[key] = value; }
+    };
+    const skinStore = {
+        defaults: () => ({...skinValues}),
+        load: async () => ({...skinValues}),
+        set: async (key, value) => { skinValues[key] = value; }
+    };
+    const systemCalls = [];
+    class FakeSystemAppearance {
+        async apply(mode) { systemCalls.push(mode); return {ok: true}; }
+    }
+    function applyAppearancePreferences(values, target) {
+        target.dataset.colorScheme = values['appearance.colorScheme'] || 'system';
+        target.dataset.density = values['appearance.density'] || 'comfortable';
+        target.dataset.reduceMotion = String(Boolean(values['appearance.reduceMotion']));
+    }
+    const {ThemeManager, loadAndApplyTheme, ensureReadableColor} = Function(
+        'Is', 'Theme', 'arcaneDarkThemeTokens', 'arcaneLightThemeTokens', 'themeTokens',
+        'PreferenceStore', 'applyAppearancePreferences', 'createAppearancePreferenceStore',
+        'SystemAppearance', 'arcaneLogging',
+        'createArcaneEventSource', 'projectArcaneDOMEvent', 'globalThis',
+        fixtureModule(managerSource)
+            + '\nreturn {ThemeManager,loadAndApplyTheme,ensureReadableColor};'
+    )(
+        FixtureIs, Theme, arcaneDarkThemeTokens, arcaneLightThemeTokens, themeTokens,
+        class UnusedPreferenceStore {}, applyAppearancePreferences,
+        () => appearanceStore, FakeSystemAppearance,
+        {warn() {}},
+        () => ({instanceId: 'scheme-fixture', dispatch() {return {occurrence: {}};}, dispose() {return true;}}),
+        () => true,
+        env.scope
+    );
+
+    assert.equal(typeof ensureReadableColor, 'function');
+    assert.equal(typeof bootstrapSource.match(/export function ensureReadableColor/u)?.[0], 'string');
+
+    const {manager} = await loadAndApplyTheme({
+        appearanceStore,
+        skinStore,
+        systemAppearance: new FakeSystemAppearance(),
+        root: env.root,
+        schemes: {
+            'precrisis-amber': {
+                label: 'PreCrisis Amber',
+                scheme: 'dark',
+                tokens: {
+                    background: 'rgb(16, 18, 24)',
+                    modalBackground: 'rgb(26, 29, 38)',
+                    primary: 'rgb(217, 119, 6)',
+                    text: 'rgb(40, 44, 52)',
+                    buttonText: 'rgb(220, 140, 40)',
+                    chatUserBubbleBg: 'rgb(217, 119, 6)',
+                    chatUserNameColor: 'rgb(245, 165, 50)',
+                    chatAiBubbleBg: 'rgb(26, 29, 38)',
+                    chatAiTimeColor: 'rgb(52, 58, 70)'
+                }
+            }
+        }
+    });
+
+    assert.equal('arcaneFouc' in env.root.dataset, false, 'loadAndApplyTheme clears FOUC gate even on first load.');
+    assert.equal(manager.getColorSchemes().some(entry => entry.id === 'precrisis-amber'), true);
+
+    const switched = await manager.setScheme('precrisis-amber');
+    assert.equal(switched.mode, 'precrisis-amber');
+    assert.equal(switched.scheme, 'dark');
+    assert.equal(skinValues['appearance.activeSkin'], 'scheme:precrisis-amber');
+    assert.equal(appearanceValues['appearance.colorScheme'], 'dark');
+    assert.equal(env.root.dataset.arcaneSkin, 'scheme');
+    assert.equal(env.root.dataset.arcaneScheme, 'precrisis-amber');
+    assert.equal(env.root.dataset.colorScheme, 'precrisis-amber');
+    assert.equal(env.root.style.colorScheme, 'dark');
+    assert.equal(systemCalls.at(-1).scheme, 'dark');
+    assert.equal(systemCalls.at(-1).captionColor, env.properties.get('--modal-background'));
+    assert.equal(systemCalls.at(-1).textColor, env.properties.get('--text-color'));
+    assert.ok(Theme.contrastRatio(env.properties.get('--text-color'), env.properties.get('--background')) >= 4.5);
+    assert.ok(Theme.contrastRatio(env.properties.get('--chat-user-name-color'), env.properties.get('--chat-user-bubble-bg')) >= 4.5);
+    assert.ok(Theme.contrastRatio(env.properties.get('--chat-ai-time-color'), env.properties.get('--chat-ai-bubble-bg')) >= 4.5);
+
+    // Classic head restore must replay custom scheme properties and polarity cleanly.
+    const nextEnv = environment('precrisis-app', env.storage);
+    nextEnv.root.dataset.arcaneReveal = 'pending';
+    const restored = Function('globalThis', presentationSource + '\nreturn globalThis.arcaneThemePresentation;')(nextEnv.scope);
+    assert.equal(nextEnv.root.dataset.arcaneReveal, 'ready');
+    assert.equal(nextEnv.root.dataset.arcaneSkin, 'scheme');
+    assert.equal(nextEnv.root.dataset.colorScheme, 'precrisis-amber');
+    assert.equal(nextEnv.root.style.colorScheme, 'dark');
+    assert.equal(nextEnv.properties.get('--chat-user-bubble-bg'), env.properties.get('--chat-user-bubble-bg'));
+    assert.equal(Boolean(restored), true);
+
+    const reset = await manager.setScheme('light');
+    assert.equal(reset.mode, 'light');
+    assert.equal(env.root.dataset.arcaneScheme, undefined);
+    assert.equal(env.root.dataset.colorScheme, 'light');
+    assert.equal(env.root.style.colorScheme, '');
 });

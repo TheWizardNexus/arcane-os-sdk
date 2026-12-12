@@ -107,7 +107,7 @@
     .chat_area[data-conversation-complete="true"] .conversation_timebox,
     .chat_area[data-conversation-complete="true"] .ai_activation,
     .chat_area[data-conversation-complete="true"] .chat_input_area,
-    .chat_area[data-conversation-complete="true"] > #speech,
+    .chat_area[data-conversation-complete="true"] #speech,
     .chat_area[data-conversation-complete="true"] > .controls{
         display:none;
     }
@@ -116,7 +116,7 @@
     .chat_area[data-model-start-required="true"]:not([data-conversation-complete="true"]) > .chat_output,
     .chat_area[data-model-start-required="true"]:not([data-conversation-complete="true"]) > .chat_session_status,
     .chat_area[data-model-start-required="true"]:not([data-conversation-complete="true"]) > .chat_input_area,
-    .chat_area[data-model-start-required="true"]:not([data-conversation-complete="true"]) > #speech,
+    .chat_area[data-model-start-required="true"]:not([data-conversation-complete="true"]) #speech,
     .chat_area[data-model-start-required="true"]:not([data-conversation-complete="true"]) > .controls {
         display: none;
     }
@@ -197,17 +197,31 @@
     .chat_output > li.ai {
         width: auto;
         float: left;
-        background: var(--arcane-surface, var(--background));
+        background: var(--chat-ai-bubble-bg, var(--arcane-surface, var(--background)));
+        color: var(--chat-ai-bubble-text, var(--text-color));
+        border-color: var(--chat-ai-bubble-border, var(--arcane-border, var(--border-color)));
         border-start-start-radius: var(--arcane-radius-small, .3rem);
+        transition:
+            background-color var(--arcane-theme-transition-ms, 300ms) ease,
+            color var(--arcane-theme-transition-ms, 300ms) ease,
+            border-color var(--arcane-theme-transition-ms, 300ms) ease;
     }
 
     .chat_output > li.user {
         float: right;
-        background: var(--arcane-action, var(--primary-color));
-        color: var(--arcane-action-text, var(--button-text-color, var(--text-color)));
-        border-color: var(--arcane-action, var(--primary-color));
+        background: var(--chat-user-bubble-bg, var(--arcane-action, var(--primary-color)));
+        color: var(--chat-user-bubble-text, var(--arcane-action-text, var(--button-text-color, var(--text-color))));
+        border-color: var(--chat-user-bubble-border, var(--chat-user-bubble-bg, var(--arcane-action, var(--primary-color))));
         border-start-end-radius: var(--arcane-radius-small, .3rem);
         text-align: right;
+        transition:
+            background-color var(--arcane-theme-transition-ms, 300ms) ease,
+            color var(--arcane-theme-transition-ms, 300ms) ease,
+            border-color var(--arcane-theme-transition-ms, 300ms) ease;
+    }
+
+    .chat_output > li.user a {
+        color: inherit;
     }
 
     .message_header{
@@ -215,14 +229,28 @@
         margin:0 0 .65rem;
     }
 
+    .chat_output > li.ai .message_header,
+    .chat_output > li.ai .message_header strong {
+        color: var(--chat-ai-name-color, var(--chat-ai-bubble-text, var(--text-color)));
+    }
+
+    .chat_output > li.user .message_header,
+    .chat_output > li.user .message_header strong {
+        color: var(--chat-user-name-color, var(--chat-user-bubble-text, var(--arcane-action-text, var(--button-text-color, var(--text-color)))));
+    }
+
     .message_timestamp{
         display:block;
         margin-top:.65rem;
-        color:currentColor;
+        color:var(--chat-ai-time-color, var(--muted-text-color, currentColor));
         font-size:.72rem;
         line-height:1.2;
-        opacity:.7;
+        opacity:1;
         text-align:right;
+    }
+
+    .chat_output > li.user .message_timestamp {
+        color: var(--chat-user-time-color, var(--chat-user-bubble-text, var(--arcane-action-text, var(--button-text-color, currentColor))));
     }
 
     .message_tool_calls{
@@ -321,17 +349,50 @@
     }
 
     .chat_input_area {
-        display: grid;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
         box-sizing: border-box;
         width: 100%;
         padding: var(--arcane-space-3, .7rem);
-        grid-template-columns: minmax(0, 1fr) auto auto;
-        align-items: center;
-        gap: var(--arcane-space-2, .6rem);
+        gap: var(--arcane-space-2, .55rem);
         border: 1px solid var(--arcane-border, var(--border-color));
         border-radius: var(--arcane-chat-radius);
         background: var(--arcane-surface-raised, var(--modal-background));
         box-shadow: var(--arcane-shadow-small, 0 .35rem 1rem var(--shadow-color));
+        transition:
+            background-color var(--arcane-theme-transition-ms, 300ms) ease,
+            border-color var(--arcane-theme-transition-ms, 300ms) ease;
+    }
+
+    .chat_composer_actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: var(--arcane-space-2, .5rem);
+        width: 100%;
+        min-width: 0;
+    }
+
+    .chat_waveform {
+        display: flex;
+        align-items: center;
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .chat_waveform[hidden] {
+        display: none;
+    }
+
+    .chat_send_actions {
+        display: flex;
+        align-items: center;
+        gap: var(--arcane-space-2, .5rem);
+        flex: 0 0 auto;
+        margin-inline-start: auto;
     }
 
     .ai_activation {
@@ -431,8 +492,11 @@
     button.chat_upload {
         display:grid;
         place-items:center;
-        width:3rem;
-        height:3rem;
+        width:2.75rem;
+        height:2.75rem;
+        min-width:2.75rem;
+        min-height:2.75rem;
+        flex:0 0 auto;
         padding:0;
         margin:0;
         background-color:var(--arcane-action, var(--primary-color));
@@ -442,7 +506,11 @@
         outline: none;
         box-shadow:var(--arcane-shadow-small, 0 .18em .45em var(--shadow-color));
         align-self:center;
-        transition:background-color 180ms,border-color 180ms,box-shadow 180ms,transform 120ms;
+        transition:
+            background-color var(--arcane-theme-transition-ms, 300ms) ease,
+            border-color var(--arcane-theme-transition-ms, 300ms) ease,
+            color var(--arcane-theme-transition-ms, 300ms) ease,
+            box-shadow 180ms ease;
         color:var(--arcane-action-text, var(--button-text-color,var(--text-color)));
     }
 
@@ -490,9 +558,33 @@
     }
 
     #speech {
-        display: grid;
-        flex: 0 0 auto;
+        display: flex;
+        flex: 1 1 auto;
+        align-items: center;
         min-width: 0;
+    }
+
+    .chat_submit:active,
+    button.chat_upload:active {
+        transform: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .chat_output > li.ai,
+        .chat_output > li.user,
+        .chat_input_area,
+        .chat_submit,
+        button.chat_upload {
+            transition: none;
+        }
+    }
+
+    :host-context([data-reduce-motion="true"]) .chat_output > li.ai,
+    :host-context([data-reduce-motion="true"]) .chat_output > li.user,
+    :host-context([data-reduce-motion="true"]) .chat_input_area,
+    :host-context([data-reduce-motion="true"]) .chat_submit,
+    :host-context([data-reduce-motion="true"]) button.chat_upload {
+        transition: none;
     }
 
     .controls {
@@ -514,10 +606,6 @@
     .controls select:focus-visible {
         outline: .2rem solid var(--arcane-focus, var(--focus-color));
         outline-offset: .18rem;
-    }
-
-    :host([presentation="basic"]) .chat_input_area {
-        grid-template-columns:minmax(0,1fr) auto;
     }
 
     :host([presentation="basic"]) #chat_upload,
@@ -633,15 +721,23 @@
     </section>
     <div class="chat_input_area">
         <textarea type='text' class='chat_input' id='chat_input' placeholder='Message' aria-label='Message'></textarea>
-        <button type="button" id="chat_upload" class="chat_upload" title="Upload files" aria-label="Upload files">
-            <img class='upload-icon' src="./arcane/img/upload.svg" />
-        </button>
-        <input type="file" id="file_upload_input" class="chat_upload" accept=".txt, .md, image/*" hidden multiple />
-        <button type="button" id="chat_submit" class="chat_submit" title="Send message" aria-label="Send message">
-            <img class='send-icon' src="./arcane/img/send.svg" />
-        </button>
+        <div class="chat_composer_actions" part="composer-actions">
+            <span id="speech_mount"></span>
+            <div id="chat_waveform" class="chat_waveform" part="waveform" hidden>
+                <slot id="waveform_slot" name="waveform"></slot>
+            </div>
+            <slot id="composer_actions_slot" name="composer-actions"></slot>
+            <div class="chat_send_actions">
+                <button type="button" id="chat_upload" class="chat_upload" title="Upload files" aria-label="Upload files">
+                    <img class='upload-icon' src="./arcane/img/upload.svg" />
+                </button>
+                <input type="file" id="file_upload_input" class="chat_upload" accept=".txt, .md, image/*" hidden multiple />
+                <button type="button" id="chat_submit" class="chat_submit" title="Send message" aria-label="Send message">
+                    <img class='send-icon' src="./arcane/img/send.svg" />
+                </button>
+            </div>
+        </div>
     </div>
-    <span id="speech_mount"></span>
     <section class="controls">
         <select id="languages">
             <option value="english" selected>English</option>
@@ -840,6 +936,7 @@
     const speechMount=host.shadowRoot.querySelector('#speech_mount');
     const speechImport=document.createElement('html-import');
     speechImport.id='speech';
+    speechImport.dataset.placement='composer';
     speechImport.setAttribute(
         'href',
         new URL('./speech.html',componentURL).href
@@ -863,6 +960,7 @@
                 'chat-ai-activation-request',
                 'chat-ai-activation-error',
                 'chat-speech-synthesis-error',
+                'chat-barge-in',
                 'conversation-timebox-error'
             ]
         }
@@ -1984,7 +2082,24 @@
         get:pendingStructuralToolCallsComplete
     });
     host.destroy=destroy;
+    host.onBargeIn=is.function(host.onBargeIn)?host.onBargeIn:null;
     host.session=null;
+    const waveformContainer=shadowRoot.querySelector('#chat_waveform');
+    const waveformSlot=shadowRoot.querySelector('#waveform_slot');
+    if(waveformContainer&&waveformSlot){
+        function syncWaveformSlotVisibility(){
+            const assigned=typeof waveformSlot.assignedNodes==='function'
+                ?waveformSlot.assignedNodes({flatten:true})
+                :[];
+            waveformContainer.hidden=assigned.length===0;
+        }
+        waveformSlot.addEventListener?.(
+            'slotchange',
+            syncWaveformSlotVisibility,
+            {signal:aiRuntimeStateAbortController.signal}
+        );
+        syncWaveformSlotVisibility();
+    }
     host.sessionStatus={state:'idle',message:'Waiting for language model status.'};
     let modelName=is.string(host.modelName)?host.modelName:'';
     Object.defineProperty(host,'modelName',{
@@ -3198,6 +3313,47 @@
     );
 
     speech.addEventListener(
+        'speech-barge-in',
+        function handleSpeechBargeIn(event){
+            const detail={
+                reason:event.detail?.reason||'push-to-talk',
+                trigger:event.detail?.trigger||'push-to-talk',
+                source:'speech'
+            };
+            let hookCancelled=false;
+            if(is.function(host.onBargeIn)){
+                try{
+                    if(host.onBargeIn(detail)===false){
+                        hookCancelled=true;
+                    }
+                }catch(error){
+                    arcaneLogging.warn('Chat barge-in callback failed.',error);
+                }
+            }
+            const operationId=nextChatOperationId('barge-in');
+            const accepted=dispatchChatEvent(
+                'chat-barge-in',
+                detail,
+                {
+                    bubbles:true,
+                    composed:true,
+                    cancelable:true,
+                    operationId,
+                    publicDetail:detail
+                }
+            );
+            if(!accepted||hookCancelled){
+                event.preventDefault?.();
+                return;
+            }
+            const aiRuntime=boundChatAI??globalThis.ai;
+            if(aiRuntime&&is.function(aiRuntime.stopAudio)){
+                aiRuntime.stopAudio();
+            }
+        },
+        {signal:aiRuntimeStateAbortController.signal}
+    );
+    speech.addEventListener(
         'speech-transcription-progress',
         receiveRecognitionDraft,
         {signal:aiRuntimeStateAbortController.signal}
@@ -4371,6 +4527,7 @@
         boundChatSession=null;
         boundChatAI=null;
         host.session=null;
+        host.onBargeIn=null;
         speech.destroy?.();
         events.dispose();
         host.ready=false;

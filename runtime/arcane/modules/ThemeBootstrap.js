@@ -2,8 +2,36 @@ import Is from 'strong-type';
 const is=new Is(false);
 
 import { arcaneLogging } from 'arcane-os/logging';
-import {applyUserSkin,loadAndApplyTheme} from './ThemeManager.js';
+import {
+    applyUserSkin,
+    ensureReadableColor as ensureThemeReadableColor,
+    getColorSchemes as getThemeColorSchemes,
+    loadAndApplyTheme,
+    registerColorScheme as registerThemeColorScheme,
+    registerColorSchemes as registerThemeColorSchemes,
+    unregisterColorScheme as unregisterThemeColorScheme
+} from './ThemeManager.js';
 import {arcaneEvents,createArcaneEventSource} from 'arcane-os/event-manager';
+
+export function ensureReadableColor(foreground,background,options={}){
+    return ensureThemeReadableColor(foreground,background,options);
+}
+
+export function registerColorScheme(id,definition={}){
+    return registerThemeColorScheme(id,definition);
+}
+
+export function registerColorSchemes(schemes={}){
+    return registerThemeColorSchemes(schemes);
+}
+
+export function unregisterColorScheme(id){
+    return unregisterThemeColorScheme(id);
+}
+
+export function getColorSchemes(){
+    return getThemeColorSchemes();
+}
 
 const sharedKey='arcaneThemeReady';
 const listenerKey='arcaneThemeAppearanceListener';
@@ -267,6 +295,11 @@ function installWindowThemeListener(ready){
     function stylesheetLoaded(event){
         if(event.target?.tagName==='LINK'&&event.target.relList?.contains('stylesheet')) schedule();
     }
+    function propertyTransitionEnded(event){
+        if(!event?.propertyName||event.propertyName==='--background'||event.propertyName==='--text-color'||event.propertyName==='background-color'){
+            schedule();
+        }
+    }
     function hide(){
         suspended=true;
         pending?.abort();
@@ -286,6 +319,7 @@ function installWindowThemeListener(ready){
         print.removeEventListener('change',schedule);
         document.removeEventListener('DOMContentLoaded',schedule);
         document.removeEventListener('load',stylesheetLoaded,true);
+        if(is.function(root?.removeEventListener)) root.removeEventListener('transitionend',propertyTransitionEnded);
         globalThis.removeEventListener('pagehide',hide);
         globalThis.removeEventListener('pageshow',show);
         canvasContext=null;
@@ -296,13 +330,14 @@ function installWindowThemeListener(ready){
     const unsubscribe=arcaneEvents.subscribe('arcane-theme-change',schedule);
     observer.observe(
         root,
-        {attributes:true,childList:true,attributeFilter:['class','style','data-color-scheme','data-user-skin','data-arcane-skin']}
+        {attributes:true,childList:true,attributeFilter:['class','style','data-color-scheme','data-user-skin','data-arcane-skin','data-arcane-scheme']}
     );
     observeElements();
     scheme.addEventListener('change',schedule);
     print.addEventListener('change',schedule);
     document.addEventListener('DOMContentLoaded',schedule);
     document.addEventListener('load',stylesheetLoaded,true);
+    if(is.function(root?.addEventListener)) root.addEventListener('transitionend',propertyTransitionEnded);
     globalThis.addEventListener('pagehide',hide);
     globalThis.addEventListener('pageshow',show);
     globalThis[windowListenerKey]=dispose;
@@ -319,10 +354,19 @@ export function bootstrapArcaneTheme(options={}){
         return globalThis[sharedKey];
     }
 
-    const ready=loadAndApplyTheme(options).catch(error=>{
-        arcaneLogging.warn('[Arcane theme] Unable to load the saved appearance; retaining the current presentation.',error);
-        return {manager:null,state:null,error};
-    });
+    const ready=loadAndApplyTheme(options)
+        .catch(error=>{
+            arcaneLogging.warn('[Arcane theme] Unable to load the saved appearance; retaining the current presentation.',error);
+            return {manager:null,state:null,error};
+        })
+        .then(result=>{
+            const targetRoot=result?.manager?.root||options?.root||globalThis.document?.documentElement;
+            if(targetRoot?.dataset){
+                if('arcaneFouc' in targetRoot.dataset) delete targetRoot.dataset.arcaneFouc;
+                if(targetRoot.dataset.arcaneReveal==='pending') targetRoot.dataset.arcaneReveal='ready';
+            }
+            return result;
+        });
 
     if(useSharedPromise) globalThis[sharedKey]=ready;
     if(useSharedPromise){

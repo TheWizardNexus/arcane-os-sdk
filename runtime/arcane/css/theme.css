@@ -1,5 +1,31 @@
 @import url('./print.css');
 
+/* Register core semantic and chat-bubble color tokens so live scheme switches
+ * interpolate smoothly across both light DOM and component shadow trees.
+ */
+@property --background{syntax:'<color>';inherits:true;initial-value:rgb(244, 246, 251);}
+@property --modal-background{syntax:'<color>';inherits:true;initial-value:rgb(255, 255, 255);}
+@property --text-color{syntax:'<color>';inherits:true;initial-value:rgb(23, 34, 56);}
+@property --primary-color{syntax:'<color>';inherits:true;initial-value:rgb(23, 34, 56);}
+@property --secondary-color{syntax:'<color>';inherits:true;initial-value:rgb(229, 233, 243);}
+@property --accent-color{syntax:'<color>';inherits:true;initial-value:rgb(118, 87, 213);}
+@property --button-text-color{syntax:'<color>';inherits:true;initial-value:rgb(255, 255, 255);}
+@property --border-color{syntax:'<color>';inherits:true;initial-value:rgb(203, 211, 226);}
+@property --focus-color{syntax:'<color>';inherits:true;initial-value:rgb(118, 87, 213);}
+@property --muted-text-color{syntax:'<color>';inherits:true;initial-value:rgb(95, 107, 130);}
+@property --shadow-color{syntax:'<color>';inherits:true;initial-value:rgba(23, 34, 56, 0.16);}
+@property --platinum{syntax:'<color>';inherits:true;initial-value:rgb(102, 112, 133);}
+@property --chat-user-bubble-bg{syntax:'<color>';inherits:true;initial-value:rgb(23, 34, 56);}
+@property --chat-user-bubble-text{syntax:'<color>';inherits:true;initial-value:rgb(255, 255, 255);}
+@property --chat-user-bubble-border{syntax:'<color>';inherits:true;initial-value:rgb(23, 34, 56);}
+@property --chat-user-name-color{syntax:'<color>';inherits:true;initial-value:rgb(255, 255, 255);}
+@property --chat-user-time-color{syntax:'<color>';inherits:true;initial-value:rgb(255, 255, 255);}
+@property --chat-ai-bubble-bg{syntax:'<color>';inherits:true;initial-value:rgb(244, 246, 251);}
+@property --chat-ai-bubble-text{syntax:'<color>';inherits:true;initial-value:rgb(23, 34, 56);}
+@property --chat-ai-bubble-border{syntax:'<color>';inherits:true;initial-value:rgb(203, 211, 226);}
+@property --chat-ai-name-color{syntax:'<color>';inherits:true;initial-value:rgb(23, 34, 56);}
+@property --chat-ai-time-color{syntax:'<color>';inherits:true;initial-value:rgb(95, 107, 130);}
+
 /* Shared default and named palettes. layout.css imports this owner, and
  * standalone applications may load it directly before their own styles.
  * data-user-skin selects the root palette; data-arcane-palette scopes a swatch.
@@ -9,6 +35,9 @@
 :root,
 [data-arcane-palette],
 :root:not([data-user-skin]):not([data-arcane-skin="custom"]) body:is(.default,.warm,.curious,.hopeful,.harmony,.warrior){
+    --arcane-theme-transition-ms:300ms;
+    --arcane-modal-transition-ms:150ms;
+    --arcane-reveal-ms:150ms;
     --arcane-palette-light-background:rgb(244, 246, 251);
     --arcane-palette-light-modal-background:rgb(255, 255, 255);
     --arcane-palette-light-text-color:rgb(23, 34, 56);
@@ -64,6 +93,43 @@
     --platinum:var(--arcane-palette-light-platinum);
     --icon-filter:var(--arcane-palette-light-icon-filter);
     --file-icon-filter:var(--arcane-palette-light-file-icon-filter);
+    --chat-user-bubble-bg:var(--primary-color);
+    --chat-user-bubble-text:var(--button-text-color);
+    --chat-user-bubble-border:var(--primary-color);
+    --chat-user-name-color:var(--chat-user-bubble-text);
+    --chat-user-time-color:color-mix(in srgb,var(--chat-user-bubble-text) 86%,var(--chat-user-bubble-bg));
+    --chat-ai-bubble-bg:var(--background);
+    --chat-ai-bubble-text:var(--text-color);
+    --chat-ai-bubble-border:var(--border-color);
+    --chat-ai-name-color:var(--chat-ai-bubble-text);
+    --chat-ai-time-color:color-mix(in srgb,var(--text-color) 76%,var(--background));
+}
+
+:root,
+[data-arcane-palette]{
+    transition:
+        --background var(--arcane-theme-transition-ms,300ms) ease,
+        --modal-background var(--arcane-theme-transition-ms,300ms) ease,
+        --text-color var(--arcane-theme-transition-ms,300ms) ease,
+        --primary-color var(--arcane-theme-transition-ms,300ms) ease,
+        --secondary-color var(--arcane-theme-transition-ms,300ms) ease,
+        --accent-color var(--arcane-theme-transition-ms,300ms) ease,
+        --button-text-color var(--arcane-theme-transition-ms,300ms) ease,
+        --border-color var(--arcane-theme-transition-ms,300ms) ease,
+        --focus-color var(--arcane-theme-transition-ms,300ms) ease,
+        --muted-text-color var(--arcane-theme-transition-ms,300ms) ease,
+        --shadow-color var(--arcane-theme-transition-ms,300ms) ease,
+        --platinum var(--arcane-theme-transition-ms,300ms) ease,
+        --chat-user-bubble-bg var(--arcane-theme-transition-ms,300ms) ease,
+        --chat-user-bubble-text var(--arcane-theme-transition-ms,300ms) ease,
+        --chat-user-bubble-border var(--arcane-theme-transition-ms,300ms) ease,
+        --chat-user-name-color var(--arcane-theme-transition-ms,300ms) ease,
+        --chat-user-time-color var(--arcane-theme-transition-ms,300ms) ease,
+        --chat-ai-bubble-bg var(--arcane-theme-transition-ms,300ms) ease,
+        --chat-ai-bubble-text var(--arcane-theme-transition-ms,300ms) ease,
+        --chat-ai-bubble-border var(--arcane-theme-transition-ms,300ms) ease,
+        --chat-ai-name-color var(--arcane-theme-transition-ms,300ms) ease,
+        --chat-ai-time-color var(--arcane-theme-transition-ms,300ms) ease;
 }
 
 :root[data-user-skin="default"]:not([data-arcane-skin="custom"]),
@@ -295,15 +361,59 @@
 html{
     background:var(--background);
     color:var(--text-color);
+    transition:
+        background-color var(--arcane-theme-transition-ms,300ms) ease,
+        color var(--arcane-theme-transition-ms,300ms) ease;
 }
 
 body{
     background-color:var(--background);
     color:var(--text-color);
+    transition:
+        background-color var(--arcane-theme-transition-ms,300ms) ease,
+        color var(--arcane-theme-transition-ms,300ms) ease;
+}
+
+main{
+    opacity:1;
+    transition:
+        opacity var(--arcane-reveal-ms,150ms) ease-out,
+        background-color var(--arcane-theme-transition-ms,300ms) ease,
+        color var(--arcane-theme-transition-ms,300ms) ease,
+        border-color var(--arcane-theme-transition-ms,300ms) ease;
+}
+
+@starting-style{
+    :root:not([data-reduce-motion="true"]) main{
+        opacity:0;
+    }
+}
+
+@media (prefers-reduced-motion:reduce){
+    @starting-style{
+        main{
+            opacity:1;
+        }
+    }
+}
+
+:root[data-arcane-fouc] main,
+main[data-arcane-reveal="pending"]{
+    opacity:0;
+    animation:arcane-reveal-fallback 1ms 350ms forwards;
+}
+
+@keyframes arcane-reveal-fallback{
+    to{
+        opacity:1;
+    }
 }
 
 @media (prefers-reduced-motion:reduce){
     :root:not([data-reduce-motion="false"]){
+        --arcane-theme-transition-ms:0ms;
+        --arcane-modal-transition-ms:0ms;
+        --arcane-reveal-ms:0ms;
         scroll-behavior:auto;
     }
 
@@ -318,6 +428,9 @@ body{
 }
 
 :root[data-reduce-motion="true"]{
+    --arcane-theme-transition-ms:0ms;
+    --arcane-modal-transition-ms:0ms;
+    --arcane-reveal-ms:0ms;
     scroll-behavior:auto;
 }
 

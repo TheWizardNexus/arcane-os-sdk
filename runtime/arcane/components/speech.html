@@ -73,8 +73,63 @@
 
     #recordButton:active,
     #recordButton.pressed {
-        opacity: .82;
-        transform: scale(.94);
+        opacity: .9;
+        transform: none;
+        outline: .18rem solid var(--arcane-focus, var(--focus-color));
+        outline-offset: .14rem;
+    }
+
+    :host([data-placement="composer"]) {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--arcane-space-2, .5rem);
+        width: auto;
+        flex: 1 1 auto;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        box-shadow: none;
+    }
+
+    :host([data-placement="composer"]) #recordButton,
+    :host([data-placement="composer"]) #sttActivationButton,
+    :host([data-placement="composer"]) #muteButton {
+        width: auto;
+        min-width: 0;
+        height: 2.75rem;
+        min-height: 2.75rem;
+        padding: .5rem .9rem;
+        border: 1px solid var(--arcane-border, var(--border-color));
+        border-radius: var(--arcane-radius-medium, .8rem);
+        box-shadow: none;
+        font-size: inherit;
+        line-height: 1.1;
+        flex: 0 0 auto;
+    }
+
+    :host([data-placement="composer"]) #recordButton {
+        min-width: 7.5rem;
+        white-space: nowrap;
+    }
+
+    :host([data-placement="composer"]) #recordButton:active,
+    :host([data-placement="composer"]) #recordButton.pressed {
+        opacity: 1;
+        transform: none;
+        outline: none;
+        box-shadow: inset 0 0 0 .14rem var(--arcane-focus, var(--focus-color));
+    }
+
+    :host([data-placement="composer"]) .speech_feedback {
+        order: 3;
+        flex: 1 1 12rem;
+        min-width: 0;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .35rem .75rem;
     }
 
     #stopButton {
@@ -324,6 +379,7 @@
                 'speech-microphone-unavailable',
                 'speech-stt-activation-request',
                 'speech-stt-activation-error',
+                'speech-barge-in',
                 'speech-tts-lifecycle-error',
                 'speech-synthesis-error'
             ]
@@ -481,6 +537,7 @@
     host.configure = configure;
     host.destroy = destroy;
     host.reportTTSError = reportTTSError;
+    host.onBargeIn = is.function(host.onBargeIn) ? host.onBargeIn : null;
     if (transcriptionEnabled) {
         host.requestSTTActivation = host.requestSTTActivation
             || function requestSTTActivation(intent) {
@@ -621,6 +678,21 @@
         }
         if (Object.prototype.hasOwnProperty.call(options, 'displayTranscription')) {
             host.displayTranscription = options.displayTranscription !== false;
+        }
+        if (Object.prototype.hasOwnProperty.call(options, 'onBargeIn')) {
+            if (options.onBargeIn !== null && options.onBargeIn !== undefined && !is.function(options.onBargeIn)) {
+                throw new TypeError('Speech barge-in callback must be a function or null.');
+            }
+            host.onBargeIn = options.onBargeIn ?? null;
+        }
+        if (Object.prototype.hasOwnProperty.call(options, 'placement')) {
+            if (options.placement === null || options.placement === undefined || options.placement === '') {
+                delete host.dataset.placement;
+            } else if (is.string(options.placement)) {
+                host.dataset.placement = options.placement;
+            } else {
+                throw new TypeError('Speech placement must be a non-empty string.');
+            }
         }
 
         return host;
@@ -1180,6 +1252,7 @@
         activePointerId = event.pointerId;
         recordButton.setPointerCapture?.(event.pointerId);
         recordButton.classList.add('pressed');
+        triggerBargeIn('pointer');
         void record();
     }
 
@@ -1233,6 +1306,7 @@
         event.preventDefault();
         keyboardRecording = true;
         recordButton.classList.add('pressed');
+        triggerBargeIn('keyboard');
         void record();
     }
 
@@ -1538,6 +1612,51 @@
         renderControls();
         renderStatus();
         return false;
+    }
+
+    function interruptTTSPlayback() {
+        const aiRuntime = globalThis.ai;
+        if (!aiRuntime || !is.function(aiRuntime.stopAudio)) {
+            return false;
+        }
+        aiRuntime.stopAudio();
+        return true;
+    }
+
+    function triggerBargeIn(trigger = 'push-to-talk') {
+        if (destroyed) {
+            return false;
+        }
+        const detail = {
+            reason: 'push-to-talk',
+            trigger,
+            muted: host.muted
+        };
+        let cancelled = false;
+        if (is.function(host.onBargeIn)) {
+            try {
+                if (host.onBargeIn(detail) === false) {
+                    cancelled = true;
+                }
+            } catch (error) {
+                arcaneLogging.warn('Speech barge-in callback failed.', error);
+            }
+        }
+        const accepted = dispatchSpeechEvent(
+            'speech-barge-in',
+            detail,
+            {
+                publicDetail: detail,
+                bubbles: true,
+                composed: true,
+                cancelable: true
+            }
+        );
+        if (!accepted || cancelled) {
+            return false;
+        }
+        interruptTTSPlayback();
+        return true;
     }
 
     function stopTTSPlayback() {

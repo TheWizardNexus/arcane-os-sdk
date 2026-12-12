@@ -314,3 +314,186 @@ test(
         fixture.controller.abort();
     }
 );
+
+test(
+    'chat exposes semantic bubble tokens, full-width non-shifting composer slots, and push-to-talk barge-in interruption',
+    async function chatErgonomicsAndBargeIn() {
+        const [chatSource, speechSource] = await Promise.all([
+            readFile(new URL('../runtime/arcane/components/chat.html', import.meta.url), 'utf8'),
+            readFile(new URL('../runtime/arcane/components/speech.html', import.meta.url), 'utf8')
+        ]);
+
+        for (const property of [
+            '--chat-user-bubble-bg', '--chat-user-bubble-text', '--chat-user-bubble-border',
+            '--chat-user-name-color', '--chat-user-time-color',
+            '--chat-ai-bubble-bg', '--chat-ai-bubble-text', '--chat-ai-bubble-border',
+            '--chat-ai-name-color', '--chat-ai-time-color'
+        ]) {
+            assert.match(chatSource, new RegExp(property, 'u'));
+        }
+        assert.match(chatSource, /li\.user \.message_header strong\s*\{/u);
+        assert.match(chatSource, /\.message_timestamp\s*\{[\s\S]*opacity:1;/u);
+        assert.match(chatSource, /<div class="chat_composer_actions" part="composer-actions">[\s\S]*<slot id="waveform_slot" name="waveform"><\/slot>[\s\S]*<slot id="composer_actions_slot" name="composer-actions"><\/slot>/u);
+        assert.match(chatSource, /speechImport\.dataset\.placement='composer';/u);
+        assert.match(speechSource, /:host\(\[data-placement="composer"\]\)/u);
+        assert.doesNotMatch(speechSource, /transform:\s*scale\(/u);
+
+        function speechSection(startMarker, endMarker) {
+            const start = speechSource.indexOf(startMarker);
+            const end = speechSource.indexOf(endMarker, start);
+            assert.notEqual(start, -1, `Speech source contains ${startMarker}`);
+            assert.ok(end > start, `Speech source contains ${endMarker}`);
+            return speechSource.slice(start, end);
+        }
+
+        const speechDispatches = [];
+        const chatDispatches = [];
+        let stopAudioCalls = 0;
+        const speechEvents = [];
+        const speechBargeHooks = [];
+        const chatBargeHooks = [];
+        const fakeAI = {
+            muted: false,
+            stopAudio() {
+                stopAudioCalls += 1;
+            }
+        };
+        const speechHost = new EventTarget();
+        speechHost.muted = false;
+        speechHost.dataset = {};
+        speechHost.onBargeIn = detail => { speechBargeHooks.push(detail); };
+        const chatHost = new EventTarget();
+        chatHost.onBargeIn = detail => { chatBargeHooks.push(detail); };
+        const chatSpeechTarget = new EventTarget();
+        const recordButton = {
+            disabled: false,
+            pressed: false,
+            classList: {
+                add(name) { if (name === 'pressed') recordButton.pressed = true; },
+                remove(name) { if (name === 'pressed') recordButton.pressed = false; }
+            },
+            setPointerCapture() {}
+        };
+        let destroyed = false;
+        let eventOperationSequence = 0;
+        let activePointerId = null;
+        let keyboardRecording = false;
+        const is = {
+            string: value => typeof value === 'string',
+            function: value => typeof value === 'function'
+        };
+        const arcaneLogging = {warn() {}};
+        const speechHarness = Function(
+            'host', 'events', 'projectArcaneDOMEvent', 'recordButton', 'globalThis',
+            'is', 'arcaneLogging', 'destroyed', 'activePointerId', 'keyboardRecording',
+            'eventOperationSequence', 'nextSpeechOperationId',
+            `'use strict';
+            let callsToRecord = 0;
+            function record() { callsToRecord += 1; return Promise.resolve(true); }
+            ${speechSection('    function dispatchSpeechEvent(', '    function publicSpeechErrorFields(')}
+            ${speechSection('    function handleRecordPointerDown(', '    function handleRecordPointerUp(')}
+            ${speechSection('    function handleRecordKeyDown(', '    function handleRecordKeyUp(')}
+            ${speechSection('    function interruptTTSPlayback(', '    function synchronizeAIMutedState(')}
+            return {handleRecordPointerDown, handleRecordKeyDown, triggerBargeIn, getCalls: () => callsToRecord};`
+        )(
+            speechHost,
+            {
+                descriptor: {instanceId: 'speech-barge-fixture'},
+                dispatch(type, compatibilityDetail, options) {
+                    return {
+                        accepted: true,
+                        occurrence: {type, compatibilityDetail, ...options}
+                    };
+                }
+            },
+            (target, occurrence, domOptions) => {
+                const event = new CustomEvent(occurrence.type, {
+                    detail: occurrence.publicDetail,
+                    bubbles: domOptions.bubbles,
+                    composed: domOptions.composed,
+                    cancelable: domOptions.cancelable
+                });
+                speechDispatches.push(occurrence);
+                const accepted = target.dispatchEvent(event);
+                if (target === speechHost) {
+                    const forwarded = new CustomEvent(occurrence.type, {
+                        detail: event.detail,
+                        cancelable: true
+                    });
+                    chatSpeechTarget.dispatchEvent(forwarded);
+                    if (forwarded.defaultPrevented) {
+                        event.preventDefault();
+                    }
+                }
+                return accepted && !event.defaultPrevented;
+            },
+            recordButton,
+            {ai: fakeAI},
+            is,
+            arcaneLogging,
+            destroyed,
+            activePointerId,
+            keyboardRecording,
+            eventOperationSequence,
+            kind => `speech-op:${kind}:${++eventOperationSequence}`
+        );
+
+        const aiRuntimeStateAbortController = new AbortController();
+        // Normalize CRLF for consistent slice extraction across platforms.
+        const chatUnix = chatSource.replaceAll('\r\n', '\n');
+        const bargeInListenerSlice = chatUnix.slice(
+            chatUnix.indexOf("    speech.addEventListener(\n        'speech-barge-in',"),
+            chatUnix.indexOf("    speech.addEventListener(\n        'speech-transcription-progress',")
+        );
+        assert.ok(bargeInListenerSlice.includes("'chat-barge-in'"));
+
+        Function(
+            'host', 'speech', 'boundChatAI', 'globalThis', 'is', 'arcaneLogging',
+            'aiRuntimeStateAbortController', 'nextChatOperationId', 'dispatchChatEvent',
+            `'use strict';\n${bargeInListenerSlice}`
+        )(
+            chatHost,
+            chatSpeechTarget,
+            fakeAI,
+            {ai: fakeAI},
+            is,
+            arcaneLogging,
+            aiRuntimeStateAbortController,
+            kind => `chat-op:${kind}:1`,
+            (type, compatibilityDetail, options) => {
+                const event = new CustomEvent(type, {
+                    detail: options.publicDetail,
+                    bubbles: options.bubbles,
+                    composed: options.composed,
+                    cancelable: options.cancelable
+                });
+                chatDispatches.push(options.publicDetail);
+                return chatHost.dispatchEvent(event);
+            }
+        );
+
+        speechHost.addEventListener('speech-barge-in', event => { speechEvents.push(event.detail); });
+        speechHarness.handleRecordPointerDown({
+            button: 0,
+            pointerId: 1,
+            preventDefault() {}
+        });
+        assert.equal(speechHarness.getCalls(), 1);
+        assert.equal(speechBargeHooks.length, 1);
+        assert.equal(speechEvents[0].trigger, 'pointer');
+        assert.equal(chatBargeHooks.length, 1);
+        assert.equal(chatDispatches.length, 1);
+        assert.equal(stopAudioCalls, 2);
+        assert.equal(fakeAI.muted, false, 'Barge-in interrupts playback without muting TTS.');
+        assert.equal(speechHost.muted, false);
+
+        // Cancelling chat-barge-in suppresses downstream stopAudio interruption.
+        chatHost.addEventListener('chat-barge-in', event => { event.preventDefault(); }, {once: true});
+        speechHarness.handleRecordKeyDown({
+            key: ' ',
+            repeat: false,
+            preventDefault() {}
+        });
+        assert.equal(stopAudioCalls, 2);
+    }
+);
