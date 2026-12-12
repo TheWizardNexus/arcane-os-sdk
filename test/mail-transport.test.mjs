@@ -152,3 +152,45 @@ test('MailTransport converts an unconfirmed network failure into retryable ambig
     );
     assert.equal(Object.hasOwn(requestHeaders,'Authorization'),false);
 });
+
+test('MailTransport classifies HTTP 422 validation_error as non-retryable and skips fetch when already aborted',async function nonRetryable422AndPreAbort(){
+    await assert.rejects(
+        sendMailReport(baseRequest({
+            fetchImpl:async function rejectMissingTo(){
+                return jsonResponse(
+                    {name:'validation_error',message:"Missing 'to' field"},
+                    {status:422}
+                );
+            },
+        })),
+        function validate422(error){
+            assert.ok(error instanceof MailTransportError);
+            assert.equal(error.code,'validation_error');
+            assert.equal(error.statusCode,422);
+            assert.equal(error.retryable,false);
+            assert.equal(error.uncertain,false);
+            return true;
+        }
+    );
+
+    const controller=new AbortController();
+    controller.abort(new Error('pre-aborted'));
+    let fetchCalled=false;
+    await assert.rejects(
+        sendMailReport(baseRequest({
+            signal:controller.signal,
+            fetchImpl:async function unexpectedFetch(){
+                fetchCalled=true;
+                return jsonResponse({requestId:'00000000-0000-4000-8000-000000000009',status:'accepted'});
+            },
+        })),
+        function validatePreAbort(error){
+            assert.ok(error instanceof MailTransportError);
+            assert.equal(error.code,'MAIL_CANCELLED');
+            assert.equal(error.retryable,true);
+            assert.equal(error.uncertain,false);
+            return true;
+        }
+    );
+    assert.equal(fetchCalled,false);
+});

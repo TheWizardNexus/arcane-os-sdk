@@ -1027,3 +1027,188 @@ test('Mail reports required storage and transport configuration failures',async 
     assert.equal(result.state,'accepted');
     optionalUserMail.dispose();
 });
+
+test('Mail skips error telemetry when errorRecipients is missing/empty and routes configured errorRecipients and errorFrom without 422',async function safeErrorTelemetryAndRouting(t){
+    const previousArcane=globalThis.arcane;
+    const previousFetch=globalThis.fetch;
+    const previousConsoleWarn=console.warn;
+    t.after(function restoreGlobals(){
+        if(previousArcane===undefined) delete globalThis.arcane;
+        else globalThis.arcane=previousArcane;
+        globalThis.fetch=previousFetch;
+        console.warn=previousConsoleWarn;
+    });
+
+    const fetchCalls=[];
+    const warnings=[];
+    console.warn=function captureWarn(...args){warnings.push(args);};
+    globalThis.fetch=async function mockGatewayFetch(url,options){
+        fetchCalls.push({url,options,body:JSON.parse(options.body)});
+        return new Response(JSON.stringify({
+            requestId:'request-error-telemetry',
+            status:'accepted',
+            accepted:1,
+            rejected:0,
+            providerId:'provider-error-telemetry'
+        }),{
+            headers:{'content-type':'application/json'},
+            status:202
+        });
+    };
+
+    delete globalThis.arcane;
+    const storage=new MemoryMailStorage();
+    const unconfiguredErrorMail=new Mail({
+        appName:'precrisis',
+        endpoint:'https://mail.invalid/v1/mail'
+    },{
+        storage,
+        user:null,
+        clock:function clock(){return 7_000;},
+        isOnline:function online(){return true;},
+        onlineTarget:null,
+        visibilityTarget:null
+    });
+
+    const skippedResult=await unconfiguredErrorMail.send(
+        [],
+        'ARCANE JS ERROR',
+        {message:'Synthetic error without recipients'},
+        'plain',
+        'error'
+    );
+    assert.equal(skippedResult.skipped,true);
+    assert.equal(skippedResult.reason,'MAIL_ERROR_RECIPIENTS_MISSING');
+    assert.equal(skippedResult.state,'skipped');
+    assert.equal(skippedResult.sent,false);
+    assert.equal(skippedResult.queued,false);
+    assert.equal(fetchCalls.length,0);
+    assert.equal(storage.table('mail_outbox').size,0);
+    assert.ok(warnings.length>=1);
+    unconfiguredErrorMail.dispose();
+
+    // Dynamic arcane.config.mail.errorRecipients + errorFrom populates error mail without fetch monkey-patching
+    globalThis.arcane={
+        config:{
+            mail:{
+                errorFrom:'app+errors@mail.example.test',
+                errorRecipients:['Ops@Example.Test']
+            }
+        }
+    };
+    const configuredStorage=new MemoryMailStorage();
+    const configuredErrorMail=new Mail({
+        appName:'precrisis',
+        endpoint:'https://mail.invalid/v1/mail'
+    },{
+        storage:configuredStorage,
+        user:null,
+        clock:function clock(){return 7_100;},
+        isOnline:function online(){return true;},
+        onlineTarget:null,
+        visibilityTarget:null
+    });
+
+    const acceptedResult=await configuredErrorMail.send(
+        [],
+        'ARCANE JS ERROR',
+        {message:'Synthetic error with recipients'},
+        'plain',
+        'error'
+    );
+    assert.equal(acceptedResult.state,'accepted');
+    assert.equal(fetchCalls.length,1);
+    assert.equal(fetchCalls[0].body.from,'app+errors@mail.example.test');
+    assert.deepEqual(fetchCalls[0].body.to,['ops@example.test']);
+    assert.equal(fetchCalls[0].body.type,'error');
+    configuredErrorMail.dispose();
+
+    // Legacy queued type:'error' outbox record with to:[] does not loop on HTTP 422 when errorRecipients is missing
+    delete globalThis.arcane;
+    const legacyStorage=new MemoryMailStorage();
+    legacyStorage.table('mail_outbox').set('legacy-empty-error.mail-outbox.json',{
+        protocol:'arcane-mail-outbox/1',
+        reportKey:'legacy-empty-error',
+        serializedReport:JSON.stringify({subject:'Old JS Error',text:'old error',to:[],type:'error'}),
+        state:'queued',
+        createdAt:7_200,
+        updatedAt:7_200,
+        firstAttemptAt:null,
+        lastAttemptAt:null,
+        nextAttemptAt:null,
+        attempts:0,
+        result:null,
+        failure:null
+    });
+    const legacyDrainMail=new Mail({
+        appName:'precrisis',
+        endpoint:'https://mail.invalid/v1/mail'
+    },{
+        storage:legacyStorage,
+        user:null,
+        clock:function clock(){return 7_250;},
+        isOnline:function online(){return true;},
+        onlineTarget:null,
+        visibilityTarget:null
+    });
+    const legacySummary=await legacyDrainMail.start();
+    assert.equal(fetchCalls.length,1);
+    assert.equal(legacySummary.states.failed,1);
+    assert.equal((await legacyDrainMail.getOutboxRecord('legacy-empty-error')).failure.code,'MAIL_ERROR_RECIPIENTS_MISSING');
+    legacyDrainMail.dispose();
+});
+
+test('Mail coalesces rapid visibilitychange, focus, and online drains and skips scans when outbox is empty',async function mailCoalescedTriggers(){
+    const storage=new MemoryMailStorage();
+    const windowTarget=new EventTarget();
+    class VisibilityDoc extends EventTarget{
+        constructor(){super();this.visibilityState='visible';}
+    }
+    const docTarget=new VisibilityDoc();
+    let now=8_000;
+    let online=false;
+    let deliveries=0;
+    const drainEvents=[];
+
+    const mail=new Mail(mailConfig(),{
+        storage,
+        user:null,
+        clock:function clock(){return now;},
+        drainCoalesceMs:1_000,
+        isOnline:function onlineStatus(){return online;},
+        onlineTarget:windowTarget,
+        visibilityTarget:docTarget,
+        deliver:async function deliver(){
+            deliveries+=1;
+            return accepted(`req-coalesce-${deliveries}`,`prov-coalesce-${deliveries}`);
+        }
+    });
+    mail.events.addEventListener('mail-outbox-drain',function collectDrain(event){
+        drainEvents.push(event.detail);
+    });
+
+    await mail.start();
+    const keysAfterStart=storage.operations.filter(op=>op.operation==='getAllKeys').length;
+    windowTarget.dispatchEvent(new Event('focus'));
+    docTarget.dispatchEvent(new Event('visibilitychange'));
+    online=true;
+    windowTarget.dispatchEvent(new Event('online'));
+    await new Promise(resolve=>setTimeout(resolve,15));
+    assert.equal(storage.operations.filter(op=>op.operation==='getAllKeys').length,keysAfterStart);
+    assert.equal(drainEvents.length,1);
+
+    online=false;
+    await mail.send(['coalesce@example.com'],'Coalesced offline',{ok:true},'','report');
+    const keysBeforeBurst=storage.operations.filter(op=>op.operation==='getAllKeys').length;
+
+    online=true;
+    docTarget.dispatchEvent(new Event('visibilitychange'));
+    windowTarget.dispatchEvent(new Event('focus'));
+    windowTarget.dispatchEvent(new Event('online'));
+    await new Promise(resolve=>setTimeout(resolve,15));
+
+    assert.equal(deliveries,1);
+    assert.equal(storage.operations.filter(op=>op.operation==='getAllKeys').length,keysBeforeBurst+1);
+    assert.equal(drainEvents.length,2);
+    mail.dispose();
+});

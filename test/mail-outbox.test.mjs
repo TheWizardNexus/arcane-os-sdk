@@ -990,3 +990,335 @@ test('a caller joining an active drain observes its own cancellation',async func
     await first;
     assert.equal((await outbox.get('report-joined-drain')).state,'accepted');
 });
+
+test('expired sending record recovers to valid reconciliation_required without throwing MAIL_OUTBOX_RECORD_INVALID',async function expiredSendingReconciliation(){
+    const storage=new MemoryOutboxStorage();
+    let now=10_000;
+    let attempts=0;
+    const firstAttemptAt=10_000;
+    storage.table('mail_outbox').set('report-expired-sending.mail-outbox.json',{
+        protocol:MAIL_OUTBOX_PROTOCOL,
+        reportKey:'report-expired-sending',
+        serializedReport:JSON.stringify({type:'report',subject:'Interrupted mobile send',to:['person@example.com'],text:'body'}),
+        state:'sending',
+        createdAt:firstAttemptAt,
+        updatedAt:firstAttemptAt,
+        firstAttemptAt,
+        lastAttemptAt:firstAttemptAt,
+        nextAttemptAt:null,
+        attempts:1,
+        result:null,
+        failure:null
+    });
+    const outbox=new MailOutbox({
+        storage,
+        isOnline:function online(){return true;},
+        clock:function clock(){return now;},
+        deliver:async function deliver(){
+            attempts+=1;
+            return accepted();
+        }
+    });
+
+    now=firstAttemptAt+MAIL_OUTBOX_IDEMPOTENCY_WINDOW_MS+60_000;
+    const startupSummary=await outbox.start();
+    const record=await outbox.get('report-expired-sending');
+
+    assert.equal(attempts,0);
+    assert.equal(startupSummary.states.reconciliation_required,1);
+    assert.equal(startupSummary.pending,0);
+    assert.equal(record.state,'reconciliation_required');
+    assert.equal(record.nextAttemptAt,null);
+    assert.equal(record.failure.code,'MAIL_OUTBOX_RECONCILIATION_REQUIRED');
+    assert.equal(record.failure.retryable,false);
+    assert.equal(record.failure.uncertain,true);
+    assert.equal(record.failure.retryAfterSeconds,null);
+
+    const repeatDrain=await outbox.drain({reason:'manual'});
+    assert.equal(attempts,0);
+    assert.equal(repeatDrain.states.reconciliation_required,1);
+    outbox.stop();
+});
+
+test('self-healing deserialization repairs damaged reconciliation_required and legacy records and skips corrupt JSON cleanly',async function selfHealingDeserialization(){
+    const storage=new MemoryOutboxStorage();
+    const table=storage.table('mail_outbox');
+    const createdAt=20_000;
+    let delivered=0;
+
+    // 1. Damaged reconciliation_required written with retryable:true (pre-fix bug shape)
+    table.set('report-damaged-reconciliation.mail-outbox.json',{
+        protocol:MAIL_OUTBOX_PROTOCOL,
+        reportKey:'report-damaged-reconciliation',
+        serializedReport:JSON.stringify({type:'report',subject:'Damaged reconciliation',to:['person@example.com'],text:'body'}),
+        state:'reconciliation_required',
+        createdAt,
+        updatedAt:createdAt+5_000,
+        firstAttemptAt:createdAt,
+        lastAttemptAt:createdAt,
+        nextAttemptAt:createdAt+9_000,
+        attempts:1,
+        result:null,
+        failure:{
+            code:'MAIL_OUTBOX_INTERRUPTED_ATTEMPT',
+            statusCode:null,
+            retryable:true,
+            uncertain:true,
+            retryAfterSeconds:5
+        }
+    });
+
+    // 2. Legacy schema record (missing protocol, unserialized report object, ISO timestamp, 'pending' alias)
+    table.set('report-legacy-queued.mail-outbox.json',{
+        report:{type:'report',subject:'Legacy queued',to:['legacy@example.com'],text:'legacy body'},
+        state:'pending',
+        createdAt:'2026-12-01T00:00:00.000Z'
+    });
+
+    // 3. Corrupt JSON string (as returned by DBOPFS parseFileValue fallback)
+    table.set('report-corrupt-text.mail-outbox.json','{"protocol":"arcane-mail-outbox/1",truncated');
+
+    // 4. Storage throws SyntaxError on read for another corrupt file
+    const originalGet=storage.get.bind(storage);
+    storage.get=async function getWithSyntaxError(tableName,fileName){
+        if(tableName==='mail_outbox'&&fileName==='report-syntax-throw.mail-outbox.json'){
+            throw new SyntaxError('Unexpected end of JSON input');
+        }
+        return originalGet(tableName,fileName);
+    };
+    table.set('report-syntax-throw.mail-outbox.json',{placeholder:true});
+
+    const outbox=new MailOutbox({
+        storage,
+        isOnline:function online(){return true;},
+        clock:function clock(){return 30_000;},
+        deliver:async function deliver(request){
+            delivered+=1;
+            assert.equal(request.reportKey,'report-legacy-queued');
+            return accepted('request-legacy','provider-legacy');
+        }
+    });
+
+    const startupSummary=await outbox.start();
+    assert.equal(delivered,1);
+    assert.equal(startupSummary.states.reconciliation_required,1);
+    assert.equal(startupSummary.states.accepted,1);
+    assert.equal(startupSummary.invalidRecordCount,2);
+
+    const healed=await outbox.get('report-damaged-reconciliation');
+    assert.equal(healed.state,'reconciliation_required');
+    assert.equal(healed.nextAttemptAt,null);
+    assert.equal(healed.failure.code,'MAIL_OUTBOX_RECONCILIATION_REQUIRED');
+    assert.equal(healed.failure.retryable,false);
+    assert.equal(healed.failure.uncertain,true);
+    assert.equal(healed.failure.retryAfterSeconds,null);
+
+    const quarantine=await outbox.quarantineInvalid();
+    assert.equal(quarantine.quarantined.length,2);
+    assert.equal(quarantine.remainingInvalidRecords,0);
+    assert.equal(storage.table('mail_outbox_quarantine').has('report-corrupt-text.mail-outbox.json'),true);
+    assert.equal(storage.table('mail_outbox_quarantine').has('report-syntax-throw.mail-outbox.json'),true);
+    outbox.stop();
+});
+
+test('MailOutbox skips OPFS scans when known empty and coalesces rapid focus, visibilitychange, and online triggers',async function outboxEfficiencyAndCoalescing(){
+    const storage=new MemoryOutboxStorage();
+    const changeListeners=new Set();
+    storage.subscribeChanges=function subscribeChanges(listener){
+        changeListeners.add(listener);
+        return function unsubscribe(){changeListeners.delete(listener);};
+    };
+
+    class VisibilityDoc extends EventTarget{
+        constructor(){super();this.visibilityState='visible';}
+    }
+    const windowTarget=new EventTarget();
+    const docTarget=new VisibilityDoc();
+    let now=40_000;
+    let online=false;
+    let deliverCount=0;
+
+    const outbox=new MailOutbox({
+        storage,
+        onlineTarget:windowTarget,
+        visibilityTarget:docTarget,
+        drainCoalesceMs:1_000,
+        isOnline:function onlineStatus(){return online;},
+        clock:function clock(){return now;},
+        deliver:async function deliver(){
+            deliverCount+=1;
+            return accepted(`req-${deliverCount}`,`prov-${deliverCount}`);
+        }
+    });
+
+    await outbox.start();
+    assert.equal(outbox.knownEmpty,true);
+    assert.equal(outbox.hasPendingWork,false);
+    const scansAfterStart=storage.operations.filter(op=>op.operation==='getAllKeys').length;
+    assert.equal(scansAfterStart,1);
+
+    // Rapid triggers when outbox is known empty must perform ZERO OPFS scans
+    windowTarget.dispatchEvent(new Event('focus'));
+    docTarget.dispatchEvent(new Event('visibilitychange'));
+    online=true;
+    windowTarget.dispatchEvent(new Event('online'));
+    await Promise.resolve();
+    assert.equal(storage.operations.filter(op=>op.operation==='getAllKeys').length,scansAfterStart);
+
+    // Enqueue offline without full-table scan during persistEnqueueLocked
+    online=false;
+    await outbox.enqueue(
+        {report:{type:'report',subject:'Burst test',to:['a@example.com'],text:'burst'},reportKey:'report-burst-1'},
+        {attempt:false}
+    );
+    assert.equal(storage.operations.filter(op=>op.operation==='getAllKeys').length,scansAfterStart);
+    assert.equal(outbox.knownEmpty,false);
+    assert.equal(outbox.hasPendingWork,true);
+
+    // Hidden visibilitychange does nothing; offline focus skips scan when no sending work exists
+    docTarget.visibilityState='hidden';
+    docTarget.dispatchEvent(new Event('visibilitychange'));
+    windowTarget.dispatchEvent(new Event('focus'));
+    await Promise.resolve();
+    assert.equal(storage.operations.filter(op=>op.operation==='getAllKeys').length,scansAfterStart);
+
+    // Rapid visible + focus + online burst coalesces into ONE drain and ONE delivery
+    online=true;
+    docTarget.visibilityState='visible';
+    docTarget.dispatchEvent(new Event('visibilitychange'));
+    windowTarget.dispatchEvent(new Event('focus'));
+    windowTarget.dispatchEvent(new Event('online'));
+    await new Promise(resolve=>setTimeout(resolve,15));
+
+    assert.equal(deliverCount,1);
+    assert.equal(storage.operations.filter(op=>op.operation==='getAllKeys').length,scansAfterStart+1);
+    assert.equal(outbox.hasPendingWork,false);
+
+    // Cross-tab storage write invalidates empty/idle tracking
+    storage.table('mail_outbox').set('report-external-1.mail-outbox.json',{
+        protocol:MAIL_OUTBOX_PROTOCOL,
+        reportKey:'report-external-1',
+        serializedReport:JSON.stringify({type:'report',subject:'External',to:['a@example.com'],text:'ext'}),
+        state:'queued',
+        createdAt:now+1,
+        updatedAt:now+1,
+        firstAttemptAt:null,
+        lastAttemptAt:null,
+        nextAttemptAt:null,
+        attempts:0,
+        result:null,
+        failure:null
+    });
+    for(const listener of changeListeners){
+        listener({tableName:'mail_outbox',directoryName:'mail_outbox',action:'write',remote:true});
+    }
+    now+=2_000;
+    windowTarget.dispatchEvent(new Event('focus'));
+    await new Promise(resolve=>setTimeout(resolve,15));
+    assert.equal(deliverCount,2);
+    assert.equal((await outbox.get('report-external-1')).state,'accepted');
+    outbox.stop();
+});
+
+test('MailOutbox chains an online transition arriving mid-offline-drain, skips scans during retry backoff, and ignores concurrently deleted files',async function outboxEdgeCases(){
+    const storage=new MemoryOutboxStorage();
+    const windowTarget=new EventTarget();
+    let now=50_000;
+    let online=false;
+    let deliverCalls=0;
+    let releaseSlowGet;
+    const slowGetGate=new Promise(resolve=>{releaseSlowGet=resolve;});
+    let slowGetStarted;
+    const waitSlowGet=new Promise(resolve=>{slowGetStarted=resolve;});
+    let slowFirst=true;
+
+    await storage.set('mail_outbox','report-mid-online.mail-outbox.json',{
+        protocol:MAIL_OUTBOX_PROTOCOL,
+        reportKey:'report-mid-online',
+        serializedReport:JSON.stringify({type:'report',subject:'Mid online',to:['a@example.com'],text:'mid'}),
+        state:'queued',
+        createdAt:now,
+        updatedAt:now,
+        firstAttemptAt:null,
+        lastAttemptAt:null,
+        nextAttemptAt:null,
+        attempts:0,
+        result:null,
+        failure:null
+    });
+    await storage.set('mail_outbox','report-concurrent-deleted.mail-outbox.json',{
+        protocol:MAIL_OUTBOX_PROTOCOL,
+        reportKey:'report-concurrent-deleted',
+        serializedReport:JSON.stringify({type:'report',subject:'Deleted',to:['a@example.com'],text:'del'}),
+        state:'queued',
+        createdAt:now+1,
+        updatedAt:now+1,
+        firstAttemptAt:null,
+        lastAttemptAt:null,
+        nextAttemptAt:null,
+        attempts:0,
+        result:null,
+        failure:null
+    });
+
+    const originalGet=storage.get.bind(storage);
+    storage.get=async function getWithRaceAndDelete(tableName,fileName){
+        if(tableName==='mail_outbox'&&fileName==='report-mid-online.mail-outbox.json'&&slowFirst){
+            slowFirst=false;
+            slowGetStarted();
+            await slowGetGate;
+        }
+        if(tableName==='mail_outbox'&&fileName==='report-concurrent-deleted.mail-outbox.json'){
+            storage.table('mail_outbox').delete(fileName);
+            return null;
+        }
+        return originalGet(tableName,fileName);
+    };
+
+    const outbox=new MailOutbox({
+        storage,
+        onlineTarget:windowTarget,
+        visibilityTarget:null,
+        drainCoalesceMs:1_000,
+        isOnline:function onlineStatus(){return online;},
+        clock:function clock(){return now;},
+        deliver:async function deliver(){
+            deliverCalls+=1;
+            if(deliverCalls===1){
+                return {status:'retryable',classification:'retryable',requestId:'req-backoff',retryAfterSeconds:60};
+            }
+            return accepted('req-mid-online','prov-mid-online');
+        }
+    });
+
+    const startupPromise=outbox.start();
+    await waitSlowGet;
+    online=true;
+    windowTarget.dispatchEvent(new Event('online'));
+    releaseSlowGet();
+    await startupPromise;
+    await new Promise(resolve=>setTimeout(resolve,20));
+
+    // Concurrent delete was skipped without creating invalidRecords, and mid-drain online ran follow-up drain
+    assert.equal(outbox.invalidRecords.length,0);
+    assert.equal(deliverCalls,1);
+    const retrying=await outbox.get('report-mid-online');
+    assert.equal(retrying.state,'retry_wait');
+    assert.equal(retrying.nextAttemptAt,now+60_000);
+
+    // Focus before nextAttemptAt skips OPFS scan
+    const scansDuringBackoff=storage.operations.filter(op=>op.operation==='getAllKeys').length;
+    now+=10_000;
+    windowTarget.dispatchEvent(new Event('focus'));
+    await new Promise(resolve=>setTimeout(resolve,15));
+    assert.equal(storage.operations.filter(op=>op.operation==='getAllKeys').length,scansDuringBackoff);
+    assert.equal(deliverCalls,1);
+
+    // Focus at nextAttemptAt scans and accepts
+    now+=50_000;
+    windowTarget.dispatchEvent(new Event('focus'));
+    await new Promise(resolve=>setTimeout(resolve,20));
+    assert.equal(deliverCalls,2);
+    assert.equal((await outbox.get('report-mid-online')).state,'accepted');
+    outbox.stop();
+});

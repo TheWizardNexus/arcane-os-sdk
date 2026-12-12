@@ -2,6 +2,7 @@ import Is from 'strong-type';
 const is=new Is(false);
 
 import {createArcaneEventSource} from 'arcane-os/event-manager';
+import {arcaneLogging} from 'arcane-os/logging';
 import MailOutbox from './MailOutbox.mjs';
 import {
     sendMailReport,
@@ -204,6 +205,23 @@ function defaultMailEndpoint(location=globalThis.location){
     return new URL('/v1/mail',location.origin).href;
 }
 
+function normalizeOptionalErrorRecipients(values){
+    const entries=is.array(values)
+        ? values
+        : is.string(values)
+            ? values.split(',')
+            : [];
+    const recipients=[];
+    for(const value of entries){
+        if(!is.string(value)) continue;
+        const address=value.trim().toLowerCase();
+        if(address&&address.length<=254&&EMAIL_PATTERN.test(address)){
+            recipients.push(address);
+        }
+    }
+    return recipients;
+}
+
 export function resolveMailConfig(
     config=globalThis.arcane?.config?.mail||{},
     {document=globalThis.document,location=globalThis.location}={}
@@ -212,12 +230,17 @@ export function resolveMailConfig(
     const appName=is.string(supplied.appName)
         ? supplied.appName
         : declaredApplicationId(document);
+    const errorFrom=is.string(supplied.errorFrom)&&supplied.errorFrom.trim()
+        ? supplied.errorFrom.trim()
+        : '';
     return {
         appName,
         subscriptionKey:supplied.subscriptionKey,
         endpoint:is.string(supplied.endpoint)
             ? supplied.endpoint
             : defaultMailEndpoint(location),
+        errorFrom,
+        errorRecipients:normalizeOptionalErrorRecipients(supplied.errorRecipients),
         requestTimeout:is.finite(supplied.requestTimeout)
             ? supplied.requestTimeout
             : null,
@@ -364,6 +387,9 @@ function normalizeMailOptions(options){
     const onlineTarget=options.onlineTarget===undefined
         ?is.function(globalThis.addEventListener)?globalThis:null
         :options.onlineTarget;
+    const visibilityTarget=options.visibilityTarget===undefined
+        ?(is.function(globalThis.document?.addEventListener)?globalThis.document:null)
+        :options.visibilityTarget;
     const includeContext=options.includeContext??false;
     const cryptoProvider=Object.hasOwn(options,'crypto')
         ?options.crypto
@@ -379,6 +405,12 @@ function normalizeMailOptions(options){
         ||!is.function(onlineTarget?.removeEventListener)
     )){
         throw new TypeError('Mail onlineTarget must be an EventTarget');
+    }
+    if(visibilityTarget!==null&&(
+        !is.function(visibilityTarget?.addEventListener)
+        ||!is.function(visibilityTarget?.removeEventListener)
+    )){
+        throw new TypeError('Mail visibilityTarget must be an EventTarget');
     }
     if(!is.boolean(includeContext)){
         throw new TypeError('Mail includeContext must be boolean');
@@ -396,10 +428,12 @@ function normalizeMailOptions(options){
         onlineTarget,
         outboxOptions:{
             ...(options.lockManager===undefined?{}:{lockManager:options.lockManager}),
+            ...(options.drainCoalesceMs===undefined?{}:{drainCoalesceMs:options.drainCoalesceMs}),
         },
         storage:options.storage,
         storageInjected:Object.hasOwn(options,'storage'),
-        user:Object.hasOwn(options,'user')?options.user:undefined
+        user:Object.hasOwn(options,'user')?options.user:undefined,
+        visibilityTarget
     };
 }
 
@@ -412,6 +446,9 @@ class Mail {
     #deliver;
     #disposed=false;
     #events;
+    #focusHandler;
+    #hasExplicitErrorFrom=false;
+    #hasExplicitErrorRecipients=false;
     #includeContext=false;
     #isOnline;
     #lifecycleController=new AbortController();
@@ -421,6 +458,7 @@ class Mail {
     #outbox=null;
     #outboxOptions;
     #outboxPromise=null;
+    #pageshowHandler;
     #startPromise=null;
     #startRevision=null;
     #startSummary=null;
@@ -428,6 +466,8 @@ class Mail {
     #storage;
     #storageInjected;
     #user;
+    #visibilityHandler;
+    #visibilityTarget;
 
     constructor(config=globalThis.arcane?.config?.mail||{},options={}) {
         const resolved=resolveMailConfig(config);
@@ -436,7 +476,10 @@ class Mail {
         if(existing instanceof Mail){
             if(!existing.disposed){
                 if(arguments.length>0){
-                    existing.#applyConfiguration(resolved,normalizedOptions,{reconfigure:true});
+                    existing.#applyConfiguration(resolved,normalizedOptions,{
+                        reconfigure:true,
+                        rawConfig:config
+                    });
                 }
                 return existing;
             }
@@ -448,8 +491,11 @@ class Mail {
             );
         }
 
-        this.#applyConfiguration(resolved,normalizedOptions);
-        this.#onlineHandler=this.#handleOnline.bind(this);
+        this.#applyConfiguration(resolved,normalizedOptions,{rawConfig:config});
+        this.#onlineHandler=this.#handleBackgroundTrigger.bind(this,'online');
+        this.#focusHandler=this.#handleBackgroundTrigger.bind(this,'focus');
+        this.#pageshowHandler=this.#handlePageShow.bind(this);
+        this.#visibilityHandler=this.#handleVisibilityChange.bind(this);
         this.#events=createArcaneEventSource(this,{
             source:'mail-outbox',
             eventTypes:MAIL_OUTBOX_EVENTS
@@ -457,7 +503,7 @@ class Mail {
         if(globalThis.window&&!globalThis.window.mail) globalThis.window.mail=this;
     }
 
-    #applyConfiguration(resolved,options,{reconfigure=false}={}){
+    #applyConfiguration(resolved,options,{reconfigure=false,rawConfig=null}={}){
         if(reconfigure&&(this.#started||this.#startPromise||this.#outbox||this.#outboxPromise)){
             throw codedError(
                 'Mail configuration is locked after its durable lifecycle begins.',
@@ -467,7 +513,11 @@ class Mail {
         this.appName=resolved.appName;
         this.subscriptionKey=resolved.subscriptionKey;
         this.endpoint=resolved.endpoint;
+        this.errorFrom=resolved.errorFrom;
+        this.errorRecipients=[...resolved.errorRecipients];
         this.requestTimeout=resolved.requestTimeout;
+        this.#hasExplicitErrorFrom=Boolean(rawConfig&&is.object(rawConfig)&&Object.hasOwn(rawConfig,'errorFrom'));
+        this.#hasExplicitErrorRecipients=Boolean(rawConfig&&is.object(rawConfig)&&Object.hasOwn(rawConfig,'errorRecipients'));
         this.#storageInjected=options.storageInjected;
         this.#storage=options.storage;
         this.#deliver=options.deliver;
@@ -478,6 +528,7 @@ class Mail {
         this.#onlineTarget=options.onlineTarget;
         this.#outboxOptions=options.outboxOptions;
         this.#user=options.user;
+        this.#visibilityTarget=options.visibilityTarget;
     }
 
     get started(){return this.#started;}
@@ -487,6 +538,27 @@ class Mail {
         return this.#outbox?.invalidRecords??[];
     }
     get lastBackgroundError(){return this.#backgroundError;}
+
+    #effectiveErrorRecipients(){
+        if(this.#hasExplicitErrorRecipients){
+            return normalizeOptionalErrorRecipients(this.errorRecipients);
+        }
+        if(is.array(this.errorRecipients)&&this.errorRecipients.length>0){
+            return normalizeOptionalErrorRecipients(this.errorRecipients);
+        }
+        return normalizeOptionalErrorRecipients(globalThis.arcane?.config?.mail?.errorRecipients);
+    }
+
+    #effectiveErrorFrom(){
+        if(this.#hasExplicitErrorFrom){
+            return is.string(this.errorFrom)?this.errorFrom.trim():'';
+        }
+        if(is.string(this.errorFrom)&&this.errorFrom.trim()){
+            return this.errorFrom.trim();
+        }
+        const configured=globalThis.arcane?.config?.mail?.errorFrom;
+        return is.string(configured)?configured.trim():'';
+    }
 
     #assertActive(){
         if(this.#disposed){
@@ -558,6 +630,30 @@ class Mail {
 
     async #transportDelivery(request){
         if(this.#deliver) return this.#deliver(request);
+        let deliveryReport=request.report;
+        let deliverySerializedReport=request.serializedReport;
+        if(deliveryReport?.type==='error'
+            &&(!is.array(deliveryReport.to)||deliveryReport.to.length===0)){
+            const fallbackRecipients=this.#effectiveErrorRecipients();
+            if(fallbackRecipients.length===0){
+                arcaneLogging.warn?.(
+                    '[mail] Skipping queued error mail delivery because arcane.config.mail.errorRecipients is missing or empty.'
+                );
+                return {
+                    status:'permanently_rejected',
+                    classification:'permanent',
+                    requestId:`skipped-${request.reportKey}`,
+                    providerCode:'MAIL_ERROR_RECIPIENTS_MISSING'
+                };
+            }
+            const errorFrom=this.#effectiveErrorFrom();
+            deliveryReport={
+                ...deliveryReport,
+                ...(errorFrom&&!is.string(deliveryReport.from)?{from:errorFrom}:{}),
+                to:fallbackRecipients
+            };
+            deliverySerializedReport=JSON.stringify(deliveryReport);
+        }
         if(this.endpoint){
             throwIfMailAborted(request.signal);
             let subscriptionKey=this.subscriptionKey;
@@ -574,16 +670,16 @@ class Mail {
                 subscriptionKey,
                 appName:this.appName,
                 endpoint:this.endpoint,
-                report:request.report,
+                report:deliveryReport,
                 reportKey:request.reportKey,
                 requestTimeout:this.requestTimeout,
-                serializedReport:request.serializedReport,
+                serializedReport:deliverySerializedReport,
                 ...(request.signal?{signal:request.signal}:{})
             });
         }
         try{
             const result=await globalThis.Arcane.mail.send({
-                report:request.report,
+                report:deliveryReport,
                 reportKey:request.reportKey
             });
             return exactNativeMailResult(result);
@@ -606,6 +702,7 @@ class Mail {
             isOnline:this.#isOnline,
             onRecordCommitted:this.#handleOutboxRecord.bind(this),
             onlineTarget:null,
+            visibilityTarget:null,
             ...this.#outboxOptions
         });
         this.#outbox=outbox;
@@ -638,6 +735,9 @@ class Mail {
             throw codedError('Mail start was cancelled.','MAIL_START_CANCELLED');
         }
         this.#onlineTarget?.addEventListener('online',this.#onlineHandler);
+        this.#onlineTarget?.addEventListener('focus',this.#focusHandler);
+        this.#onlineTarget?.addEventListener('pageshow',this.#pageshowHandler);
+        this.#visibilityTarget?.addEventListener('visibilitychange',this.#visibilityHandler);
         this.#started=true;
         this.#startSummary=summary;
         this.#publish('mail-outbox-drain',safeDrainDetail(summary));
@@ -645,14 +745,55 @@ class Mail {
         return summary;
     }
 
-    async #handleOnline(){
-        if(!this.#started||this.#disposed||this.#backgroundDrain) return;
+    #handleBackgroundTrigger(reason){
+        void this.#runBackgroundDrain(reason,false);
+    }
+
+    #handlePageShow(event){
+        if(!event?.persisted) return;
+        void this.#runBackgroundDrain('pageshow',true);
+    }
+
+    #handleVisibilityChange(){
+        const visibilityState=this.#visibilityTarget?.visibilityState;
+        if(is.string(visibilityState)&&visibilityState!=='visible') return;
+        void this.#runBackgroundDrain('visibilitychange',false);
+    }
+
+    async #runBackgroundDrain(reason,persisted){
+        if(!this.#started||this.#disposed) return;
+        if(this.#backgroundDrain){
+            if(reason==='online'||persisted){
+                try{
+                    const outbox=await this.#getOutbox();
+                    const signal=this.#backgroundController?.signal??this.#activeLifecycleSignal();
+                    const followUp=await outbox.drainIfNeeded({reason,persisted,signal});
+                    if(followUp){
+                        this.#publish('mail-outbox-drain',safeDrainDetail(followUp));
+                    }
+                    this.#backgroundError=null;
+                }catch(error){
+                    if(error?.name!=='AbortError'&&error?.code!=='MAIL_OUTBOX_ABORTED'){
+                        this.#backgroundError=error;
+                        this.#publishState({lifecycle:'background-drain-failed',started:this.#started});
+                    }
+                }
+            }
+            return;
+        }
         const controller=new AbortController();
         this.#backgroundController=controller;
-        const operation=this.drain({reason:'online',signal:controller.signal});
+        const linked=linkedMailSignal(this.#activeLifecycleSignal(),controller.signal);
+        const operation=(async function executeMailBackgroundDrain(mail){
+            const outbox=await mail.#getOutbox();
+            return outbox.drainIfNeeded({reason,persisted,signal:linked.signal});
+        })(this);
         this.#backgroundDrain=operation;
         try{
-            await operation;
+            const summary=await operation;
+            if(summary){
+                this.#publish('mail-outbox-drain',safeDrainDetail(summary));
+            }
             this.#backgroundError=null;
         }catch(error){
             if(error?.name!=='AbortError'&&error?.code!=='MAIL_OUTBOX_ABORTED'){
@@ -660,6 +801,7 @@ class Mail {
                 this.#publishState({lifecycle:'background-drain-failed',started:this.#started});
             }
         }finally{
+            linked.dispose();
             if(this.#backgroundDrain===operation) this.#backgroundDrain=null;
             if(this.#backgroundController===controller) this.#backgroundController=null;
         }
@@ -765,6 +907,9 @@ class Mail {
         this.#outbox?.stop();
         if(this.#started){
             this.#onlineTarget?.removeEventListener('online',this.#onlineHandler);
+            this.#onlineTarget?.removeEventListener('focus',this.#focusHandler);
+            this.#onlineTarget?.removeEventListener('pageshow',this.#pageshowHandler);
+            this.#visibilityTarget?.removeEventListener('visibilitychange',this.#visibilityHandler);
             this.#started=false;
             this.#startSummary=null;
             this.#publishState({lifecycle:'stopped',started:false});
@@ -802,11 +947,37 @@ class Mail {
             throw new TypeError('Mail type must be error, report, or crisis_detected');
         }
 
-        this.#assertConfigured();
         const recipients=normalizeRecipients(to);
         if(messageType!=='error'&&recipients.length===0){
             throw new TypeError('Report and crisis mail require at least one recipient');
         }
+        let effectiveRecipients=recipients;
+        if(messageType==='error'&&effectiveRecipients.length===0){
+            effectiveRecipients=this.#effectiveErrorRecipients();
+            if(effectiveRecipients.length===0&&!this.#deliver){
+                arcaneLogging.warn?.(
+                    '[mail] Skipping error mail delivery because arcane.config.mail.errorRecipients is missing or empty.'
+                );
+                return {
+                    skipped:true,
+                    reason:'MAIL_ERROR_RECIPIENTS_MISSING',
+                    status:'skipped',
+                    state:'skipped',
+                    queued:false,
+                    sent:false,
+                    uncertain:false,
+                    attempts:0,
+                    reportKey:null,
+                    report:{
+                        subject:normalizedSubject,
+                        to:[],
+                        type:messageType
+                    }
+                };
+            }
+        }
+
+        this.#assertConfigured();
 
         await this.start();
         this.#assertActive();
@@ -826,10 +997,12 @@ class Mail {
         };
 
         if(messageType==='error'){
+            const errorFrom=this.#effectiveErrorFrom();
             reportPayload.report={
+                ...(errorFrom&&!is.string(reportPayload.from)?{from:errorFrom}:{}),
                 subject:normalizedSubject,
                 text:`${this.appName} application error\n\n${serializePayload(reportPayload)}`,
-                to:recipients,
+                to:effectiveRecipients,
                 type:messageType,
             };
             const record=await outbox.enqueue(

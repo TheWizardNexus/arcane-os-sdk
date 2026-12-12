@@ -146,6 +146,28 @@ function defaultStorage(target){
     }
 }
 
+function resolveConfiguredErrorRecipients(target){
+    const mailInstance=target?.mail;
+    const candidates=[
+        mailInstance?.errorRecipients,
+        target?.arcane?.config?.mail?.errorRecipients,
+        globalThis.arcane?.config?.mail?.errorRecipients,
+    ];
+    for(const candidate of candidates){
+        if(!is.array(candidate)) continue;
+        const recipients=[];
+        for(const value of candidate){
+            if(!is.string(value)) continue;
+            const trimmed=value.trim();
+            if(trimmed&&trimmed.includes('@')){
+                recipients.push(trimmed);
+            }
+        }
+        if(recipients.length>0) return recipients;
+    }
+    return [];
+}
+
 async function sendWithWindowMail(target,...args){
     if(!is.function(target?.mail?.send)){
         await import('./Mail.js');
@@ -305,6 +327,8 @@ async function presentDeveloperIncidentModal(target,incident,occurrenceId){
 class Errors {
     #events;
 
+    #hasCustomSendMail=false;
+
     #operationSequence=0;
 
     #stopUserLoaded=null;
@@ -340,6 +364,7 @@ class Errors {
             is.function(this.storage?.getItem)
             && is.function(this.storage?.setItem)
         );
+        this.#hasCustomSendMail=is.function(options.sendMail);
         this.sendMail=options.sendMail
             || sendWithWindowMail.bind(null,target);
         this.isDeveloperMode=is.function(options.isDeveloperMode)
@@ -726,6 +751,18 @@ class Errors {
             })
             .catch(error => {
                 record.delivering=false;
+                if(!this.#hasCustomSendMail&&(
+                    error?.code==='MAIL_NOT_CONFIGURED'
+                    ||error?.code==='MAIL_ERROR_RECIPIENTS_MISSING'
+                    ||(error?.retryable===false&&error?.uncertain!==true)
+                )){
+                    if(this.pending.get(occurrenceId)===record){
+                        this.pending.delete(occurrenceId);
+                    }
+                    this.warn('Error notification skipped due to non-retryable mail configuration.',error);
+                    this.persistLedger();
+                    return;
+                }
                 record.retryRequired=true;
                 this.warn('Error notification failed; delivery remains pending for retry.',error);
                 this.persistLedger();
@@ -748,6 +785,22 @@ class Errors {
 
     async deliver(record){
         const { payload,subject }=this.buildNotification(record);
+        if(!this.#hasCustomSendMail){
+            const recipients=resolveConfiguredErrorRecipients(this.target);
+            if(recipients.length===0){
+                this.warn(
+                    'Skipping error notification email because arcane.config.mail.errorRecipients is missing or empty.'
+                );
+                return;
+            }
+            const result=await this.sendMail(recipients,subject,payload,MESSAGE_STYLE,'error');
+            if(result?.skipped){
+                this.warn(
+                    'Error notification email was skipped because no error recipients are configured.'
+                );
+            }
+            return;
+        }
         await this.sendMail([],subject,payload,MESSAGE_STYLE,'error');
     }
 

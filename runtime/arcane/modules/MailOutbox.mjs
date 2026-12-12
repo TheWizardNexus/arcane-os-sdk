@@ -21,6 +21,11 @@ const TABLE_PATTERN=/^[a-z][a-z0-9_]*$/;
 const FILE_SUFFIX='.mail-outbox.json';
 const QUARANTINE_PROTOCOL='arcane-mail-outbox-quarantine/1';
 const QUARANTINE_TABLE='mail_outbox_quarantine';
+const DEFAULT_DRAIN_COALESCE_MS=1_000;
+const LEGACY_STATE_ALIASES={
+    pending:'queued',
+    retrying:'retry_wait'
+};
 const STRUCTURAL_RECORD_ERROR_CODES=new Set([
     'MAIL_OUTBOX_RECORD_INVALID',
     'MAIL_OUTBOX_REPORT_KEY_INVALID'
@@ -337,6 +342,297 @@ function updatedRecord(record,patch){
     return normalizedRecord({...record,...patch},record.reportKey);
 }
 
+function recoverableTimestamp(value){
+    if(is.safeInteger(value)&&value>=0) return value;
+    if(is.string(value)&&value.trim()){
+        const parsed=Date.parse(value);
+        if(is.safeInteger(parsed)&&parsed>=0) return parsed;
+    }
+    return null;
+}
+
+function recoverSerializedReport(value){
+    if(is.string(value.serializedReport)&&value.serializedReport){
+        parseSerializedReport(value.serializedReport);
+        return value.serializedReport;
+    }
+    if(isPlainRecord(value.report)){
+        let serialized;
+        try{
+            serialized=JSON.stringify(value.report);
+        }catch{
+            return null;
+        }
+        if(!is.string(serialized)||!serialized) return null;
+        parseSerializedReport(serialized);
+        return serialized;
+    }
+    return null;
+}
+
+function recoverFailureRecord(rawFailure,{
+    defaultCode,
+    retryable,
+    uncertain,
+    retryAfterSeconds:forcedRetryAfter=undefined,
+    upgradeInterruptedCode=false
+}){
+    const base=isPlainRecord(rawFailure)?{...rawFailure}:{};
+    let code=is.string(base.code)&&base.code?base.code:null;
+    if(upgradeInterruptedCode&&code==='MAIL_OUTBOX_INTERRUPTED_ATTEMPT'){
+        code=defaultCode;
+    }
+    if(!code) code=defaultCode;
+    return {
+        ...base,
+        code,
+        statusCode:safeStatusCode(base.statusCode),
+        retryable:Boolean(retryable),
+        uncertain:Boolean(uncertain),
+        retryAfterSeconds:forcedRetryAfter===null
+            ?null
+            :retryAfterSeconds(base.retryAfterSeconds)
+    };
+}
+
+function recoverResultRecord(rawResult,targetState){
+    if(rawResult===null||rawResult===undefined) return null;
+    if(!isPlainRecord(rawResult)) return null;
+    try{
+        const normalized=normalizedResult(rawResult);
+        if(targetState!=='accepted'&&normalized.acceptanceAuthority!=null){
+            normalized.acceptanceAuthority=null;
+        }
+        return normalized;
+    }catch{
+        return null;
+    }
+}
+
+function recoverRecordFromObject(rawValue,expectedReportKey,fallbackNow){
+    if(!isPlainRecord(rawValue)){
+        fail('Mail outbox record is invalid.','MAIL_OUTBOX_RECORD_INVALID');
+    }
+    if(rawValue.protocol!==undefined
+        &&rawValue.protocol!==MAIL_OUTBOX_PROTOCOL
+        &&rawValue.protocol!=='arcane-mail-outbox/0'){
+        fail('Mail outbox record is invalid.','MAIL_OUTBOX_RECORD_INVALID');
+    }
+    if(rawValue.reportKey!==undefined&&rawValue.reportKey!==expectedReportKey){
+        fail('Mail outbox record identity does not match its filename.','MAIL_OUTBOX_RECORD_INVALID');
+    }
+    const serializedReport=recoverSerializedReport(rawValue);
+    if(!serializedReport){
+        fail('Mail outbox record contains no serialized report.','MAIL_OUTBOX_RECORD_INVALID');
+    }
+    let state=is.string(rawValue.state)
+        ?(LEGACY_STATE_ALIASES[rawValue.state]??rawValue.state)
+        :null;
+    if(!state||!STATE_SET.has(state)){
+        fail('Mail outbox record contains an invalid state.','MAIL_OUTBOX_RECORD_INVALID');
+    }
+
+    const createdAt=recoverableTimestamp(rawValue.createdAt);
+    const firstAttemptAt=recoverableTimestamp(rawValue.firstAttemptAt);
+    const lastAttemptAt=recoverableTimestamp(rawValue.lastAttemptAt);
+    const updatedAt=recoverableTimestamp(rawValue.updatedAt);
+    const nextAttemptAt=recoverableTimestamp(rawValue.nextAttemptAt);
+    const rawAttempts=is.safeInteger(rawValue.attempts)&&rawValue.attempts>=0
+        ?rawValue.attempts
+        :null;
+    const safeFallback=is.safeInteger(fallbackNow)&&fallbackNow>=0?fallbackNow:0;
+
+    if(state==='queued'&&(rawAttempts===null||rawAttempts===0)){
+        const resolvedCreated=createdAt??updatedAt??safeFallback;
+        const resolvedUpdated=Math.max(resolvedCreated,updatedAt??resolvedCreated);
+        return normalizedRecord({
+            protocol:MAIL_OUTBOX_PROTOCOL,
+            reportKey:expectedReportKey,
+            serializedReport,
+            state:'queued',
+            createdAt:resolvedCreated,
+            updatedAt:resolvedUpdated,
+            firstAttemptAt:null,
+            lastAttemptAt:null,
+            nextAttemptAt:null,
+            attempts:0,
+            result:null,
+            failure:null
+        },expectedReportKey);
+    }
+
+    if(state==='queued'){
+        // An attempted record mislabeled as queued keeps its attempt boundary as an uncertain retry.
+        state='retry_wait';
+    }
+
+    const attempts=rawAttempts&&rawAttempts>0?rawAttempts:1;
+    const resolvedFirst=firstAttemptAt??lastAttemptAt??createdAt??updatedAt??safeFallback;
+    const resolvedCreated=createdAt!==null?Math.min(createdAt,resolvedFirst):resolvedFirst;
+    const resolvedLast=lastAttemptAt!==null
+        ?Math.max(lastAttemptAt,resolvedFirst)
+        :Math.max(resolvedFirst,updatedAt??resolvedFirst);
+    const resolvedUpdated=Math.max(resolvedCreated,resolvedLast,updatedAt??resolvedLast);
+
+    if(state==='accepted'){
+        return normalizedRecord({
+            protocol:MAIL_OUTBOX_PROTOCOL,
+            reportKey:expectedReportKey,
+            serializedReport,
+            state:'accepted',
+            createdAt:resolvedCreated,
+            updatedAt:resolvedUpdated,
+            firstAttemptAt:resolvedFirst,
+            lastAttemptAt:resolvedLast,
+            nextAttemptAt:null,
+            attempts,
+            result:rawValue.result??null,
+            failure:null
+        },expectedReportKey);
+    }
+
+    if(state==='sending'){
+        return normalizedRecord({
+            protocol:MAIL_OUTBOX_PROTOCOL,
+            reportKey:expectedReportKey,
+            serializedReport,
+            state:'sending',
+            createdAt:resolvedCreated,
+            updatedAt:resolvedUpdated,
+            firstAttemptAt:resolvedFirst,
+            lastAttemptAt:resolvedLast,
+            nextAttemptAt:null,
+            attempts,
+            result:null,
+            failure:null
+        },expectedReportKey);
+    }
+
+    if(state==='retry_wait'){
+        if(rawValue.failure?.retryable===false){
+            const uncertain=rawValue.failure?.uncertain===true;
+            const targetState=uncertain?'reconciliation_required':'failed';
+            return normalizedRecord({
+                protocol:MAIL_OUTBOX_PROTOCOL,
+                reportKey:expectedReportKey,
+                serializedReport,
+                state:targetState,
+                createdAt:resolvedCreated,
+                updatedAt:resolvedUpdated,
+                firstAttemptAt:resolvedFirst,
+                lastAttemptAt:resolvedLast,
+                nextAttemptAt:null,
+                attempts,
+                result:recoverResultRecord(rawValue.result,targetState),
+                failure:recoverFailureRecord(rawValue.failure,{
+                    defaultCode:uncertain?'MAIL_OUTBOX_RECONCILIATION_REQUIRED':'MAIL_DELIVERY_FAILED',
+                    retryable:false,
+                    uncertain,
+                    retryAfterSeconds:null,
+                    upgradeInterruptedCode:uncertain
+                })
+            },expectedReportKey);
+        }
+        const resolvedNext=nextAttemptAt!==null
+            ?Math.max(resolvedFirst,nextAttemptAt)
+            :Math.max(resolvedFirst,resolvedLast,resolvedUpdated);
+        return normalizedRecord({
+            protocol:MAIL_OUTBOX_PROTOCOL,
+            reportKey:expectedReportKey,
+            serializedReport,
+            state:'retry_wait',
+            createdAt:resolvedCreated,
+            updatedAt:resolvedUpdated,
+            firstAttemptAt:resolvedFirst,
+            lastAttemptAt:resolvedLast,
+            nextAttemptAt:resolvedNext,
+            attempts,
+            result:recoverResultRecord(rawValue.result,'retry_wait'),
+            failure:recoverFailureRecord(rawValue.failure,{
+                defaultCode:'MAIL_OUTBOX_INTERRUPTED_ATTEMPT',
+                retryable:true,
+                uncertain:rawValue.failure?.uncertain===true
+            })
+        },expectedReportKey);
+    }
+
+    if(state==='failed'){
+        const uncertain=rawValue.failure?.uncertain===true;
+        const targetState=uncertain?'reconciliation_required':'failed';
+        return normalizedRecord({
+            protocol:MAIL_OUTBOX_PROTOCOL,
+            reportKey:expectedReportKey,
+            serializedReport,
+            state:targetState,
+            createdAt:resolvedCreated,
+            updatedAt:resolvedUpdated,
+            firstAttemptAt:resolvedFirst,
+            lastAttemptAt:resolvedLast,
+            nextAttemptAt:null,
+            attempts,
+            result:recoverResultRecord(rawValue.result,targetState),
+            failure:recoverFailureRecord(rawValue.failure,{
+                defaultCode:uncertain?'MAIL_OUTBOX_RECONCILIATION_REQUIRED':'MAIL_DELIVERY_FAILED',
+                retryable:false,
+                uncertain,
+                retryAfterSeconds:null,
+                upgradeInterruptedCode:uncertain
+            })
+        },expectedReportKey);
+    }
+
+    return normalizedRecord({
+        protocol:MAIL_OUTBOX_PROTOCOL,
+        reportKey:expectedReportKey,
+        serializedReport,
+        state:'reconciliation_required',
+        createdAt:resolvedCreated,
+        updatedAt:resolvedUpdated,
+        firstAttemptAt:resolvedFirst,
+        lastAttemptAt:resolvedLast,
+        nextAttemptAt:null,
+        attempts,
+        result:recoverResultRecord(rawValue.result,'reconciliation_required'),
+        failure:recoverFailureRecord(rawValue.failure,{
+            defaultCode:'MAIL_OUTBOX_RECONCILIATION_REQUIRED',
+            retryable:false,
+            uncertain:true,
+            retryAfterSeconds:null,
+            upgradeInterruptedCode:true
+        })
+    },expectedReportKey);
+}
+
+function deserializeExistingRecord(rawValue,expectedReportKey,fallbackNow){
+    let candidate=rawValue;
+    let parsedFromString=false;
+    if(is.string(rawValue)){
+        try{
+            candidate=JSON.parse(rawValue);
+        }catch(error){
+            fail(
+                'Mail outbox record contains invalid serialized JSON.',
+                'MAIL_OUTBOX_RECORD_INVALID',
+                Error,
+                error
+            );
+        }
+        parsedFromString=true;
+    }
+    try{
+        return {
+            record:normalizedRecord(candidate,expectedReportKey),
+            repaired:parsedFromString
+        };
+    }catch(error){
+        if(error?.code!=='MAIL_OUTBOX_RECORD_INVALID') throw error;
+        return {
+            record:recoverRecordFromObject(candidate,expectedReportKey,fallbackNow),
+            repaired:true
+        };
+    }
+}
+
 function deliveryRequest(record,signal){
     const report=parseSerializedReport(record.serializedReport);
     return {
@@ -559,29 +855,48 @@ function summary(reason,online,records,attempted,invalidRecords){
 }
 
 class MailOutbox{
+    #activeDrainOnline=null;
+    #backgroundController=null;
     #clock;
+    #committingWrite=false;
     #deliver;
+    #drainCoalesceMs;
     #drainLockName;
     #drainPromise=null;
+    #earliestExpiryAt=null;
     #enqueuePromise=null;
+    #focusHandler;
+    #hasImmediateAttemptWork=false;
+    #hasPendingWork=false;
+    #hasScanned=false;
+    #hasSendingWork=false;
     #isOnline;
     #invalidRecords=[];
+    #knownEmpty=false;
+    #lastAutoDrainAt=null;
+    #lastAutoDrainOnline=false;
     #lastBackgroundError=null;
     #lockManager;
     #lockName;
+    #nextAttemptDueAt=null;
     #onlineHandler;
-    #onlineController=null;
     #onlineTarget;
     #onRecordCommitted;
+    #pageshowHandler;
+    #pendingOnlineDrain=false;
     #quarantineTable;
     #started=false;
     #storage;
     #table;
+    #unsubscribeStorageChanges=null;
+    #visibilityHandler;
+    #visibilityTarget;
 
     constructor({
         storage,
         deliver,
         clock=Date.now,
+        drainCoalesceMs=DEFAULT_DRAIN_COALESCE_MS,
         isOnline=function defaultOnlineStatus(){
             return globalThis.navigator?.onLine!==false;
         },
@@ -589,7 +904,8 @@ class MailOutbox{
         onlineTarget=is.function(globalThis.addEventListener)?globalThis:null,
         onRecordCommitted=null,
         quarantineTable=QUARANTINE_TABLE,
-        table=MAIL_OUTBOX_TABLE
+        table=MAIL_OUTBOX_TABLE,
+        visibilityTarget=is.function(globalThis.document?.addEventListener)?globalThis.document:null
     }={}){
         if(!storage||!is.object(storage)){
             fail('Mail outbox storage is required.','MAIL_OUTBOX_STORAGE_UNAVAILABLE',TypeError);
@@ -619,11 +935,20 @@ class MailOutbox{
         if(!is.function(clock)||!is.function(isOnline)){
             fail('Mail outbox clock and isOnline hooks must be functions.','MAIL_OUTBOX_INVALID',TypeError);
         }
+        if(!is.safeInteger(drainCoalesceMs)||drainCoalesceMs<0){
+            fail('Mail outbox drainCoalesceMs must be a nonnegative safe integer.','MAIL_OUTBOX_INVALID',TypeError);
+        }
         if(onlineTarget!==null&&(
             !is.function(onlineTarget?.addEventListener)
             ||!is.function(onlineTarget?.removeEventListener)
         )){
             fail('Mail outbox onlineTarget must be an EventTarget.','MAIL_OUTBOX_INVALID',TypeError);
+        }
+        if(visibilityTarget!==null&&(
+            !is.function(visibilityTarget?.addEventListener)
+            ||!is.function(visibilityTarget?.removeEventListener)
+        )){
+            fail('Mail outbox visibilityTarget must be an EventTarget.','MAIL_OUTBOX_INVALID',TypeError);
         }
         if(onRecordCommitted!==null&&!is.function(onRecordCommitted)){
             fail(
@@ -642,20 +967,27 @@ class MailOutbox{
         this.#storage=storage;
         this.#deliver=deliver;
         this.#clock=clock;
+        this.#drainCoalesceMs=drainCoalesceMs;
         this.#isOnline=isOnline;
         this.#lockManager=resolvedLockManager;
         this.#onlineTarget=onlineTarget;
         this.#onRecordCommitted=onRecordCommitted;
         this.#quarantineTable=quarantineTable;
         this.#table=table;
+        this.#visibilityTarget=visibilityTarget;
         this.#lockName=`arcane-mail-outbox:${encodeURIComponent(table)}`;
         this.#drainLockName=`${this.#lockName}:drain`;
-        this.#onlineHandler=this.#handleOnline.bind(this);
+        this.#onlineHandler=this.#handleTrigger.bind(this,'online');
+        this.#focusHandler=this.#handleTrigger.bind(this,'focus');
+        this.#pageshowHandler=this.#handlePageShow.bind(this);
+        this.#visibilityHandler=this.#handleVisibilityChange.bind(this);
     }
 
     get started(){return this.#started;}
     get invalidRecords(){return this.#invalidRecords;}
     get lastBackgroundError(){return this.#lastBackgroundError;}
+    get knownEmpty(){return this.#hasScanned&&this.#knownEmpty;}
+    get hasPendingWork(){return !this.#hasScanned||this.#hasPendingWork;}
 
     async #ready(){
         try{
@@ -739,16 +1071,32 @@ class MailOutbox{
         try{
             return await this.#storage.get(this.#table,fileName,true);
         }catch(error){
+            if(error instanceof SyntaxError||error?.name==='SyntaxError'){
+                fail(
+                    'Mail outbox record contains invalid serialized JSON.',
+                    'MAIL_OUTBOX_RECORD_INVALID',
+                    Error,
+                    error
+                );
+            }
             fail('Mail outbox could not read durable storage.','MAIL_OUTBOX_STORAGE_FAILED',Error,error);
         }
     }
 
-    async #read(key){
+    async #read(key,{tableLocked=false}={}){
         const value=await this.#readRawFile(recordFileName(key));
-        return value===null||value===undefined?null:normalizedRecord(value,key);
+        if(value===null||value===undefined) return null;
+        const {record,repaired}=deserializeExistingRecord(value,key,this.#time());
+        if(repaired){
+            return tableLocked
+                ?this.#commitNormalizedRecord(record)
+                :this.#write(record);
+        }
+        return record;
     }
 
     async #commitNormalizedRecord(normalized){
+        this.#committingWrite=true;
         try{
             await this.#storage.set(
                 this.#table,
@@ -757,6 +1105,17 @@ class MailOutbox{
             );
         }catch(error){
             fail('Mail outbox could not write durable storage.','MAIL_OUTBOX_STORAGE_FAILED',Error,error);
+        }finally{
+            this.#committingWrite=false;
+        }
+        if(!terminalState(normalized.state)){
+            this.#knownEmpty=false;
+            this.#hasPendingWork=true;
+            if(normalized.state==='queued'||normalized.state==='sending'){
+                this.#hasImmediateAttemptWork=true;
+                if(normalized.state==='sending') this.#hasSendingWork=true;
+                this.#lastAutoDrainAt=null;
+            }
         }
         this.#notifyRecordCommitted(normalized);
         return normalized;
@@ -782,15 +1141,74 @@ class MailOutbox{
         return [...keys];
     }
 
-    async #inventory(){
+    #updateWorkTracking(records,totalFiles){
+        let hasPending=false;
+        let hasSending=false;
+        let hasImmediate=false;
+        let nextAttemptDueAt=null;
+        let earliestExpiryAt=null;
+        for(const record of records){
+            if(record.state==='queued'){
+                hasPending=true;
+                hasImmediate=true;
+            }else if(record.state==='sending'){
+                hasPending=true;
+                hasSending=true;
+                hasImmediate=true;
+                const expiresAt=record.firstAttemptAt+MAIL_OUTBOX_IDEMPOTENCY_WINDOW_MS;
+                if(earliestExpiryAt===null||expiresAt<earliestExpiryAt){
+                    earliestExpiryAt=expiresAt;
+                }
+            }else if(record.state==='retry_wait'){
+                hasPending=true;
+                if(record.nextAttemptAt!==null&&(nextAttemptDueAt===null||record.nextAttemptAt<nextAttemptDueAt)){
+                    nextAttemptDueAt=record.nextAttemptAt;
+                }
+                const expiresAt=record.firstAttemptAt+MAIL_OUTBOX_IDEMPOTENCY_WINDOW_MS;
+                if(earliestExpiryAt===null||expiresAt<earliestExpiryAt){
+                    earliestExpiryAt=expiresAt;
+                }
+            }
+        }
+        this.#hasScanned=true;
+        this.#knownEmpty=totalFiles===0;
+        this.#hasPendingWork=hasPending;
+        this.#hasSendingWork=hasSending;
+        this.#hasImmediateAttemptWork=hasImmediate;
+        this.#nextAttemptDueAt=nextAttemptDueAt;
+        this.#earliestExpiryAt=earliestExpiryAt;
+    }
+
+    invalidateScanCache(){
+        this.#hasScanned=false;
+        this.#knownEmpty=false;
+        this.#hasPendingWork=true;
+        this.#lastAutoDrainAt=null;
+    }
+
+    async #inventory({tableLocked=false}={}){
         const keys=await this.#keys();
         const records=[];
         const invalidRecords=[];
+        let totalFiles=keys.length;
         for(const fileName of keys){
             try{
                 const key=reportKeyFromFileName(fileName);
                 const value=await this.#readRawFile(fileName);
-                records.push(normalizedRecord(value,key));
+                if(value===null||value===undefined){
+                    const currentKeys=await this.#keys();
+                    if(!currentKeys.includes(fileName)){
+                        totalFiles=Math.max(0,totalFiles-1);
+                        continue;
+                    }
+                }
+                const {record,repaired}=deserializeExistingRecord(value,key,this.#time());
+                const committed=repaired
+                    ?(tableLocked
+                        ?await this.#commitNormalizedRecord(record)
+                        :await this.#write(record))
+                    :record;
+                records.push(committed);
             }catch(error){
                 if(!structuralRecordError(error)) throw error;
                 invalidRecords.push(invalidRecordMetadata(fileName,error));
@@ -802,10 +1220,11 @@ class MailOutbox{
         const inventory={
             records,
             invalidRecords,
-            totalFiles:keys.length,
+            totalFiles,
             scannedFiles:keys.length
         };
         this.#invalidRecords=inventory.invalidRecords;
+        this.#updateWorkTracking(records,totalFiles);
         return inventory;
     }
 
@@ -833,10 +1252,21 @@ class MailOutbox{
                 'MAIL_OUTBOX_INVALID_RECORD_NOT_FOUND'
             );
         }
-        const value=await this.#readRawFile(fileName);
+        let value;
+        try{
+            value=await this.#readRawFile(fileName);
+        }catch(error){
+            if(!structuralRecordError(error)) throw error;
+            return {
+                metadata:invalidRecordMetadata(fileName,error),
+                value:{
+                    unreadableSyntaxError:error.cause?.message||error.message
+                }
+            };
+        }
         try{
             const key=reportKeyFromFileName(fileName);
-            normalizedRecord(value,key);
+            deserializeExistingRecord(value,key,this.#time());
         }catch(error){
             if(!structuralRecordError(error)) throw error;
             return {
@@ -861,6 +1291,7 @@ class MailOutbox{
 
     async #deleteInvalidFile(fileName){
         this.#assertDeleteAvailable();
+        this.#committingWrite=true;
         try{
             await this.#storage.delete(this.#table,fileName);
         }catch(error){
@@ -870,13 +1301,15 @@ class MailOutbox{
                 Error,
                 error
             );
+        }finally{
+            this.#committingWrite=false;
         }
     }
 
     async #deleteConfirmedInvalid(target){
         const current=await this.#inspectInvalidFile(target.fileName);
         await this.#deleteInvalidFile(current.metadata.fileName);
-        await this.#inventory();
+        await this.#inventory({tableLocked:true});
         return {...current.metadata,deleted:true};
     }
 
@@ -891,7 +1324,7 @@ class MailOutbox{
         const key=reportKeyFromFileName(current.metadata.fileName);
         const repaired=normalizedRecord(replacement,key);
         const committed=await this.#commitNormalizedRecord(repaired);
-        await this.#inventory();
+        await this.#inventory({tableLocked:true});
         return committed;
     }
 
@@ -990,7 +1423,7 @@ class MailOutbox{
 
     async #persistEnqueueLocked({serializedReport,key,signal}){
         throwIfAborted(signal);
-        const existing=await this.#read(key);
+        const existing=await this.#read(key,{tableLocked:true});
         if(existing){
             if(existing.serializedReport!==serializedReport){
                 fail(
@@ -1000,7 +1433,6 @@ class MailOutbox{
             }
             return existing;
         }
-        await this.#inventory();
         const now=this.#time();
         const queued=normalizedRecord({
             protocol:MAIL_OUTBOX_PROTOCOL,
@@ -1066,26 +1498,31 @@ class MailOutbox{
 
     async #recoverSending(record,now){
         const expiresAt=record.firstAttemptAt+MAIL_OUTBOX_IDEMPOTENCY_WINDOW_MS;
-        const failure={
-            code:'MAIL_OUTBOX_INTERRUPTED_ATTEMPT',
-            statusCode:null,
-            retryable:true,
-            uncertain:true,
-            retryAfterSeconds:null
-        };
         if(now>=expiresAt){
             return this.#write(updatedRecord(record,{
                 state:'reconciliation_required',
                 updatedAt:Math.max(now,record.updatedAt),
                 nextAttemptAt:null,
-                failure
+                failure:{
+                    code:'MAIL_OUTBOX_RECONCILIATION_REQUIRED',
+                    statusCode:null,
+                    retryable:false,
+                    uncertain:true,
+                    retryAfterSeconds:null
+                }
             }));
         }
         return this.#write(updatedRecord(record,{
             state:'retry_wait',
             updatedAt:Math.max(now,record.updatedAt),
             nextAttemptAt:now,
-            failure
+            failure:{
+                code:'MAIL_OUTBOX_INTERRUPTED_ATTEMPT',
+                statusCode:null,
+                retryable:true,
+                uncertain:true,
+                retryAfterSeconds:null
+            }
         }));
     }
 
@@ -1211,28 +1648,33 @@ class MailOutbox{
         const invalidRecords=inventory.invalidRecords;
         let attempted=0;
         const online=this.#online();
-        for(let index=0;index<records.length;index+=1){
-            throwIfAborted(signal);
-            let record=records[index];
-            const now=Math.max(this.#time(),record.updatedAt);
-            if(record.state==='sending'){
-                record=await this.#recoverSending(record,now);
+        this.#activeDrainOnline=online;
+        try{
+            for(let index=0;index<records.length;index+=1){
+                throwIfAborted(signal);
+                let record=records[index];
+                const now=Math.max(this.#time(),record.updatedAt);
+                if(record.state==='sending'){
+                    record=await this.#recoverSending(record,now);
+                    records[index]=record;
+                }
+                if(record.state==='retry_wait'){
+                    record=await this.#expireRetry(record,now);
+                    records[index]=record;
+                }
+                if(terminalState(record.state)) continue;
+                if(record.state==='retry_wait'&&record.nextAttemptAt!==null&&record.nextAttemptAt>now){
+                    continue;
+                }
+                if(!online||!this.#online()) continue;
+                record=await this.#attempt(record,signal);
                 records[index]=record;
+                attempted+=1;
             }
-            if(record.state==='retry_wait'){
-                record=await this.#expireRetry(record,now);
-                records[index]=record;
-            }
-            if(terminalState(record.state)) continue;
-            if(record.state==='retry_wait'&&record.nextAttemptAt!==null&&record.nextAttemptAt>now){
-                continue;
-            }
-            if(!online||!this.#online()) continue;
-            record=await this.#attempt(record,signal);
-            records[index]=record;
-            attempted+=1;
+            return summary(reason,online,records,attempted,invalidRecords);
+        }finally{
+            this.#updateWorkTracking(records,inventory.totalFiles);
         }
-        return summary(reason,online,records,attempted,invalidRecords);
     }
 
     async drain({reason='manual',signal=null}={}){
@@ -1242,6 +1684,7 @@ class MailOutbox{
         if(this.#drainPromise){
             return waitForOutboxOperation(this.#drainPromise,normalizedSignal);
         }
+        this.#activeDrainOnline=this.#online();
         const operation=this.#withDrainAuthority(
             this.#performDrain.bind(this,{
                 reason:normalizedReason,
@@ -1253,24 +1696,137 @@ class MailOutbox{
         try{
             return await operation;
         }finally{
-            if(this.#drainPromise===operation) this.#drainPromise=null;
+            if(this.#drainPromise===operation){
+                this.#drainPromise=null;
+                this.#activeDrainOnline=null;
+            }
         }
     }
 
-    async #handleOnline(){
-        if(this.#onlineController) return;
+    #shouldTriggerBackgroundDrain(reason){
+        if(!this.#started) return false;
+        const now=this.#time();
+        const online=this.#online();
+        if(this.#drainPromise){
+            if(reason==='online'&&online&&this.#activeDrainOnline===false){
+                this.#pendingOnlineDrain=true;
+            }
+            return false;
+        }
+        if(this.#hasScanned){
+            if(!this.#hasPendingWork){
+                return false;
+            }
+            if(!online&&!this.#hasSendingWork
+                &&(this.#earliestExpiryAt===null||now<this.#earliestExpiryAt)){
+                return false;
+            }
+            if(!this.#hasImmediateAttemptWork
+                &&(this.#nextAttemptDueAt===null||now<this.#nextAttemptDueAt)
+                &&(this.#earliestExpiryAt===null||now<this.#earliestExpiryAt)){
+                return false;
+            }
+        }
+        if(this.#lastAutoDrainAt!==null){
+            const elapsed=now-this.#lastAutoDrainAt;
+            if(elapsed>=0&&elapsed<this.#drainCoalesceMs&&this.#lastAutoDrainOnline===online){
+                return false;
+            }
+        }
+        return true;
+    }
+
+    async drainIfNeeded({reason='online',signal=null,persisted=false}={}){
+        const normalizedReason=drainReason(reason);
+        const normalizedSignal=validateSignal(signal);
+        throwIfAborted(normalizedSignal);
+        if(persisted){
+            this.invalidateScanCache();
+        }
+        if(!this.#shouldTriggerBackgroundDrain(normalizedReason)){
+            if(this.#pendingOnlineDrain){
+                if(this.#drainPromise){
+                    await waitForOutboxOperation(this.#drainPromise,normalizedSignal);
+                }
+                if(this.#pendingOnlineDrain&&this.#started){
+                    this.#pendingOnlineDrain=false;
+                    const followUpOnline=this.#online();
+                    this.#lastAutoDrainAt=this.#time();
+                    this.#lastAutoDrainOnline=followUpOnline;
+                    const followUp=await this.drain({reason:'online',signal:normalizedSignal});
+                    this.#lastAutoDrainAt=this.#time();
+                    this.#lastAutoDrainOnline=followUp.online;
+                    return followUp;
+                }
+            }
+            return null;
+        }
+        this.#lastAutoDrainAt=this.#time();
+        this.#lastAutoDrainOnline=this.#online();
+        const result=await this.drain({reason:normalizedReason,signal:normalizedSignal});
+        this.#lastAutoDrainAt=this.#time();
+        this.#lastAutoDrainOnline=result.online;
+        if(this.#pendingOnlineDrain&&this.#started&&!normalizedSignal?.aborted){
+            this.#pendingOnlineDrain=false;
+            const followUpOnline=this.#online();
+            this.#lastAutoDrainAt=this.#time();
+            this.#lastAutoDrainOnline=followUpOnline;
+            const followUp=await this.drain({reason:'online',signal:normalizedSignal});
+            this.#lastAutoDrainAt=this.#time();
+            this.#lastAutoDrainOnline=followUp.online;
+            return followUp;
+        }
+        return result;
+    }
+
+    async #runBackgroundDrain(reason,persisted=false){
+        if(persisted) this.invalidateScanCache();
+        if(this.#backgroundController){
+            this.#shouldTriggerBackgroundDrain(reason);
+            return;
+        }
+        if(!this.#shouldTriggerBackgroundDrain(reason)&&!this.#pendingOnlineDrain) return;
         const controller=new AbortController();
-        this.#onlineController=controller;
+        this.#backgroundController=controller;
         try{
-            await this.drain({reason:'online',signal:controller.signal});
+            await this.drainIfNeeded({reason,signal:controller.signal});
             this.#lastBackgroundError=null;
         }catch(error){
             if(error?.name!=='AbortError'&&error?.code!=='MAIL_OUTBOX_ABORTED'){
                 this.#lastBackgroundError=error;
             }
         }finally{
-            if(this.#onlineController===controller) this.#onlineController=null;
+            if(this.#backgroundController===controller) this.#backgroundController=null;
         }
+    }
+
+    #handleTrigger(reason){
+        void this.#runBackgroundDrain(reason);
+    }
+
+    #handlePageShow(event){
+        if(!event?.persisted) return;
+        void this.#runBackgroundDrain('pageshow',true);
+    }
+
+    #handleVisibilityChange(){
+        const visibilityState=this.#visibilityTarget?.visibilityState;
+        if(is.string(visibilityState)&&visibilityState!=='visible') return;
+        void this.#runBackgroundDrain('visibilitychange');
+    }
+
+    #subscribeStorageChanges(){
+        if(this.#unsubscribeStorageChanges||!is.function(this.#storage.subscribeChanges)) return;
+        const outbox=this;
+        this.#unsubscribeStorageChanges=this.#storage.subscribeChanges(function handleStorageChange(event){
+            if(outbox.#committingWrite) return;
+            const detail=event?.detail??event;
+            if(!detail) return;
+            if(detail.tableName!==outbox.#table&&detail.directoryName!==outbox.#table) return;
+            if(detail.action==='write'||detail.action==='append'||detail.action==='table-delete'){
+                outbox.invalidateScanCache();
+            }
+        });
     }
 
     async start({signal=null}={}){
@@ -1278,15 +1834,25 @@ class MailOutbox{
         throwIfAborted(normalizedSignal);
         if(!this.#started){
             this.#onlineTarget?.addEventListener('online',this.#onlineHandler);
+            this.#onlineTarget?.addEventListener('focus',this.#focusHandler);
+            this.#onlineTarget?.addEventListener('pageshow',this.#pageshowHandler);
+            this.#visibilityTarget?.addEventListener('visibilitychange',this.#visibilityHandler);
+            this.#subscribeStorageChanges();
             this.#started=true;
         }
         return this.drain({reason:'startup',signal:normalizedSignal});
     }
 
     stop(){
-        this.#onlineController?.abort(new Error('Mail outbox online drain was stopped.'));
+        this.#pendingOnlineDrain=false;
+        this.#backgroundController?.abort(new Error('Mail outbox online drain was stopped.'));
         if(this.#started){
             this.#onlineTarget?.removeEventListener('online',this.#onlineHandler);
+            this.#onlineTarget?.removeEventListener('focus',this.#focusHandler);
+            this.#onlineTarget?.removeEventListener('pageshow',this.#pageshowHandler);
+            this.#visibilityTarget?.removeEventListener('visibilitychange',this.#visibilityHandler);
+            this.#unsubscribeStorageChanges?.();
+            this.#unsubscribeStorageChanges=null;
             this.#started=false;
         }
         return this;

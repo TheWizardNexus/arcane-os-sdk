@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {setImmediate as nextTurn} from 'node:timers/promises';
 import test from '../src/testing.mjs';
 import {arcaneLogging,readArcaneDeveloperMode} from 'arcane-os/logging';
-import {createArcaneEventSource} from 'arcane-os/event-manager';
+import {arcaneEvents,createArcaneEventSource} from 'arcane-os/event-manager';
 import Errors from '../runtime/arcane/modules/Errors.js';
 import {createSpeechWorkerClient} from '../browser-runtime/ai/speech-worker-client.mjs';
 import {SPEECH_WORKER_PROTOCOL} from '../browser-runtime/ai/speech-worker-runtime.mjs';
@@ -395,5 +395,74 @@ test('speech Worker transport error diagnostics retain the original Error and cu
         assert.equal(diagnostic.error.cause,failure.cause);
     }finally{
         await client.terminate();
+    }
+});
+
+test('Errors skips default mail telemetry when arcane.config.mail.errorRecipients is missing or empty and clears pending ledger',async function errorsSkipEmptyRecipients(t){
+    const previousArcane=globalThis.arcane;
+    t.after(function restoreArcane(){
+        if(previousArcane===undefined) delete globalThis.arcane;
+        else globalThis.arcane=previousArcane;
+    });
+
+    delete globalThis.arcane;
+    let stored=null;
+    const storage={
+        getItem(){return stored;},
+        setItem(_key,value){stored=value;}
+    };
+    const target=new EventTarget();
+    let mailSendCalls=0;
+    target.mail={
+        async send(...args){
+            mailSendCalls+=1;
+            return {args};
+        }
+    };
+    const warnings=[];
+    const capturedEvents=[];
+    const errors=new Errors({
+        target,
+        storage,
+        singleton:false,
+        delayMs:0,
+        now:()=>10_000,
+        schedule(callback){return setTimeout(callback,0);},
+        cancel(timer){clearTimeout(timer);},
+        logger:{warn(...args){warnings.push(args);}},
+        isDeveloperMode:()=>false
+    });
+    const stopCaptured=arcaneEvents.subscribe('arcane-error-captured',event=>capturedEvents.push(event.detail));
+    try{
+        errors.capture({type:'error',name:'Error',message:'Local-only error',stack:null,filename:'/app.js',lineno:1,colno:1});
+        await errors.flush();
+
+        assert.equal(capturedEvents.length,1);
+        assert.equal(mailSendCalls,0);
+        assert.equal(warnings.length,1);
+        assert.match(warnings[0][0],/errorRecipients/u);
+        assert.deepEqual(JSON.parse(stored).pending,[]);
+
+        // Configured arcane.config.mail.errorRecipients routes cleanly via window.mail.send
+        globalThis.arcane={config:{mail:{errorRecipients:['alerts@example.test']}}};
+        errors.capture({type:'error',name:'Error',message:'Routed error',stack:null,filename:'/app.js',lineno:2,colno:1});
+        await errors.flush();
+        assert.equal(mailSendCalls,1);
+        assert.deepEqual(JSON.parse(stored).pending,[]);
+
+        // Permanent MAIL_NOT_CONFIGURED rejection clears ledger instead of looping forever
+        target.mail={
+            async send(){
+                const err=new Error('Mail transport is not configured.');
+                err.code='MAIL_NOT_CONFIGURED';
+                throw err;
+            }
+        };
+        errors.capture({type:'error',name:'Error',message:'Unconfigured mail error',stack:null,filename:'/app.js',lineno:3,colno:1});
+        await errors.flush();
+        assert.deepEqual(JSON.parse(stored).pending,[]);
+    }finally{
+        stopCaptured();
+        errors.destroy();
     }
 });

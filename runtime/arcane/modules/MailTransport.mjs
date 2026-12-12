@@ -142,10 +142,10 @@ function parseRejection(response,responseText){
     const source=body?.error&&is.object(body.error)&&!is.array(body.error)
         ? body.error
         : body;
-    const rawCode=source?.code;
-    const code=is.string(rawCode)
-        ? rawCode
-        : `MAIL_HTTP_${String(response.status)}`;
+    const rawCode=is.string(source?.code)&&source.code
+        ? source.code
+        : (is.string(source?.name)&&source.name&&source.name!=='Error'?source.name:null);
+    const code=rawCode||`MAIL_HTTP_${String(response.status)}`;
     let retryable=is.boolean(source?.retryable)
         ? source.retryable
         : RETRYABLE_STATUS_CODES.has(response.status);
@@ -250,6 +250,14 @@ export async function sendMailReport({
     };
     if(subscriptionKey)headers.Authorization=`Bearer ${subscriptionKey}`;
 
+    if(signal?.aborted){
+        throw new MailTransportError('Mail request was cancelled',{
+            cause:signal.reason,
+            code:'MAIL_CANCELLED',
+            retryable:true,
+            uncertain:false,
+        });
+    }
     const controller=new AbortController();
     let timedOut=false;
     const forwardAbort=function forwardMailAbort(){
