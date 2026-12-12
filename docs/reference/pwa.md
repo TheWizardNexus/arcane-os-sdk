@@ -584,25 +584,37 @@ browser's normal activation boundary. Existing controlled pages retain their
 worker while they are open. Closing those pages allows activation; a refresh
 can leave overlapping document clients and keep the update waiting.
 
-The SDK does not call `skipWaiting`, claim the initial page, automatically reload a page,
-restart a model or poll for updates. Worker activation preserves cached
-resources and the DBOPFS check history for the same app and registration scope.
-Saved application data and caches owned by other capabilities are untouched.
+The SDK does not automatically call `skipWaiting`, claim the initial page,
+automatically reload a page, restart a model or poll for updates. Worker
+activation preserves cached resources and the DBOPFS check history for the same
+app and registration scope. Saved application data and caches owned by other
+capabilities are untouched.
 
-When importing caches from an older SDK worker, the new worker fetches the
-SDK-owned registration bootstrap and PWA client once so the page can use the
-current cache-check protocol. Other cached resource bodies retain the normal
-check cadence. This transition follows native worker installation and
-activation without forcing a page reload.
+To prevent mixed-version ES module graphs during or after deployments, the
+worker stores each build or completed refresh in an immutable versioned
+generation cache (`generation|<seq>|<mode>|<revision>|<appVersion>|<sdkVersion>`)
+alongside a separate metadata cache. Cross-revision installs and background
+refreshes stage into an isolated candidate generation and never mutate the
+active generation on partial failure. On top-level navigation, the worker pins
+the resulting client (`resultingClientId`) to the active generation and serves
+subresource requests for that `clientId` strictly from its pinned generation;
+older unpinned generations are pruned on activation while pinned generations
+remain intact until those tabs navigate or close.
 
-When a complete resource refresh establishes an update, the shared prompt shows
-**Update available** and **Update**, including in an installed or running app
-and after an earlier installation suggestion was dismissed. Update dismissal
-is separate and lasts for this page owner's lifetime. Clicking Update calls
-ordinary `location.reload()` for the current page, with no extra SDK
-confirmation or cache reset. Native `beforeunload` handling and application-owned
-draft/session persistence retain their normal ownership. This is a page reload,
-not a promise to preserve transient application state or an active chat.
+When a waiting worker is present alongside an active controller (or when a
+complete resource refresh establishes an update), `updateAvailable` becomes true
+and the shared prompt shows **Update available** and **Update**, including in an
+installed or running app and after an earlier installation suggestion was
+dismissed. Update dismissal is separate and lasts for this page owner's
+lifetime. Clicking Update calls `getPwaInstall().update()`: when a matching
+scoped waiting registration is attached, it posts `{type: 'arcane.pwa.skipWaiting'}`
+through `registerPwa().applyUpdate()` and waits for the replacement worker to
+take control (`controllerchange` / `statechange`, with a 4-second fallback)
+before calling `location.reload()`; otherwise it calls ordinary
+`location.reload()` directly. Native `beforeunload` handling and
+application-owned draft/session persistence retain their normal ownership. This
+is a page reload, not a promise to preserve transient application state or an
+active chat.
 
 Switching a server from a packaged release to live development does not replace
 an already active release worker inside an open document. The same native
@@ -756,14 +768,17 @@ newly observed installation, and a confirmed installation's pending write is
 retained through owner disposal. A write failure remains observable without
 making the current installed session eligible again.
 
-`update()` synchronously calls the current page's ordinary `location.reload()`
-and returns `true` when an update is available, including after dismissal.
-It returns `false` when unavailable or disposed. A native reload error propagates
-to the caller. It leaves availability unchanged so a cancelled native unload
-does not discard the update. `dismissUpdate()` hides the update suggestion for
-this page owner and returns the current state, without changing installation
-dismissal or writing a durable record. A disposed owner returns its current
-state unchanged. Call `update()` only from the user's explicit Update action.
+`update()` returns `true` when an update is available, including after dismissal,
+and `false` when unavailable, already updating, or disposed. When a matching
+scoped `registerPwa()` owner has a waiting worker, `update()` calls its
+`applyUpdate()` to promote the waiting worker before invoking
+`location.reload()`; otherwise it synchronously calls ordinary
+`location.reload()`. A native reload error propagates to the caller. It leaves
+availability unchanged so a cancelled native unload does not discard the update.
+`dismissUpdate()` hides the update suggestion for this page owner and returns
+the current state, without changing installation dismissal or writing a durable
+record. A disposed owner returns its current state unchanged. Call `update()`
+only from the user's explicit Update action.
 
 Running in an app display mode publishes `running`. These states
 do not establish offline readiness. On Android, `appinstalled` can arrive
@@ -829,25 +844,31 @@ pwa.ready.catch(function reportRegistrationFailure(error) {
 ```
 
 The function returns synchronously with `{ready, state, subscribe, update,
-dispose}`. `ready` settles with the native registration, or `null` when service
-workers are unavailable. A registration failure rejects it and publishes error
-state. Do not await it before rendering or confuse it with a controlled page.
+applyUpdate, dispose}`. `ready` settles with the native registration, or `null`
+when service workers are unavailable. A registration failure rejects it and
+publishes error state. Do not await it before rendering or confuse it with a
+controlled page.
 
 `state` reports `status`, `workerUrl`, `scope`, `controller`, `installing`,
 `waiting`, `active`, `updateAvailable` and the complete `error` when present. Status is one of
 `registering`, `unsupported`, `registered`, `installing`, `waiting`, `active`,
 `error` or `disposed`. Native worker state fields are strings or `null`.
-`updateAvailable` starts false and latches true after a successful full refresh
-with known change evidence; later native lifecycle/error events preserve it,
-and subscriptions replay it. Duplicate worker replies and broadcasts do not
-produce another availability transition. It is page-local, not persisted in
-DBOPFS, and remains separate from native worker activation.
+`updateAvailable` starts false and latches true when a waiting worker is present
+alongside an active worker/controller or after a successful full refresh with
+known change evidence; later native lifecycle/error events preserve it, and
+subscriptions replay it. Duplicate worker replies and broadcasts do not produce
+another availability transition. It is page-local, not persisted in DBOPFS, and
+remains separate from automatic worker activation.
 
 `subscribe(listener, {emitCurrent: true, signal} = {})` immediately replays the
 current state by default and returns an unsubscribe function. Subsequent state
 uses the existing Arcane event owner and `PWA_STATE_EVENT` (`arcane.pwa.state`).
-`update()` requests the browser's normal worker update check on demand, not a
-page reload or a forced resource refresh; failure is
-observable in state and through its returned promise. `dispose()` removes
+`update()` requests the browser's normal worker update check on demand (also
+triggered when the document returns to foreground visibility), not a page reload
+or a forced resource refresh; failure is observable in state and through its
+returned promise. `applyUpdate()` posts `{type: 'arcane.pwa.skipWaiting'}` to
+the waiting worker when present and resolves `true` once the replacement worker
+activates/controls the page (or `false` if no waiting worker exists, the owner
+is disposed, or activation does not settle within 4 seconds). `dispose()` removes
 page-owned listeners and subscriptions without unregistering the persistent
 worker or deleting stored data.

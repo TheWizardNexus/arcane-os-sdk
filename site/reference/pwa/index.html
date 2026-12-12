@@ -13,7 +13,7 @@
   <a class="skip-link" href="#main-content">Skip to content</a>
   <header class="site-header" data-site-header><a class="brand" href="../../" aria-label="Arcane OS SDK documentation home"><img src="../../assets/arcane-sigil-512.png" alt="" width="48" height="48"><span><strong>Arcane OS</strong><small>SDK docs</small></span></a><button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-navigation" data-nav-toggle><span class="nav-toggle-line" aria-hidden="true"></span><span class="nav-toggle-line" aria-hidden="true"></span><span class="nav-toggle-line" aria-hidden="true"></span><span class="visually-hidden">Open navigation</span></button><nav id="primary-navigation" class="primary-navigation" aria-label="Primary navigation" data-navigation><a href="../../examples/">Hello World</a><a href="../../guides/">Guides</a><a href="../sdk-api/">API</a><a href="../" aria-current="page">Reference</a><a class="repo-link" href="https://github.com/TheWizardNexus/arcane-os-sdk" target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a></nav></header>
   <main id="main-content">
-    <header class="doc-hero section-shell"><nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../">Docs</a><span aria-hidden="true">/</span><a href="../">Reference</a><span aria-hidden="true">/</span><span aria-current="page">Progressive web applications</span></nav><p class="eyebrow">Capability first · transport second</p><h1 id="progressive-web-applications">Progressive web applications</h1><p class="doc-lead">An application supplies its installation identity and offline resource selection. The SDK generates the Web App Manifest, offline inventory, service worker and nonblocking registration module. Its shared installation owner and dismissible component expose the browser&#39;s available install action. Native packages keep their existing lifecycle.</p><div class="doc-meta"><span>SDK 0.99.0</span><span>Runtime 0.8.12</span><span>Protocol arcane/1</span></div></header>
+    <header class="doc-hero section-shell"><nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../">Docs</a><span aria-hidden="true">/</span><a href="../">Reference</a><span aria-hidden="true">/</span><span aria-current="page">Progressive web applications</span></nav><p class="eyebrow">Capability first · transport second</p><h1 id="progressive-web-applications">Progressive web applications</h1><p class="doc-lead">An application supplies its installation identity and offline resource selection. The SDK generates the Web App Manifest, offline inventory, service worker and nonblocking registration module. Its shared installation owner and dismissible component expose the browser&#39;s available install action. Native packages keep their existing lifecycle.</p><div class="doc-meta"><span>SDK 0.100.0</span><span>Runtime 0.8.12</span><span>Protocol arcane/1</span></div></header>
     <div class="docs-layout section-shell">
       <aside class="docs-sidebar reference-sidebar" aria-label="Reference navigation"><section><h2>Start here</h2><nav aria-label="Start here reference navigation"><a href="../overview/">Overview</a><a href="../sdk-api/">SDK JavaScript API</a><a href="../cli/">CLI</a><a href="../event-manager/">EventManager</a><a href="../availability-and-normalization/">Availability</a><a href="../protocols/">Protocols</a><a href="../file-browser-output/">Browser folder without a host</a><a href="../behavioral-testing/">Behavioral testing</a></nav></section><section><h2>Runtime</h2><nav aria-label="Runtime reference navigation"><a href="../ai/">Normalized AI</a><a href="../ai/twin-cloud/">TWiN Cloud quick start</a><a href="../ai/browser-wasm/">Browser-WASM AI</a><a href="../ai/browser-decisions/">Browser typed decisions</a><a href="../ai/browser-speech/">Browser speech</a><a href="../websocket-client/">Shared WebSocket clients</a><a href="../runtime-modules/">Modules</a><a href="../runtime-entities/">Entities</a><a href="../runtime-components/">Components</a><a href="../arcane-ollama/">Ollama provider API (advanced)</a></nav></section><section><h2>Core</h2><nav aria-label="Core reference navigation"><a href="../core/">Core map</a><a href="../core-client/">Core browser client</a><a href="../core-runtime/">Native Core runtime</a><a href="../core-development/">Development Core services</a><a href="../core-shared-host/">Shared Core host</a><a href="../native-app-control/">Native app control</a><a href="../codex-app-server/">Codex App Server</a><a href="../mcp-stdio/">MCP STDIO server</a><a href="../local-ai/">Local AI through Core</a><a href="../model-observation/">Existing model observation</a><a href="../document-acquisition/">Native document acquisition</a><a href="../execution-devices/">Physical execution devices</a><a href="../native-decisions/">Native typed decisions</a><a href="../local-image-flux/">FLUX.2 Klein 4B</a><a href="../local-image-sdxl/">SDXL Base 1.0</a><a href="../native-speech/">Native speech service</a><a href="../native-nemotron/">Native Nemotron</a><a href="../native-magpie/">Native Magpie</a><a href="../local-whisper/">Native Whisper</a><a href="../guides/native-whisper-openvino/">Intel NPU Whisper</a><a href="../core-repositories/">Native repository workspaces</a><a href="../core-native-packaging/">Portable Core packaging</a><a href="../core/arcane-api/">Arcane API</a><a href="../core/capabilities/">Capabilities and admission</a><a href="../core/reference/arcane-api/ai-and-ollama/#arcaneaichat">Arcane.ai.chat()</a><a href="../core/arcane-events/">Events</a><a href="../core/arcane-ai-contracts/">AI contracts</a><a href="../core/arcane-entities/">Entity exports</a><a href="../core/ollama-module/">Ollama internals (advanced)</a><a href="../core/reference/arcane-api/">Focused member guides</a></nav></section><section><h2>Data</h2><nav aria-label="Data reference navigation"><a href="../inventory/">Machine inventories</a></nav></section></aside>
       <article class="prose reference-prose" data-reference-source="docs/reference/pwa.md"><details class="reference-toc-compact"><summary>On this page</summary><nav aria-label="On this page"><a href="#application-configuration">Application configuration</a><a href="#generated-output">Generated output</a><a href="#package-without-browser-pwa-output">Package without browser PWA output</a><a href="#development-and-hosting">Development and hosting</a><a href="#updates-and-stored-data">Updates and stored data</a><a href="#installation-component">Installation component</a><a href="#getpwainstall">getPwaInstall()</a><a href="#mountpwainstallprompt">mountPwaInstallPrompt()</a><a href="#registerpwa">registerPwa()</a></nav></details><p>An application supplies its installation identity and offline resource selection.
@@ -574,23 +574,35 @@ an old completed notification.</p>
 browser&#39;s normal activation boundary. Existing controlled pages retain their
 worker while they are open. Closing those pages allows activation; a refresh
 can leave overlapping document clients and keep the update waiting.</p>
-<p>The SDK does not call <code>skipWaiting</code>, claim the initial page, automatically reload a page,
-restart a model or poll for updates. Worker activation preserves cached
-resources and the DBOPFS check history for the same app and registration scope.
-Saved application data and caches owned by other capabilities are untouched.</p>
-<p>When importing caches from an older SDK worker, the new worker fetches the
-SDK-owned registration bootstrap and PWA client once so the page can use the
-current cache-check protocol. Other cached resource bodies retain the normal
-check cadence. This transition follows native worker installation and
-activation without forcing a page reload.</p>
-<p>When a complete resource refresh establishes an update, the shared prompt shows
-<strong>Update available</strong> and <strong>Update</strong>, including in an installed or running app
-and after an earlier installation suggestion was dismissed. Update dismissal
-is separate and lasts for this page owner&#39;s lifetime. Clicking Update calls
-ordinary <code>location.reload()</code> for the current page, with no extra SDK
-confirmation or cache reset. Native <code>beforeunload</code> handling and application-owned
-draft/session persistence retain their normal ownership. This is a page reload,
-not a promise to preserve transient application state or an active chat.</p>
+<p>The SDK does not automatically call <code>skipWaiting</code>, claim the initial page,
+automatically reload a page, restart a model or poll for updates. Worker
+activation preserves cached resources and the DBOPFS check history for the same
+app and registration scope. Saved application data and caches owned by other
+capabilities are untouched.</p>
+<p>To prevent mixed-version ES module graphs during or after deployments, the
+worker stores each build or completed refresh in an immutable versioned
+generation cache (<code>generation|&lt;seq&gt;|&lt;mode&gt;|&lt;revision&gt;|&lt;appVersion&gt;|&lt;sdkVersion&gt;</code>)
+alongside a separate metadata cache. Cross-revision installs and background
+refreshes stage into an isolated candidate generation and never mutate the
+active generation on partial failure. On top-level navigation, the worker pins
+the resulting client (<code>resultingClientId</code>) to the active generation and serves
+subresource requests for that <code>clientId</code> strictly from its pinned generation;
+older unpinned generations are pruned on activation while pinned generations
+remain intact until those tabs navigate or close.</p>
+<p>When a waiting worker is present alongside an active controller (or when a
+complete resource refresh establishes an update), <code>updateAvailable</code> becomes true
+and the shared prompt shows <strong>Update available</strong> and <strong>Update</strong>, including in an
+installed or running app and after an earlier installation suggestion was
+dismissed. Update dismissal is separate and lasts for this page owner&#39;s
+lifetime. Clicking Update calls <code>getPwaInstall().update()</code>: when a matching
+scoped waiting registration is attached, it posts <code>{type: &#39;arcane.pwa.skipWaiting&#39;}</code>
+through <code>registerPwa().applyUpdate()</code> and waits for the replacement worker to
+take control (<code>controllerchange</code> / <code>statechange</code>, with a 4-second fallback)
+before calling <code>location.reload()</code>; otherwise it calls ordinary
+<code>location.reload()</code> directly. Native <code>beforeunload</code> handling and
+application-owned draft/session persistence retain their normal ownership. This
+is a page reload, not a promise to preserve transient application state or an
+active chat.</p>
 <p>Switching a server from a packaged release to live development does not replace
 an already active release worker inside an open document. The same native
 worker lifecycle applies.</p>
@@ -722,14 +734,17 @@ resource-check history and other application data. A pending read cannot undo
 newly observed installation, and a confirmed installation&#39;s pending write is
 retained through owner disposal. A write failure remains observable without
 making the current installed session eligible again.</p>
-<p><code>update()</code> synchronously calls the current page&#39;s ordinary <code>location.reload()</code>
-and returns <code>true</code> when an update is available, including after dismissal.
-It returns <code>false</code> when unavailable or disposed. A native reload error propagates
-to the caller. It leaves availability unchanged so a cancelled native unload
-does not discard the update. <code>dismissUpdate()</code> hides the update suggestion for
-this page owner and returns the current state, without changing installation
-dismissal or writing a durable record. A disposed owner returns its current
-state unchanged. Call <code>update()</code> only from the user&#39;s explicit Update action.</p>
+<p><code>update()</code> returns <code>true</code> when an update is available, including after dismissal,
+and <code>false</code> when unavailable, already updating, or disposed. When a matching
+scoped <code>registerPwa()</code> owner has a waiting worker, <code>update()</code> calls its
+<code>applyUpdate()</code> to promote the waiting worker before invoking
+<code>location.reload()</code>; otherwise it synchronously calls ordinary
+<code>location.reload()</code>. A native reload error propagates to the caller. It leaves
+availability unchanged so a cancelled native unload does not discard the update.
+<code>dismissUpdate()</code> hides the update suggestion for this page owner and returns
+the current state, without changing installation dismissal or writing a durable
+record. A disposed owner returns its current state unchanged. Call <code>update()</code>
+only from the user&#39;s explicit Update action.</p>
 <p>Running in an app display mode publishes <code>running</code>. These states
 do not establish offline readiness. On Android, <code>appinstalled</code> can arrive
 before WebAPK creation finishes. See the
@@ -782,30 +797,36 @@ pwa.ready.catch(function reportRegistrationFailure(error) {
     console.error(error);
 });
 </code></pre></div>
-<p>The function returns synchronously with <code>{ready, state, subscribe, update, dispose}</code>. <code>ready</code> settles with the native registration, or <code>null</code> when service
-workers are unavailable. A registration failure rejects it and publishes error
-state. Do not await it before rendering or confuse it with a controlled page.</p>
+<p>The function returns synchronously with <code>{ready, state, subscribe, update, applyUpdate, dispose}</code>. <code>ready</code> settles with the native registration, or <code>null</code>
+when service workers are unavailable. A registration failure rejects it and
+publishes error state. Do not await it before rendering or confuse it with a
+controlled page.</p>
 <p><code>state</code> reports <code>status</code>, <code>workerUrl</code>, <code>scope</code>, <code>controller</code>, <code>installing</code>,
 <code>waiting</code>, <code>active</code>, <code>updateAvailable</code> and the complete <code>error</code> when present. Status is one of
 <code>registering</code>, <code>unsupported</code>, <code>registered</code>, <code>installing</code>, <code>waiting</code>, <code>active</code>,
 <code>error</code> or <code>disposed</code>. Native worker state fields are strings or <code>null</code>.
-<code>updateAvailable</code> starts false and latches true after a successful full refresh
-with known change evidence; later native lifecycle/error events preserve it,
-and subscriptions replay it. Duplicate worker replies and broadcasts do not
-produce another availability transition. It is page-local, not persisted in
-DBOPFS, and remains separate from native worker activation.</p>
+<code>updateAvailable</code> starts false and latches true when a waiting worker is present
+alongside an active worker/controller or after a successful full refresh with
+known change evidence; later native lifecycle/error events preserve it, and
+subscriptions replay it. Duplicate worker replies and broadcasts do not produce
+another availability transition. It is page-local, not persisted in DBOPFS, and
+remains separate from automatic worker activation.</p>
 <p><code>subscribe(listener, {emitCurrent: true, signal} = {})</code> immediately replays the
 current state by default and returns an unsubscribe function. Subsequent state
 uses the existing Arcane event owner and <code>PWA_STATE_EVENT</code> (<code>arcane.pwa.state</code>).
-<code>update()</code> requests the browser&#39;s normal worker update check on demand, not a
-page reload or a forced resource refresh; failure is
-observable in state and through its returned promise. <code>dispose()</code> removes
+<code>update()</code> requests the browser&#39;s normal worker update check on demand (also
+triggered when the document returns to foreground visibility), not a page reload
+or a forced resource refresh; failure is observable in state and through its
+returned promise. <code>applyUpdate()</code> posts <code>{type: &#39;arcane.pwa.skipWaiting&#39;}</code> to
+the waiting worker when present and resolves <code>true</code> once the replacement worker
+activates/controls the page (or <code>false</code> if no waiting worker exists, the owner
+is disposed, or activation does not settle within 4 seconds). <code>dispose()</code> removes
 page-owned listeners and subscriptions without unregistering the persistent
 worker or deleting stored data.</p>
 </article>
       <aside class="on-this-page reference-toc" aria-label="On this page"><p>On this page</p><nav aria-label="On this page"><a href="#application-configuration">Application configuration</a><a href="#generated-output">Generated output</a><a href="#package-without-browser-pwa-output">Package without browser PWA output</a><a href="#development-and-hosting">Development and hosting</a><a href="#updates-and-stored-data">Updates and stored data</a><a href="#installation-component">Installation component</a><a href="#getpwainstall">getPwaInstall()</a><a href="#mountpwainstallprompt">mountPwaInstallPrompt()</a><a href="#registerpwa">registerPwa()</a></nav></aside>
     </div>
   </main>
-  <footer class="site-footer section-shell"><a class="brand footer-brand" href="../../" aria-label="Arcane OS SDK documentation home"><img src="../../assets/arcane-sigil-512.png" alt="" width="40" height="40"><span><strong>Arcane OS SDK</strong><small>The Wizard Nexus</small></span></a><p>Reference describes SDK 0.99.0, Core reference 0.8.12, and protocol arcane/1. Check npm for the current registry channel.</p><nav aria-label="Footer navigation"><a href="../../architecture/">Architecture</a><a href="../../compatibility/">Compatibility</a><span>AGPL-3.0-only · commercial terms available</span></nav></footer>
+  <footer class="site-footer section-shell"><a class="brand footer-brand" href="../../" aria-label="Arcane OS SDK documentation home"><img src="../../assets/arcane-sigil-512.png" alt="" width="40" height="40"><span><strong>Arcane OS SDK</strong><small>The Wizard Nexus</small></span></a><p>Reference describes SDK 0.100.0, Core reference 0.8.12, and protocol arcane/1. Check npm for the current registry channel.</p><nav aria-label="Footer navigation"><a href="../../architecture/">Architecture</a><a href="../../compatibility/">Compatibility</a><span>AGPL-3.0-only · commercial terms available</span></nav></footer>
 </body>
 </html>
