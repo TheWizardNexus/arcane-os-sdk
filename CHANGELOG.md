@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.100.0
+
+- **Atomic PWA update generations & clean reload handoff**: Switch generated
+  service workers (`arcane-sw.js`) to immutable versioned CacheStorage
+  generations with per-client generation pinning on navigation and subresource
+  fetches so open tabs never load mixed-version ES module graphs during or after
+  deployments. Stage background refreshes into isolated candidate generations,
+  add explicit `arcane.pwa.skipWaiting` handling, expose `registerPwa().applyUpdate()`
+  with foreground `visibilitychange` checks, and update `getPwaInstall().update()`
+  to await waiting-worker promotion before reloading.
+- **Same-tab & cross-tab `UserEntity` synchronization**: Propagate committed
+  `UserEntity` writes synchronously across live instances in the same tab with
+  zero extra OPFS reads and synchronize across tabs via `BroadcastChannel`,
+  guarding stale in-flight loads from overwriting newer commits.
+- **`DBOPFS` startup, mobile efficiency & headless Node tolerance**: Remove
+  blocking `await navigator.storage.persist()` from startup, coalesce concurrent
+  `get()`, `getAll()`, `getAllKeys()`, `getTableNames(true)`, and
+  `getTableHandle({create: false})` operations, read directory entries directly
+  from yielded file handles in `getAll()`/`filterKeyIncludes()`/`createCompressedPNG()`,
+  parallelize `AppDataScope` directory open and `PreferenceStore` `load()`/`reset()`,
+  and allow headless Node imports of `DBOPFS`, `DBLS`, `UserEntity`, and
+  `PreferenceStore` without `window`/`navigator` errors or unhandled rejections.
+- **`arcane import-map` CLI speed & lexical fixes**: Eliminate `O(N^2)` JS
+  tokenization and `O(M^2)` PWA asset traversal bottlenecks, parallelize file
+  scanning and managed HTML updates, skip unchanged file writes by exact string
+  equality, and fix exclusive scope boundary and single-line managed-block
+  idempotency edge cases.
+- **Mail outbox resilience**: Self-heal expired `sending` reconciliation and
+  corrupt record quarantine, skip unconfigured empty-recipient error mail
+  telemetry, and coalesce outbox drains.
+- **AI runtime & UI enhancements**: Make strict tool message validation opt-in,
+  preserve Vertex thought signatures, normalize optional tool arguments, add
+  cloud resilience, and enhance theming contrast/FOUC/schemes, chat composer and
+  barge-in, concurrent modal progress, and extensible data-maintenance tasks.
+
 ## 0.99.0
 
 - Support optional `mail.domainProfiles` in `arcane.config.json` to map
