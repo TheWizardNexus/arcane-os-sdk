@@ -46,6 +46,19 @@ const ROLE_OPERATION_SETS = completeValue(
 const ROUTE_KEYS = completeValue(['default', 'localOnly']);
 const RUNTIME_CONSTRUCTION_AUTHORITY = completeValue({});
 const PROVIDER_RECORDS = new WeakMap();
+const EMPTY_KEY_SET = new Set();
+const STRUCTURAL_CALL_EXCLUDED_KEYS = new Set(['index', 'id', 'type', 'function']);
+const STRUCTURAL_FUNCTION_EXCLUDED_KEYS = new Set(['name', 'arguments']);
+const SDK_TOOL_METADATA_KEYS = new Set(['requireMessage', 'x-arcane-require-message']);
+const SDK_LLM_CONTROL_PAYLOAD_KEYS = new Set([
+    'requireToolMessage',
+    'toolMessageFallback',
+    'guardTrailingAssistantTurn',
+    'allowTrailingAssistantTurn',
+    'trailingAssistantTurn',
+    'continuationPrompt'
+]);
+const DEFAULT_RETRYABLE_HTTP_STATUSES = completeValue([408, 425, 429, 500, 502, 503, 504, 529]);
 
 function fail(message, code = 'ARCANE_AI_PROVIDER_RUNTIME_INVALID') {
     const error = new TypeError(message);
@@ -159,7 +172,50 @@ function isPlainRecord(value) {
     return prototype === Object.prototype || prototype === null;
 }
 
-function validateLLMToolDeclarations(value) {
+function toolRequiresMessage(tool, defaultRequireMessage = false) {
+    if (tool?.requireMessage === false
+        || tool?.function?.requireMessage === false
+        || tool?.['x-arcane-require-message'] === false
+        || tool?.function?.['x-arcane-require-message'] === false) {
+        return false;
+    }
+    if (tool?.requireMessage === true
+        || tool?.function?.requireMessage === true
+        || tool?.['x-arcane-require-message'] === true
+        || tool?.function?.['x-arcane-require-message'] === true) {
+        return true;
+    }
+    return Boolean(defaultRequireMessage);
+}
+
+function findLLMToolDeclaration(tools, name) {
+    if (!is.array(tools) || !is.string(name) || !name) {
+        return null;
+    }
+    return tools.find(function matchLLMToolByName(tool) {
+        return tool?.function?.name === name || tool?.name === name;
+    }) ?? null;
+}
+
+function extractLLMMessageText(content) {
+    if (is.string(content)) {
+        return content.trim();
+    }
+    if (!is.array(content)) {
+        return '';
+    }
+    const parts = [];
+    for (const part of content) {
+        if (is.string(part) && part.trim()) {
+            parts.push(part.trim());
+        } else if (isPlainRecord(part) && is.string(part.text) && part.text.trim()) {
+            parts.push(part.text.trim());
+        }
+    }
+    return parts.join('\n').trim();
+}
+
+function validateLLMToolDeclarations(value, defaultRequireMessage = false) {
     if (value === undefined) {
         return;
     }
@@ -173,18 +229,37 @@ function validateLLMToolDeclarations(value) {
         const tool = value[index];
         const parameters = tool?.function?.parameters;
         const messageSchema = parameters?.properties?.message;
+        const strictMessage = toolRequiresMessage(tool, defaultRequireMessage);
         if (!isPlainRecord(tool)
             || tool.type !== 'function'
             || !isPlainRecord(tool.function)
-            || !isPlainRecord(parameters)
-            || parameters.type !== 'object'
-            || !isPlainRecord(parameters.properties)
-            || !isPlainRecord(messageSchema)
-            || messageSchema.type !== 'string'
-            || !is.integer(messageSchema.minLength)
-            || messageSchema.minLength < 1
-            || !is.array(parameters.required)
-            || !parameters.required.includes('message')) {
+            || !is.string(tool.function.name)
+            || !tool.function.name.trim()) {
+            fail(
+                `AI LLM tools[${index}] must be a function tool declaration.`,
+                'ARCANE_AI_TOOL_CALL_INVALID'
+            );
+        }
+        if (parameters !== undefined
+            && (!isPlainRecord(parameters)
+                || parameters.type !== 'object'
+                || (parameters.properties !== undefined && !isPlainRecord(parameters.properties))
+                || (parameters.required !== undefined && !is.array(parameters.required)))) {
+            fail(
+                `AI LLM tools[${index}].function.parameters must be an object schema.`,
+                'ARCANE_AI_TOOL_CALL_INVALID'
+            );
+        }
+        if (strictMessage
+            && (!isPlainRecord(parameters)
+                || parameters.type !== 'object'
+                || !isPlainRecord(parameters.properties)
+                || !isPlainRecord(messageSchema)
+                || messageSchema.type !== 'string'
+                || !is.integer(messageSchema.minLength)
+                || messageSchema.minLength < 1
+                || !is.array(parameters.required)
+                || !parameters.required.includes('message'))) {
             fail(
                 `AI LLM tools[${index}] must require a nonempty string parameters.properties.message.`,
                 'ARCANE_AI_TOOL_MESSAGE_REQUIRED'
@@ -193,7 +268,7 @@ function validateLLMToolDeclarations(value) {
     }
 }
 
-function validateLLMToolCall(call, label) {
+function validateLLMToolCall(call, label, options = {}) {
     if (!isPlainRecord(call)
         || !is.string(call.id)
         || !call.id.trim()
@@ -223,17 +298,26 @@ function validateLLMToolCall(call, label) {
             'ARCANE_AI_TOOL_CALL_INVALID'
         );
     }
-    if (!is.string(argumentsRecord.message)
-        || !argumentsRecord.message.trim()) {
-        fail(
-            `${label} arguments must include a nonempty user-facing message.`,
-            'ARCANE_AI_TOOL_MESSAGE_REQUIRED'
-        );
+    const matchedTool = findLLMToolDeclaration(options.tools, call.function.name);
+    const strictMessage = options.requireMessage === true
+        || toolRequiresMessage(matchedTool, options.requireToolMessage === true);
+    if (strictMessage
+        && (!is.string(argumentsRecord.message)
+            || !argumentsRecord.message.trim())) {
+        const hasFallback = options.allowFallback === true
+            && is.string(options.fallbackMessage)
+            && Boolean(options.fallbackMessage.trim());
+        if (!hasFallback) {
+            fail(
+                `${label} arguments must include a nonempty user-facing message.`,
+                'ARCANE_AI_TOOL_MESSAGE_REQUIRED'
+            );
+        }
     }
     return call.id;
 }
 
-function validateLLMMessageToolCalls(message, label) {
+function validateLLMMessageToolCalls(message, label, options = {}) {
     if (!isPlainRecord(message)) {
         fail(
             `${label} must be a plain message object.`,
@@ -261,11 +345,33 @@ function validateLLMMessageToolCalls(message, label) {
             'ARCANE_AI_TOOL_CALL_INVALID'
         );
     }
+    let siblingMessage = '';
+    if (options.allowFallback === true) {
+        siblingMessage = extractLLMMessageText(message.content);
+        if (!siblingMessage) {
+            for (const candidate of descriptor.value) {
+                try {
+                    const raw = candidate?.function?.arguments;
+                    const parsed = is.string(raw) ? JSON.parse(raw) : null;
+                    if (is.string(parsed?.message) && parsed.message.trim()) {
+                        siblingMessage = parsed.message.trim();
+                        break;
+                    }
+                } catch {
+                    // Structural validation reports invalid JSON on the call itself below.
+                }
+            }
+        }
+    }
+    const callOptions = siblingMessage
+        ? {...options, fallbackMessage: siblingMessage}
+        : options;
     const ids = new Set();
     for (let index = 0; index < descriptor.value.length; index += 1) {
         const id = validateLLMToolCall(
             descriptor.value[index],
-            `${label}.tool_calls[${index}]`
+            `${label}.tool_calls[${index}]`,
+            callOptions
         );
         if (ids.has(id)) {
             fail(
@@ -283,6 +389,11 @@ function validateLLMRequestPayload(payload) {
     if (!is.array(payload.messages)) {
         fail('AI LLM request payload.messages must be an array.');
     }
+    const toolValidationOptions = {
+        tools: payload.tools,
+        requireToolMessage: payload.requireToolMessage === true,
+        allowFallback: payload.toolMessageFallback !== false
+    };
     const pendingToolCallIds = new Set();
     for (let index = 0; index < payload.messages.length; index += 1) {
         const message = payload.messages[index];
@@ -298,7 +409,8 @@ function validateLLMRequestPayload(payload) {
         }
         const calls = validateLLMMessageToolCalls(
             message,
-            `AI LLM request payload.messages[${index}]`
+            `AI LLM request payload.messages[${index}]`,
+            toolValidationOptions
         );
         let openedToolCall = false;
         if (calls.length) {
@@ -357,7 +469,7 @@ function validateLLMRequestPayload(payload) {
             'ARCANE_AI_TOOL_RESULT_REQUIRED'
         );
     }
-    validateLLMToolDeclarations(payload.tools);
+    validateLLMToolDeclarations(payload.tools, payload.requireToolMessage === true);
     const parallelValues = [
         payload.parallelToolCalls,
         payload.parallel_tool_calls
@@ -367,19 +479,133 @@ function validateLLMRequestPayload(payload) {
     })) {
         fail('AI LLM parallel tool-call preferences must be boolean when provided.');
     }
+    return toolValidationOptions;
 }
 
-function validateLLMTerminalMessage(message, label) {
+function isBlankAssistantMessage(message) {
+    if (!isPlainRecord(message) || message.role !== 'assistant') {
+        return false;
+    }
+    if (is.array(message.tool_calls) && message.tool_calls.length > 0) {
+        return false;
+    }
+    return !extractLLMMessageText(message.content);
+}
+
+function guardTrailingAssistantMessages(messages, options = {}) {
+    if (!is.array(messages) || messages.length === 0) {
+        return messages;
+    }
+    if (options.allowTrailingAssistantTurn === true
+        || options.guardTrailingAssistantTurn === false
+        || options.trailingAssistantTurn === 'allow') {
+        return messages;
+    }
+    if (messages[messages.length - 1]?.role !== 'assistant') {
+        return messages;
+    }
+    const mode = is.string(options.trailingAssistantTurn)
+        ? options.trailingAssistantTurn
+        : 'continue';
+    if (mode === 'error') {
+        fail(
+            'Outgoing chat messages must not end with an assistant turn for strict providers.',
+            'ARCANE_AI_TRAILING_ASSISTANT_UNSUPPORTED'
+        );
+    }
+    const next = messages.slice();
+    while (next.length > 0 && isBlankAssistantMessage(next[next.length - 1])) {
+        next.pop();
+    }
+    if (next.length > 0 && next[next.length - 1]?.role === 'assistant') {
+        if (mode === 'trim') {
+            const trimmed = next.slice();
+            while (trimmed.length > 0 && trimmed[trimmed.length - 1]?.role === 'assistant') {
+                trimmed.pop();
+            }
+            if (trimmed.some(msg => msg?.role === 'user' || msg?.role === 'tool')) {
+                return trimmed;
+            }
+        }
+        const continuationPrompt = is.string(options.continuationPrompt)
+            && options.continuationPrompt.trim()
+            ? options.continuationPrompt
+            : 'Continue.';
+        next.push({role: 'user', content: continuationPrompt});
+    } else if (next.length === 0 && messages.length > 0) {
+        const continuationPrompt = is.string(options.continuationPrompt)
+            && options.continuationPrompt.trim()
+            ? options.continuationPrompt
+            : 'Continue.';
+        next.push({role: 'user', content: continuationPrompt});
+    }
+    return next;
+}
+
+function sanitizeWireLLMTools(tools) {
+    if (!is.array(tools) || tools.length === 0) {
+        return {tools, changed: false};
+    }
+    let changed = false;
+    const sanitized = tools.map(function sanitizeWireToolDeclaration(tool) {
+        if (!isPlainRecord(tool)) {
+            return tool;
+        }
+        const hasTopMeta = Object.hasOwn(tool, 'requireMessage')
+            || Object.hasOwn(tool, 'x-arcane-require-message');
+        const hasFnMeta = isPlainRecord(tool.function)
+            && (Object.hasOwn(tool.function, 'requireMessage')
+                || Object.hasOwn(tool.function, 'x-arcane-require-message'));
+        if (!hasTopMeta && !hasFnMeta) {
+            return tool;
+        }
+        changed = true;
+        const copy = {...tool};
+        for (const key of SDK_TOOL_METADATA_KEYS) {
+            delete copy[key];
+        }
+        if (hasFnMeta) {
+            copy.function = {...tool.function};
+            for (const key of SDK_TOOL_METADATA_KEYS) {
+                delete copy.function[key];
+            }
+        }
+        return copy;
+    });
+    return changed ? {tools: sanitized, changed: true} : {tools, changed: false};
+}
+
+function normalizeOutgoingLLMPayload(payload) {
+    const guardedMessages = guardTrailingAssistantMessages(payload.messages, payload);
+    const {tools: sanitizedTools, changed: toolsChanged} = sanitizeWireLLMTools(payload.tools);
+    const hasControlKeys = [...SDK_LLM_CONTROL_PAYLOAD_KEYS].some(
+        key => Object.hasOwn(payload, key)
+    );
+    if (guardedMessages === payload.messages && !toolsChanged && !hasControlKeys) {
+        return payload;
+    }
+    const copy = {...payload};
+    for (const key of SDK_LLM_CONTROL_PAYLOAD_KEYS) {
+        delete copy[key];
+    }
+    copy.messages = guardedMessages;
+    if (toolsChanged) {
+        copy.tools = sanitizedTools;
+    }
+    return copy;
+}
+
+function validateLLMTerminalMessage(message, label, options = {}) {
     if (!isPlainRecord(message) || message.role !== 'assistant') {
         fail(
             `${label} must contain an assistant message.`,
             'ARCANE_AI_INVALID_PROVIDER_RESULT'
         );
     }
-    return validateLLMMessageToolCalls(message, label);
+    return validateLLMMessageToolCalls(message, label, options);
 }
 
-function validateLLMTerminalResult(value, label) {
+function validateLLMTerminalResult(value, label, options = {}) {
     if (is.string(value)) {
         return value;
     }
@@ -405,7 +631,7 @@ function validateLLMTerminalResult(value, label) {
                 'ARCANE_AI_INVALID_PROVIDER_RESULT'
             );
         }
-        validateLLMTerminalMessage(descriptor.value, `${label}.message`);
+        validateLLMTerminalMessage(descriptor.value, `${label}.message`, options);
         return value;
     }
     const choicesDescriptor = Object.getOwnPropertyDescriptor(value, 'choices');
@@ -439,7 +665,8 @@ function validateLLMTerminalResult(value, label) {
         }
         validateLLMTerminalMessage(
             messageDescriptor.value,
-            `${label}.choices[${position}].message`
+            `${label}.choices[${position}].message`,
+            options
         );
     }
     return value;
@@ -588,7 +815,30 @@ function terminalLLMToolCalls(value) {
     };
 }
 
-function createLLMStreamToolCallCorrelation() {
+function mergeOpaqueLLMRecord(target, source, excludedKeys = EMPTY_KEY_SET) {
+    if (!isPlainRecord(source)) {
+        return target;
+    }
+    const descriptors = Object.getOwnPropertyDescriptors(source);
+    for (const key of Reflect.ownKeys(descriptors)) {
+        if (is.symbol(key) || excludedKeys.has(key) || key === '__proto__') {
+            continue;
+        }
+        const descriptor = descriptors[key];
+        if (!Object.hasOwn(descriptor, 'value') || descriptor.value === undefined) {
+            continue;
+        }
+        const value = descriptor.value;
+        if (isPlainRecord(value) && isPlainRecord(target[key])) {
+            mergeOpaqueLLMRecord(target[key], value, EMPTY_KEY_SET);
+        } else {
+            target[key] = copyLLMDataValue(value);
+        }
+    }
+    return target;
+}
+
+function createLLMStreamToolCallCorrelation(validationOptions = {}) {
     const choices = new Map();
     const choiceOrder = [];
     let direct = null;
@@ -655,7 +905,7 @@ function createLLMStreamToolCallCorrelation() {
         }
         let completeCalls;
         try {
-            completeCalls = validateLLMMessageToolCalls(message, label)
+            completeCalls = validateLLMMessageToolCalls(message, label, validationOptions)
                 .map(function retainCompleteLLMStreamToolCall(call) {
                     return copyLLMDataValue(call);
                 });
@@ -701,8 +951,11 @@ function createLLMStreamToolCallCorrelation() {
                 type: '',
                 name: '',
                 arguments: '',
+                extra: {},
+                functionExtra: {},
                 invalid: false
             };
+            mergeOpaqueLLMRecord(retained.extra, fragment, STRUCTURAL_CALL_EXCLUDED_KEYS);
             if (fragment.id !== undefined) {
                 if (!is.string(fragment.id)
                     || !fragment.id
@@ -728,6 +981,11 @@ function createLLMStreamToolCallCorrelation() {
             const functionFragment = isPlainRecord(fragment.function)
                 ? fragment.function
                 : {};
+            mergeOpaqueLLMRecord(
+                retained.functionExtra,
+                functionFragment,
+                STRUCTURAL_FUNCTION_EXCLUDED_KEYS
+            );
             if (functionFragment.name !== undefined) {
                 if (!is.string(functionFragment.name)) {
                     retained.invalid = true;
@@ -846,9 +1104,11 @@ function createLLMStreamToolCallCorrelation() {
                         );
                     }
                     const call = {
+                        ...copyLLMDataValue(fragment.extra),
                         id: fragment.id,
                         type: fragment.type,
                         function: {
+                            ...copyLLMDataValue(fragment.functionExtra),
                             name: fragment.name,
                             arguments: fragment.arguments
                         }
@@ -856,7 +1116,8 @@ function createLLMStreamToolCallCorrelation() {
                     try {
                         validateLLMToolCall(
                             call,
-                            `${label} structural tool call ${index}`
+                            `${label} structural tool call ${index}`,
+                            validationOptions
                         );
                     } catch (cause) {
                         throw llmStreamToolCallMismatch(
@@ -1678,6 +1939,377 @@ function createRoleSlot(role) {
     };
 }
 
+function parseRetryAfterMs(response) {
+    const value = response?.headers?.get?.('retry-after')?.trim?.();
+    if (!value) return null;
+    const seconds = Number(value);
+    if (is.number(seconds) && is.finite(seconds)) {
+        return seconds >= 0 && is.finite(seconds * 1000) ? seconds * 1000 : null;
+    }
+    const date = /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)/i.test(value) ? Date.parse(value) : NaN;
+    return is.number(date) && is.finite(date) ? Math.max(0, date - Date.now()) : null;
+}
+
+function waitResilientDelay(
+    delayMs,
+    signal,
+    setTimeoutImpl = globalThis.setTimeout,
+    clearTimeoutImpl = globalThis.clearTimeout
+) {
+    let remaining = Math.max(0, delayMs);
+    if (remaining === 0) {
+        if (signal?.aborted) throw normalizedAbort(signal.reason);
+        return Promise.resolve();
+    }
+    return (async function awaitResilientTimeout() {
+        do {
+            if (signal?.aborted) throw normalizedAbort(signal.reason);
+            const milliseconds = Math.min(remaining, 2147483647);
+            await new Promise(function waitTimeoutSlice(resolve, reject) {
+                let timer = null;
+                function finishSlice() {
+                    signal?.removeEventListener('abort', cancelSlice);
+                    resolve();
+                }
+                function cancelSlice() {
+                    clearTimeoutImpl(timer);
+                    signal.removeEventListener('abort', cancelSlice);
+                    reject(normalizedAbort(signal.reason));
+                }
+                timer = setTimeoutImpl(finishSlice, milliseconds);
+                signal?.addEventListener('abort', cancelSlice, {once: true});
+                if (signal?.aborted) cancelSlice();
+            });
+            remaining -= milliseconds;
+        } while (remaining > 0);
+    })();
+}
+
+function notifyRetryObserver(onRetry, state) {
+    if (!is.function(onRetry)) {
+        return;
+    }
+    try {
+        Promise.resolve(onRetry(state)).catch(function reportObserverAsyncError(error) {
+            arcaneLogging.error('Arcane AI retry observer failed.', error);
+        });
+    } catch (error) {
+        arcaneLogging.error('Arcane AI retry observer failed.', error);
+    }
+}
+
+function normalizeResilientToken(refreshed) {
+    if (is.string(refreshed)) {
+        return refreshed.trim();
+    }
+    if (isPlainRecord(refreshed)) {
+        for (const key of ['twinKey', 'apiKey', 'token', 'accessToken', 'key']) {
+            if (is.string(refreshed[key]) && refreshed[key].trim()) {
+                return refreshed[key].trim();
+            }
+        }
+    }
+    return '';
+}
+
+function computeBackoffDelayMs(attemptIndex, config, response, randomImpl) {
+    const exponential = Math.min(
+        config.maxDelayMs,
+        config.baseDelayMs * (config.factor ** attemptIndex)
+    );
+    let backoffMs = exponential;
+    if (config.jitter === 'full') {
+        backoffMs = Math.floor(randomImpl() * exponential);
+    } else if (config.jitter === 'equal' || config.jitter === true) {
+        backoffMs = Math.floor((exponential / 2) + (randomImpl() * (exponential / 2)));
+    }
+    const retryAfterMs = response ? parseRetryAfterMs(response) : null;
+    if (retryAfterMs !== null) {
+        return Math.max(retryAfterMs, backoffMs);
+    }
+    return backoffMs;
+}
+
+function resolveRetryConfig(retryOption) {
+    if (retryOption === false) {
+        return {
+            enabled: false,
+            maxRetries: 0,
+            baseDelayMs: 0,
+            maxDelayMs: 0,
+            factor: 1,
+            jitter: false,
+            retryableStatuses: new Set(),
+            retryNetworkErrors: false,
+            random: Math.random,
+            setTimeout: globalThis.setTimeout,
+            clearTimeout: globalThis.clearTimeout
+        };
+    }
+    const record = isPlainRecord(retryOption) ? retryOption : {};
+    const maxRetries = is.integer(record.maxRetries) && record.maxRetries >= 0
+        ? record.maxRetries
+        : 3;
+    const baseDelayMs = is.number(record.baseDelayMs) && is.finite(record.baseDelayMs) && record.baseDelayMs >= 0
+        ? record.baseDelayMs
+        : 1000;
+    const maxDelayMs = is.number(record.maxDelayMs) && is.finite(record.maxDelayMs) && record.maxDelayMs >= baseDelayMs
+        ? record.maxDelayMs
+        : Math.max(30000, baseDelayMs);
+    const factor = is.number(record.factor) && is.finite(record.factor) && record.factor >= 1
+        ? record.factor
+        : 2;
+    const jitter = record.jitter === undefined ? 'equal' : record.jitter;
+    const retryableStatuses = new Set(
+        is.array(record.retryableStatuses)
+            ? record.retryableStatuses
+            : DEFAULT_RETRYABLE_HTTP_STATUSES
+    );
+    return {
+        enabled: true,
+        maxRetries,
+        baseDelayMs,
+        maxDelayMs,
+        factor,
+        jitter,
+        retryableStatuses,
+        retryNetworkErrors: record.retryNetworkErrors !== false,
+        random: is.function(record.random) ? record.random : Math.random,
+        setTimeout: is.function(record.setTimeout) ? record.setTimeout : globalThis.setTimeout,
+        clearTimeout: is.function(record.clearTimeout) ? record.clearTimeout : globalThis.clearTimeout
+    };
+}
+
+function createHTTPErrorWithStatus(parsedError, status, response) {
+    if (parsedError && is.object(parsedError) && Object.isExtensible(parsedError)) {
+        if (!Object.hasOwn(parsedError, 'status')) {
+            Object.defineProperty(parsedError, 'status', {
+                value: status,
+                configurable: true
+            });
+        }
+        if (!Object.hasOwn(parsedError, 'response')) {
+            Object.defineProperty(parsedError, 'response', {
+                value: response,
+                configurable: true
+            });
+        }
+        return parsedError;
+    }
+    const detail = is.string(parsedError) ? parsedError.trim() : '';
+    const error = operationError(
+        detail || `AI HTTP request failed with status ${status}.`,
+        'ARCANE_AI_HTTP_ERROR'
+    );
+    error.status = status;
+    error.response = response;
+    error.body = parsedError;
+    return error;
+}
+
+async function readResilientErrorPayload(response, signal) {
+    const contentType = response.headers?.get?.('content-type') || '';
+    const parsed = contentType.includes('application/json')
+        ? await response.json()
+        : await response.text();
+    if (signal?.aborted) {
+        throw normalizedAbort(signal.reason);
+    }
+    return parsed;
+}
+
+async function resilientHTTPFetch(
+    urlOrFactory,
+    optionsOrBuilder = {},
+    resilienceOptions = {},
+    refreshInFlight = new Map()
+) {
+    const {
+        fetch: fetchImpl = globalThis.fetch,
+        signal = optionsOrBuilder?.signal ?? null,
+        onRetry = null,
+        refreshApiKey = null,
+        onApiKeyRefreshed = null,
+        applyAuthHeader = null,
+        refreshKeyScope = 'default',
+        maxAuthRetries = 1,
+        parseJSON = false,
+        retry = true
+    } = resilienceOptions ?? {};
+    if (!is.function(fetchImpl)) {
+        fail('AI cloud request requires Fetch.');
+    }
+    assertAbortSignal(signal);
+    const retryConfig = resolveRetryConfig(retry);
+    const authRetryLimit = is.integer(maxAuthRetries) && maxAuthRetries >= 0
+        ? maxAuthRetries
+        : 1;
+    let currentToken = resilienceOptions?.initialToken ?? null;
+    let attempt = 0;
+    let authAttempts = 0;
+    let pendingRetryObservation = null;
+
+    while (true) {
+        if (signal?.aborted) {
+            throw normalizedAbort(signal.reason);
+        }
+        const targetUrl = is.function(urlOrFactory) ? urlOrFactory() : urlOrFactory;
+        const baseOptions = is.function(optionsOrBuilder)
+            ? await optionsOrBuilder({attempt, authAttempts, token: currentToken})
+            : optionsOrBuilder;
+        if (signal?.aborted) {
+            throw normalizedAbort(signal.reason);
+        }
+        const headers = new Headers(baseOptions?.headers ?? targetUrl?.headers);
+        if (currentToken) {
+            if (is.function(applyAuthHeader)) {
+                applyAuthHeader(headers, currentToken);
+            } else {
+                headers.set('Authorization', `Bearer ${currentToken}`);
+            }
+        }
+        const requestInit = {
+            ...baseOptions,
+            headers,
+            ...(signal ? {signal} : {})
+        };
+        if (pendingRetryObservation) {
+            notifyRetryObserver(onRetry, {...pendingRetryObservation, phase: 'requesting'});
+        }
+
+        let response = null;
+        let error = null;
+        try {
+            response = await fetchImpl(targetUrl, requestInit);
+        } catch (fetchError) {
+            if (isAIRequestAbort(fetchError, signal) || isAbort(fetchError, signal)) {
+                throw normalizedAbort(fetchError);
+            }
+            error = fetchError;
+        }
+        if (signal?.aborted) {
+            throw normalizedAbort(signal.reason);
+        }
+
+        if (response?.ok) {
+            if (!parseJSON) {
+                return response;
+            }
+            const contentType = response.headers?.get?.('content-type') || '';
+            if (!contentType.includes('application/json')) {
+                throw new TypeError(
+                    `AI request returned ${contentType || 'an unknown content type'} instead of JSON.`
+                );
+            }
+            const parsed = await response.json();
+            if (signal?.aborted) {
+                throw normalizedAbort(signal.reason);
+            }
+            return parsed;
+        }
+
+        const status = response?.status ?? null;
+        if (response) {
+            try {
+                error = await readResilientErrorPayload(response, signal);
+            } catch (bodyError) {
+                if ((status === null || (!retryConfig.retryableStatuses.has(status) && status !== 401))
+                    || isAbort(bodyError, signal)) {
+                    throw bodyError;
+                }
+                error = bodyError;
+            }
+        }
+
+        if (status === 401
+            && is.function(refreshApiKey)
+            && authAttempts < authRetryLimit) {
+            authAttempts += 1;
+            const authObservation = {
+                phase: 'refreshing_auth',
+                attempt: authAttempts,
+                delayMs: 0,
+                status: 401,
+                error
+            };
+            notifyRetryObserver(onRetry, authObservation);
+            const scopeKey = `${String(refreshKeyScope)}:${targetUrl?.url ?? String(targetUrl)}`;
+            let refreshEntry = refreshInFlight.get(scopeKey);
+            if (!refreshEntry) {
+                refreshEntry = {
+                    promise: Promise.resolve().then(function invokeApiKeyRefresh() {
+                        return refreshApiKey({
+                            signal,
+                            status: 401,
+                            reason: 'unauthorized',
+                            attempt: authAttempts,
+                            previousToken: headers.get('Authorization')
+                        });
+                    }).finally(function releaseInFlightRefresh() {
+                        if (refreshInFlight.get(scopeKey) === refreshEntry) {
+                            refreshInFlight.delete(scopeKey);
+                        }
+                    })
+                };
+                refreshInFlight.set(scopeKey, refreshEntry);
+            }
+            const refreshedRaw = await refreshEntry.promise;
+            if (signal?.aborted) {
+                throw normalizedAbort(signal.reason);
+            }
+            const nextToken = normalizeResilientToken(refreshedRaw);
+            if (!nextToken) {
+                throw createHTTPErrorWithStatus(error, status, response);
+            }
+            currentToken = nextToken;
+            if (is.function(onApiKeyRefreshed)) {
+                await onApiKeyRefreshed(nextToken);
+            }
+            pendingRetryObservation = authObservation;
+            continue;
+        }
+
+        const canRetryStatus = status !== null && retryConfig.retryableStatuses.has(status);
+        const canRetryNetwork = status === null && retryConfig.retryNetworkErrors;
+        if (!retryConfig.enabled
+            || (!canRetryStatus && !canRetryNetwork)
+            || attempt >= retryConfig.maxRetries) {
+            if (status !== null) {
+                throw createHTTPErrorWithStatus(error, status, response);
+            }
+            throw error;
+        }
+
+        const delayMs = computeBackoffDelayMs(attempt, retryConfig, response, retryConfig.random);
+        attempt += 1;
+        const message = is.string(error)
+            ? error
+            : error?.error?.message ?? error?.message;
+        arcaneLogging.warn(
+            `${message ?? 'AI request transport failed.'}\nRetrying in ${delayMs / 1000} seconds`,
+            error
+        );
+        pendingRetryObservation = {
+            phase: 'waiting',
+            attempt,
+            delayMs,
+            status,
+            error
+        };
+        notifyRetryObserver(onRetry, pendingRetryObservation);
+        await waitResilientDelay(
+            delayMs,
+            signal,
+            retryConfig.setTimeout,
+            retryConfig.clearTimeout
+        );
+    }
+}
+
+function isAIRequestAbort(error, signal) {
+    return isAbort(error, signal);
+}
+
 export class AIProviderRuntime {
     #providers = new Map();
     #slots = completeValue(
@@ -1699,6 +2331,52 @@ export class AIProviderRuntime {
     #configuring = false;
     #disposeAllPromise = null;
     #disposeAllCompletedProviders = new Set();
+    #refreshInFlight = new Map();
+
+    static fetchWithResilience(urlOrFactory, optionsOrBuilder = {}, resilienceOptions = {}) {
+        return resilientHTTPFetch(urlOrFactory, optionsOrBuilder, resilienceOptions);
+    }
+
+    fetchWithResilience(urlOrFactory, optionsOrBuilder = {}, resilienceOptions = {}) {
+        return resilientHTTPFetch(
+            urlOrFactory,
+            optionsOrBuilder,
+            resilienceOptions,
+            this.#refreshInFlight
+        );
+    }
+
+    #findRegisteredCloudFallback(role) {
+        if (role !== 'tts') {
+            return null;
+        }
+        for (const provider of this.#providers.values()) {
+            if (provider.role !== role
+                || provider.localOnly !== false
+                || provider.id === 'LOCAL_SPEACH') {
+                continue;
+            }
+            let models;
+            try {
+                models = provider.catalog();
+            } catch {
+                continue;
+            }
+            const defaultModel = is.array(models)
+                ? models.find(entry => is.string(entry?.id) && entry.id.trim())
+                : null;
+            if (!defaultModel) {
+                continue;
+            }
+            const selection = completeValue({
+                providerId: provider.id,
+                modelId: defaultModel.id,
+                localOnly: false
+            });
+            return {provider, selection};
+        }
+        return null;
+    }
 
     constructor(authority) {
         if (authority !== RUNTIME_CONSTRUCTION_AUTHORITY) {
@@ -2600,7 +3278,7 @@ export class AIProviderRuntime {
             }
             return result;
         }
-        const provider = this.#providers.get(
+        let provider = this.#providers.get(
             providerKey(role, selection.providerId)
         ) ?? null;
         if (!provider) {
@@ -2615,17 +3293,33 @@ export class AIProviderRuntime {
             return result;
         }
 
+        let inspectedSelection = selection;
         let inspection;
         try {
             if (signal?.aborted) {
                 throw normalizedAbort();
             }
             inspection = await provider.inspect(
-                selection,
+                inspectedSelection,
                 {role, signal}
             );
+            if (!localOnly
+                && SPEECH_ROLES.includes(role)
+                && inspectedSelection.providerId === 'LOCAL_SPEACH'
+                && inspection?.available === false
+                && inspection?.code === 'AI_NATIVE_LOCAL_REQUIRED') {
+                const cloudFallback = this.#findRegisteredCloudFallback(role);
+                if (cloudFallback) {
+                    provider = cloudFallback.provider;
+                    inspectedSelection = cloudFallback.selection;
+                    inspection = await provider.inspect(
+                        inspectedSelection,
+                        {role, signal}
+                    );
+                }
+            }
             if (SPEECH_ROLES.includes(role)) {
-                arcaneLogging.debug('[Arcane speech runtime] provider.inspect.result', role, selection, inspection);
+                arcaneLogging.debug('[Arcane speech runtime] provider.inspect.result', role, inspectedSelection, inspection);
             }
             if (signal?.aborted) {
                 throw normalizedAbort();
@@ -2661,7 +3355,7 @@ export class AIProviderRuntime {
         this.#assertNotConfiguring();
         this.#assertCurrentOperation(slot, generation, signal);
         try {
-            validateInspection(inspection, selection);
+            validateInspection(inspection, inspectedSelection);
             if (SPEECH_ROLES.includes(role)) {
                 arcaneLogging.debug('[Arcane speech runtime] inspect.result', role, inspection);
             }
@@ -2850,7 +3544,7 @@ export class AIProviderRuntime {
             slot.selection = targetSelection;
         }
 
-        const provider = this.#providerFor(slot);
+        let provider = this.#providerFor(slot);
         if (!provider) {
             slot.ready = false;
             const error = operationError(
@@ -2883,14 +3577,63 @@ export class AIProviderRuntime {
                     if (controller.signal.aborted) {
                         throw normalizedAbort();
                     }
-                    const inspection = await provider.inspect(
-                        slot.selection,
-                        {role, signal: controller.signal}
-                    );
-                    if (SPEECH_ROLES.includes(role)) {
-                        arcaneLogging.debug('[Arcane speech runtime] load.inspection', role, slot.selection, inspection);
+                    let inspection;
+                    try {
+                        inspection = await provider.inspect(
+                            slot.selection,
+                            {role, signal: controller.signal}
+                        );
+                        if (SPEECH_ROLES.includes(role)) {
+                            arcaneLogging.debug('[Arcane speech runtime] load.inspection', role, slot.selection, inspection);
+                        }
+                        validateInspection(inspection, slot.selection);
+                    } catch (inspectError) {
+                        if (!localOnly
+                            && SPEECH_ROLES.includes(role)
+                            && slot.selection?.providerId === 'LOCAL_SPEACH'
+                            && inspectError?.code === 'AI_NATIVE_LOCAL_REQUIRED') {
+                            const cloudFallback = runtime.#findRegisteredCloudFallback(role);
+                            if (cloudFallback) {
+                                runtime.#assertCurrentOperation(slot, generation, controller.signal);
+                                provider = cloudFallback.provider;
+                                slot.routes = completeValue({
+                                    default: cloudFallback.selection,
+                                    localOnly: slot.routes.localOnly
+                                });
+                                slot.selection = cloudFallback.selection;
+                                publishAIRuntimeRoleState(
+                                    role,
+                                    roleRecord(
+                                        role,
+                                        slot.selection,
+                                        {
+                                            state: 'loading',
+                                            operationId,
+                                            progress: {
+                                                phase: 'loading',
+                                                completed: 0,
+                                                total: null,
+                                                unit: 'items',
+                                                heartbeat: false
+                                            }
+                                        }
+                                    )
+                                );
+                                inspection = await provider.inspect(
+                                    slot.selection,
+                                    {role, signal: controller.signal}
+                                );
+                                if (SPEECH_ROLES.includes(role)) {
+                                    arcaneLogging.debug('[Arcane speech runtime] load.inspection', role, slot.selection, inspection);
+                                }
+                                validateInspection(inspection, slot.selection);
+                            } else {
+                                throw inspectError;
+                            }
+                        } else {
+                            throw inspectError;
+                        }
                     }
-                    validateInspection(inspection, slot.selection);
                     runtime.#assertCurrentOperation(slot, generation, controller.signal);
                     const loadRequest = {
                         role,
@@ -3363,14 +4106,43 @@ export class AIProviderRuntime {
         return this.#disposeAllPromise;
     }
 
-    request(role, options = {}, {speechInputPrepared = false, observeToolText = null, onRetry = null, speechStream = null} = {}) {
+    request(
+        role,
+        options = {},
+        {
+            speechInputPrepared = false,
+            observeToolText = null,
+            onRetry = null,
+            retry = undefined,
+            refreshApiKey = undefined,
+            speechStream = null
+        } = {}
+    ) {
         if (SPEECH_ROLES.includes(role)) {
             arcaneLogging.debug('[Arcane speech runtime] request', role, options);
         }
-        return this.#requestRole(role, options, false, speechInputPrepared, observeToolText, onRetry, speechStream);
+        return this.#requestRole(
+            role,
+            options,
+            false,
+            speechInputPrepared,
+            observeToolText,
+            onRetry,
+            speechStream,
+            {retry, refreshApiKey}
+        );
     }
 
-    #requestRole(role, options, queued, speechInputPrepared = false, observeToolText = null, onRetry = null, speechStream = null) {
+    #requestRole(
+        role,
+        options,
+        queued,
+        speechInputPrepared = false,
+        observeToolText = null,
+        onRetry = null,
+        speechStream = null,
+        extraControls = {}
+    ) {
         this.#assertOpen();
         this.#assertNotConfiguring();
         assertRole(role);
@@ -3388,10 +4160,20 @@ export class AIProviderRuntime {
             fail('AI provider request localOnly must be a boolean.');
         }
         assertAbortSignal(options.signal);
+        let llmValidationOptions = extraControls?.llmValidationOptions ?? null;
         try {
             assertCallbackFreeProviderValue(options.payload);
             if (role === 'llm') {
-                validateLLMRequestPayload(options.payload);
+                llmValidationOptions = llmValidationOptions ?? validateLLMRequestPayload(options.payload);
+                const normalizedPayload = normalizeOutgoingLLMPayload(options.payload);
+                if (normalizedPayload !== options.payload) {
+                    const requestProperties = Object.getOwnPropertyDescriptors(options);
+                    requestProperties.payload = {
+                        ...requestProperties.payload,
+                        value: normalizedPayload
+                    };
+                    options = Object.create(Object.getPrototypeOf(options), requestProperties);
+                }
             }
         } catch (error) {
             return Promise.reject(error);
@@ -3506,7 +4288,14 @@ export class AIProviderRuntime {
         }
         if ((!queued && slot.requestQueue.length)
             || slot.activeRequests.size >= maxConcurrentRequests) {
-            return this.#enqueueRoleRequest(slot, options, observeToolText, onRetry, speechStream);
+            return this.#enqueueRoleRequest(
+                slot,
+                options,
+                observeToolText,
+                onRetry,
+                speechStream,
+                {...extraControls, llmValidationOptions}
+            );
         }
         if (!slot.ready
             || providerStatus.state !== 'ready'
@@ -3592,7 +4381,7 @@ export class AIProviderRuntime {
             let iterator = null;
             let cleanupPromise = null;
             const llmToolCallCorrelation = role === 'llm'
-                ? createLLMStreamToolCallCorrelation()
+                ? createLLMStreamToolCallCorrelation(llmValidationOptions ?? {})
                 : null;
             let privateStreamObservation = null;
             const projectedStreamChunks = [];
@@ -3828,7 +4617,16 @@ export class AIProviderRuntime {
                                     payload: options.payload,
                                     signal: controller.signal
                                 },
-                                {observeToolText: observeCurrentToolText, onRetry}
+                                {
+                                    observeToolText: observeCurrentToolText,
+                                    onRetry,
+                                    ...(extraControls?.retry !== undefined
+                                        ? {retry: extraControls.retry}
+                                        : {}),
+                                    ...(extraControls?.refreshApiKey !== undefined
+                                        ? {refreshApiKey: extraControls.refreshApiKey}
+                                        : {})
+                                }
                             );
                         }
                     );
@@ -3931,7 +4729,8 @@ export class AIProviderRuntime {
                                 const terminalValue = role === 'llm'
                                     ? validateLLMTerminalResult(
                                         value,
-                                        'AI provider stream result'
+                                        'AI provider stream result',
+                                        llmValidationOptions ?? {}
                                     )
                                     : value;
                                 llmToolCallCorrelation?.assertTerminal(terminalValue);
@@ -4071,7 +4870,15 @@ export class AIProviderRuntime {
                     : role === 'llm'
                         ? await provider.request(
                             providerRequest,
-                            {onRetry}
+                            {
+                                onRetry,
+                                ...(extraControls?.retry !== undefined
+                                    ? {retry: extraControls.retry}
+                                    : {}),
+                                ...(extraControls?.refreshApiKey !== undefined
+                                    ? {refreshApiKey: extraControls.refreshApiKey}
+                                    : {})
+                            }
                         )
                         : await provider.request(providerRequest);
                 if (SPEECH_ROLES.includes(role)) {
@@ -4087,7 +4894,8 @@ export class AIProviderRuntime {
                 return role === 'llm'
                     ? validateLLMTerminalResult(
                         result,
-                        'AI provider chat result'
+                        'AI provider chat result',
+                        llmValidationOptions ?? {}
                     )
                     : result;
             } catch (error) {
@@ -4448,7 +5256,14 @@ export class AIProviderRuntime {
         );
     }
 
-    #enqueueRoleRequest(slot, options, observeToolText = null, onRetry = null, speechStream = null) {
+    #enqueueRoleRequest(
+        slot,
+        options,
+        observeToolText = null,
+        onRetry = null,
+        speechStream = null,
+        extraControls = {}
+    ) {
         if (SPEECH_ROLES.includes(slot.role)) {
             arcaneLogging.debug('[Arcane speech runtime] queue.enqueue', {
                 role: slot.role,
@@ -4465,6 +5280,7 @@ export class AIProviderRuntime {
                 observeToolText,
                 onRetry,
                 speechStream,
+                extraControls,
                 resolve,
                 reject,
                 detachSignal: null
@@ -4537,7 +5353,14 @@ export class AIProviderRuntime {
             let operation;
             try {
                 operation = runtime.#requestRole(
-                    slot.role, entry.options, true, false, entry.observeToolText, entry.onRetry, entry.speechStream
+                    slot.role,
+                    entry.options,
+                    true,
+                    false,
+                    entry.observeToolText,
+                    entry.onRetry,
+                    entry.speechStream,
+                    entry.extraControls
                 );
             } catch (error) {
                 if (SPEECH_ROLES.includes(slot.role)) {

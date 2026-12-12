@@ -13,6 +13,7 @@ import {subscribeAIRuntimeState} from './AIRuntimeState.js';
 import {
     AI_MODEL_AUTHORITY_PROTOCOL,
     AI_PROVIDER_PROTOCOL,
+    AIProviderRuntime,
     getAIProviderRuntime
 } from './AIProviderRuntime.js';
 import {normalizeOllamaModelIdentifier,sameOllamaModelIdentifier} from './OllamaModelIdentifier.js';
@@ -52,6 +53,10 @@ credentials='omit';
 
 const BUILT_IN_AI_SERVICES=new Set(['TWIN','OLLAMA','LOCAL_SPEACH']);
 const AI_REASONING_EFFORTS=new Set(['none','low','medium','high','max']);
+const AI_STRUCTURAL_CALL_EXCLUDED_KEYS=new Set(['index','id','type','function']);
+const AI_STRUCTURAL_FUNCTION_EXCLUDED_KEYS=new Set(['name','arguments']);
+const AI_SDK_TOOL_META_KEYS=new Set(['requireMessage','x-arcane-require-message']);
+const AI_EMPTY_KEY_SET=new Set();
 export const AI_READY_EVENT='ai-ready';
 export const AI_AUDIO_OUTPUT_STATE_EVENT='ai-audio-output-state';
 const AI_TTS_FAILURE_EVENT='ai-tts-failure';
@@ -203,30 +208,240 @@ function normalizeTTSSegmentation(value,current=DEFAULT_TTS_SEGMENTATION){
     return {punctuation,wordCadence};
 }
 
-function requireAIToolMessageSchemas(value,label='AI tools'){
+function aiToolRequiresMessage(tool,defaultRequireMessage=false){
+    if(
+        tool?.requireMessage===false
+        ||tool?.function?.requireMessage===false
+        ||tool?.['x-arcane-require-message']===false
+        ||tool?.function?.['x-arcane-require-message']===false
+    ){
+        return false;
+    }
+    if(
+        tool?.requireMessage===true
+        ||tool?.function?.requireMessage===true
+        ||tool?.['x-arcane-require-message']===true
+        ||tool?.function?.['x-arcane-require-message']===true
+    ){
+        return true;
+    }
+    return Boolean(defaultRequireMessage);
+}
+
+function findAIToolDeclaration(tools,name){
+    if(!is.array(tools)||!is.string(name)||!name){
+        return null;
+    }
+    return tools.find(
+        tool=>tool?.function?.name===name||tool?.name===name
+    )??null;
+}
+
+function extractAIMessageText(content){
+    if(is.string(content)){
+        return content.trim();
+    }
+    if(!is.array(content)){
+        return '';
+    }
+    const parts=[];
+    for(const part of content){
+        if(is.string(part)&&part.trim()){
+            parts.push(part.trim());
+        }else if(isPlainAIRecord(part)&&is.string(part.text)&&part.text.trim()){
+            parts.push(part.text.trim());
+        }
+    }
+    return parts.join('\n').trim();
+}
+
+function mergeOpaqueAIRecord(target,source,excludedKeys=AI_EMPTY_KEY_SET){
+    if(!isPlainAIRecord(source)){
+        return target;
+    }
+    const descriptors=Object.getOwnPropertyDescriptors(source);
+    for(const key of Reflect.ownKeys(descriptors)){
+        if(is.symbol(key)||excludedKeys.has(key)||key==='__proto__'){
+            continue;
+        }
+        const descriptor=descriptors[key];
+        if(!Object.hasOwn(descriptor,'value')||descriptor.value===undefined){
+            continue;
+        }
+        const value=descriptor.value;
+        if(isPlainAIRecord(value)&&isPlainAIRecord(target[key])){
+            mergeOpaqueAIRecord(target[key],value,AI_EMPTY_KEY_SET);
+        }else{
+            target[key]=structuredCloneValue(value);
+        }
+    }
+    return target;
+}
+
+function structuredCloneValue(value,seen=new Map()){
+    if(!value||!is.object(value)){
+        return value;
+    }
+    if(seen.has(value)){
+        return seen.get(value);
+    }
+    if(is.array(value)){
+        const result=new Array(value.length);
+        seen.set(value,result);
+        for(let index=0;index<value.length;index+=1){
+            result[index]=structuredCloneValue(value[index],seen);
+        }
+        return result;
+    }
+    if(!isPlainAIRecord(value)){
+        return value;
+    }
+    const result={};
+    seen.set(value,result);
+    for(const [key,entry] of Object.entries(value)){
+        result[key]=structuredCloneValue(entry,seen);
+    }
+    return result;
+}
+
+function isBlankAIAssistantMessage(message){
+    if(!isPlainAIRecord(message)||message.role!=='assistant'){
+        return false;
+    }
+    if(is.array(message.tool_calls)&&message.tool_calls.length>0){
+        return false;
+    }
+    return !extractAIMessageText(message.content);
+}
+
+function guardTrailingAssistantAIMessages(messages,options={}){
+    if(!is.array(messages)||messages.length===0){
+        return messages;
+    }
+    if(
+        options.allowTrailingAssistantTurn===true
+        ||options.guardTrailingAssistantTurn===false
+        ||options.trailingAssistantTurn==='allow'
+    ){
+        return messages;
+    }
+    if(messages[messages.length-1]?.role!=='assistant'){
+        return messages;
+    }
+    const mode=is.string(options.trailingAssistantTurn)
+        ?options.trailingAssistantTurn
+        :'continue';
+    if(mode==='error'){
+        throw aiStructuralError(
+            'AI_CHAT_TRAILING_ASSISTANT_UNSUPPORTED',
+            'Outgoing chat messages must not end with an assistant turn for strict providers.'
+        );
+    }
+    const next=messages.slice();
+    while(next.length>0&&isBlankAIAssistantMessage(next[next.length-1])){
+        next.pop();
+    }
+    const continuationPrompt=is.string(options.continuationPrompt)&&options.continuationPrompt.trim()
+        ?options.continuationPrompt
+        :'Continue.';
+    if(next.length>0&&next[next.length-1]?.role==='assistant'){
+        if(mode==='trim'){
+            const trimmed=next.slice();
+            while(trimmed.length>0&&trimmed[trimmed.length-1]?.role==='assistant'){
+                trimmed.pop();
+            }
+            if(trimmed.some(msg=>msg?.role==='user'||msg?.role==='tool')){
+                return trimmed;
+            }
+        }
+        next.push({role:'user',content:continuationPrompt});
+    }else if(next.length===0&&messages.length>0){
+        next.push({role:'user',content:continuationPrompt});
+    }
+    return next;
+}
+
+function sanitizeWireAITools(tools=[]){
+    if(!is.array(tools)||tools.length===0){
+        return tools;
+    }
+    let changed=false;
+    const sanitized=tools.map(function sanitizeWireAITool(tool){
+        if(!isPlainAIRecord(tool)){
+            return tool;
+        }
+        const hasTop=Object.hasOwn(tool,'requireMessage')
+            ||Object.hasOwn(tool,'x-arcane-require-message');
+        const hasFn=isPlainAIRecord(tool.function)
+            &&(Object.hasOwn(tool.function,'requireMessage')
+                ||Object.hasOwn(tool.function,'x-arcane-require-message'));
+        if(!hasTop&&!hasFn){
+            return tool;
+        }
+        changed=true;
+        const copy={...tool};
+        for(const key of AI_SDK_TOOL_META_KEYS){
+            delete copy[key];
+        }
+        if(hasFn){
+            copy.function={...tool.function};
+            for(const key of AI_SDK_TOOL_META_KEYS){
+                delete copy.function[key];
+            }
+        }
+        return copy;
+    });
+    return changed?sanitized:tools;
+}
+
+function requireAIToolMessageSchemas(value,label='AI tools',options={}){
     if(!is.array(value)){
         throw aiStructuralError(
             'AI_CHAT_INVALID_TOOL_CALL',
             `${label} must be an array.`
         );
     }
+    const defaultRequireMessage=options?.requireToolMessage===true;
     for(let index=0;index<value.length;index+=1){
         const tool=value[index];
         const parameters=tool?.function?.parameters;
         const messageSchema=parameters?.properties?.message;
+        const strictMessage=aiToolRequiresMessage(tool,defaultRequireMessage);
         if(
             !isPlainAIRecord(tool)
             ||tool.type!=='function'
             ||!isPlainAIRecord(tool.function)
-            ||!isPlainAIRecord(parameters)
-            ||parameters.type!=='object'
-            ||!isPlainAIRecord(parameters.properties)
-            ||!isPlainAIRecord(messageSchema)
-            ||messageSchema.type!=='string'
-            ||!is.integer(messageSchema.minLength)
-            ||messageSchema.minLength<1
-            ||!is.array(parameters.required)
-            ||!parameters.required.includes('message')
+            ||!is.string(tool.function.name)
+            ||!tool.function.name.trim()
+        ){
+            throw aiStructuralError(
+                'AI_CHAT_INVALID_TOOL_CALL',
+                `${label}[${index}] must be a valid function tool declaration.`
+            );
+        }
+        if(
+            parameters!==undefined
+            &&(!isPlainAIRecord(parameters)
+                ||parameters.type!=='object'
+                ||(parameters.properties!==undefined&&!isPlainAIRecord(parameters.properties))
+                ||(parameters.required!==undefined&&!is.array(parameters.required)))
+        ){
+            throw aiStructuralError(
+                'AI_CHAT_INVALID_TOOL_CALL',
+                `${label}[${index}].function.parameters must be an object schema.`
+            );
+        }
+        if(
+            strictMessage
+            &&(!isPlainAIRecord(parameters)
+                ||parameters.type!=='object'
+                ||!isPlainAIRecord(parameters.properties)
+                ||!isPlainAIRecord(messageSchema)
+                ||messageSchema.type!=='string'
+                ||!is.integer(messageSchema.minLength)
+                ||messageSchema.minLength<1
+                ||!is.array(parameters.required)
+                ||!parameters.required.includes('message'))
         ){
             throw aiStructuralError(
                 'AI_CHAT_TOOL_MESSAGE_REQUIRED',
@@ -236,7 +451,7 @@ function requireAIToolMessageSchemas(value,label='AI tools'){
     }
 }
 
-function normalizeAIStructuralToolCall(call,label='Structural tool call'){
+function normalizeAIStructuralToolCall(call,label='Structural tool call',options={}){
     if(
         !isPlainAIRecord(call)
         ||!is.string(call.id)
@@ -268,11 +483,19 @@ function normalizeAIStructuralToolCall(call,label='Structural tool call'){
             `${label} arguments must encode a JSON object.`
         );
     }
-    if(!is.string(argumentsRecord.message)||!argumentsRecord.message.trim()){
-        throw aiStructuralError(
-            'AI_CHAT_TOOL_MESSAGE_REQUIRED',
-            `${label} arguments must include a nonempty user-facing message.`
-        );
+    const matchedTool=findAIToolDeclaration(options?.tools,call.function.name);
+    const strictMessage=options?.requireMessage===true
+        ||aiToolRequiresMessage(matchedTool,options?.requireToolMessage===true);
+    if(strictMessage&&(!is.string(argumentsRecord.message)||!argumentsRecord.message.trim())){
+        const hasFallback=options?.allowFallback===true
+            &&is.string(options?.fallbackMessage)
+            &&Boolean(options.fallbackMessage.trim());
+        if(!hasFallback){
+            throw aiStructuralError(
+                'AI_CHAT_TOOL_MESSAGE_REQUIRED',
+                `${label} arguments must include a nonempty user-facing message.`
+            );
+        }
     }
     return {
         ...call,
@@ -286,7 +509,26 @@ function normalizeAIStructuralToolCall(call,label='Structural tool call'){
     };
 }
 
-function validateAIRequestMessages(messages=[]){
+function resolveAIMessageToolFallback(message,toolCalls=[]){
+    const choiceText=extractAIMessageText(message?.content);
+    if(choiceText){
+        return choiceText;
+    }
+    for(const candidate of toolCalls){
+        try{
+            const raw=candidate?.function?.arguments;
+            const parsed=is.string(raw)?JSON.parse(raw):null;
+            if(is.string(parsed?.message)&&parsed.message.trim()){
+                return parsed.message.trim();
+            }
+        }catch{
+            // Call-level validation handles malformed JSON.
+        }
+    }
+    return '';
+}
+
+function validateAIRequestMessages(messages=[],options={}){
     if(!is.array(messages)){
         throw new TypeError('AI messages must be an array.');
     }
@@ -309,10 +551,17 @@ function validateAIRequestMessages(messages=[]){
                 );
             }
             if(calls.length){
+                const siblingFallback=options?.allowFallback!==false
+                    ?resolveAIMessageToolFallback(message,calls)
+                    :'';
+                const callOptions=siblingFallback
+                    ?{...options,allowFallback:options?.allowFallback!==false,fallbackMessage:siblingFallback}
+                    :options;
                 for(let callIndex=0;callIndex<calls.length;callIndex+=1){
                     const normalized=normalizeAIStructuralToolCall(
                         calls[callIndex],
-                        `AI messages[${messageIndex}].tool_calls[${callIndex}]`
+                        `AI messages[${messageIndex}].tool_calls[${callIndex}]`,
+                        callOptions
                     );
                     if(pendingToolCallIds.has(normalized.id)){
                         throw aiStructuralError(
@@ -358,15 +607,21 @@ function validateAIRequestMessages(messages=[]){
     }
 }
 
-function validateAIStructuralRequest(messages,tools,parallelToolCalls){
-    validateAIRequestMessages(messages);
-    requireAIToolMessageSchemas(tools);
+function validateAIStructuralRequest(messages,tools,parallelToolCalls,options={}){
+    const toolValidationOptions={
+        tools,
+        requireToolMessage:options?.requireToolMessage===true,
+        allowFallback:options?.toolMessageFallback!==false
+    };
+    validateAIRequestMessages(messages,toolValidationOptions);
+    requireAIToolMessageSchemas(tools,'AI tools',toolValidationOptions);
     if(parallelToolCalls!==undefined&&!is.boolean(parallelToolCalls)){
         throw new TypeError('AI parallelToolCalls must be a boolean when provided.');
     }
+    return toolValidationOptions;
 }
 
-function normalizeAICompletionToolCalls(completion){
+function normalizeAICompletionToolCalls(completion,options={}){
     const calls=[];
     const hasMessage=Boolean(
         completion
@@ -396,7 +651,8 @@ function normalizeAICompletionToolCalls(completion){
             ?[completion.message]
             :[];
     for(let messageIndex=0;messageIndex<messages.length;messageIndex+=1){
-        const toolCalls=messages[messageIndex]?.tool_calls;
+        const message=messages[messageIndex];
+        const toolCalls=message?.tool_calls;
         if(toolCalls!==undefined&&!is.array(toolCalls)){
             throw aiStructuralError(
                 'AI_CHAT_INVALID_TOOL_CALL',
@@ -404,10 +660,17 @@ function normalizeAICompletionToolCalls(completion){
             );
         }
         const messageIds=new Set();
+        const fallbackMessage=options?.allowFallback!==false
+            ?resolveAIMessageToolFallback(message,toolCalls??[])
+            :'';
+        const callOptions=fallbackMessage
+            ?{...options,allowFallback:options?.allowFallback!==false,fallbackMessage}
+            :options;
         for(let callIndex=0;callIndex<(toolCalls??[]).length;callIndex+=1){
             const normalized=normalizeAIStructuralToolCall(
                 toolCalls[callIndex],
-                `AI response structural tool call ${messageIndex+1}.${callIndex+1}`
+                `AI response structural tool call ${messageIndex+1}.${callIndex+1}`,
+                callOptions
             );
             if(messageIds.has(normalized.id)){
                 throw aiStructuralError(
@@ -473,9 +736,9 @@ function assertAIStreamToolCallCorrelation(
     }
 }
 
-function normalizeAIStreamToolCallObservation(completion,label){
+function normalizeAIStreamToolCallObservation(completion,label,options={}){
     try{
-        return normalizeAICompletionToolCalls(completion);
+        return normalizeAICompletionToolCalls(completion,options);
     }catch(cause){
         if(
             cause?.code==='AI_CHAT_INVALID_TOOL_CALL'
@@ -1212,6 +1475,11 @@ class AI {
     #speechResumeContext = null;
     #audioOutput = null;
     #audioOutputSequence = 0;
+    #refreshApiKey = null;
+    #retryPolicy = null;
+    #inFlightApiKeyRefresh = null;
+    #requireToolMessage = false;
+    #toolMessageFallback = true;
 
     #traceSpeech(phase,detail={}){
         if(!arcaneLogging.enabled)return null;
@@ -1341,6 +1609,164 @@ class AI {
     set license(value){
         this.twinKey=value;
         return this.#license;
+    }
+
+    get refreshApiKey(){
+        return this.#refreshApiKey;
+    }
+
+    set refreshApiKey(value){
+        if(value!==null&&value!==undefined&&!is.function(value)){
+            throw new TypeError('AI.refreshApiKey must be a function or null.');
+        }
+        this.#refreshApiKey=value??null;
+    }
+
+    get retry(){
+        return this.#retryPolicy;
+    }
+
+    set retry(value){
+        if(value!==null&&value!==undefined&&!is.boolean(value)&&!isPlainAIRecord(value)){
+            throw new TypeError('AI.retry must be a boolean, plain configuration object, or null.');
+        }
+        this.#retryPolicy=value===undefined?null:value;
+    }
+
+    get requireToolMessage(){
+        return this.#requireToolMessage;
+    }
+
+    set requireToolMessage(value){
+        if(!is.boolean(value)){
+            throw new TypeError('AI.requireToolMessage must be a boolean.');
+        }
+        this.#requireToolMessage=value;
+    }
+
+    configureCloudResilience({refreshApiKey,retry}={}){
+        if(refreshApiKey!==undefined)this.refreshApiKey=refreshApiKey;
+        if(retry!==undefined)this.retry=retry;
+        return {
+            refreshApiKey:this.#refreshApiKey,
+            retry:this.#retryPolicy
+        };
+    }
+
+    async #refreshBuiltInTwinKey({
+        refreshApiKey=this.#refreshApiKey,
+        signal=null,
+        reason='unauthorized',
+        status=401,
+        attempt=1,
+        previousKey=this.twinKey
+    }={}){
+        if(!is.function(refreshApiKey)){
+            return '';
+        }
+        if(previousKey&&this.twinKey&&this.twinKey!==previousKey){
+            return this.twinKey;
+        }
+        if(this.#inFlightApiKeyRefresh){
+            const active=this.#inFlightApiKeyRefresh;
+            const resolved=await active.promise;
+            if(signal?.aborted)throw normalizeAIRequestAbort(signal.reason);
+            return resolved;
+        }
+        const runtime=this;
+        const entry={
+            promise:Promise.resolve().then(async function runSharedRefresh(){
+                const raw=await refreshApiKey({
+                    signal,
+                    status,
+                    reason,
+                    attempt,
+                    service:runtime.llmService,
+                    previousToken:previousKey
+                });
+                const token=is.string(raw)
+                    ?raw.trim()
+                    :isPlainAIRecord(raw)
+                        ?['twinKey','apiKey','token','accessToken','key']
+                            .map(key=>raw[key])
+                            .find(candidate=>is.string(candidate)&&candidate.trim())?.trim()??''
+                        :'';
+                if(token){
+                    runtime.twinKey=token;
+                }
+                return token;
+            }).finally(function clearSharedRefresh(){
+                if(runtime.#inFlightApiKeyRefresh===entry){
+                    runtime.#inFlightApiKeyRefresh=null;
+                }
+            })
+        };
+        this.#inFlightApiKeyRefresh=entry;
+        const token=await entry.promise;
+        if(signal?.aborted)throw normalizeAIRequestAbort(signal.reason);
+        return token;
+    }
+
+    fetchWithResilience(urlOrFactory,optionsOrBuilder={},resilienceOptions={}){
+        const effectiveRefresh=resilienceOptions.refreshApiKey??this.#refreshApiKey;
+        const effectiveRetry=resilienceOptions.retry!==undefined
+            ?resilienceOptions.retry
+            :(this.#retryPolicy??true);
+        const runtime=this;
+        return this.#providerRuntime.fetchWithResilience(
+            urlOrFactory,
+            optionsOrBuilder,
+            {
+                ...resilienceOptions,
+                ...(effectiveRefresh?{
+                    refreshApiKey:async function coordinatedRefresh(context){
+                        return runtime.#refreshBuiltInTwinKey({
+                            ...context,
+                            refreshApiKey:effectiveRefresh,
+                            previousKey:runtime.twinKey
+                        });
+                    }
+                }:{}),
+                retry:effectiveRetry
+            }
+        );
+    }
+
+    async #fetchBuiltInResilientHTTP({
+        body,
+        signal=null,
+        onRetry=null,
+        refreshApiKey=null,
+        retry=undefined,
+        parseJSON=false
+    }){
+        const runtime=this;
+        return this.#providerRuntime.fetchWithResilience(
+            ()=>runtime.url,
+            ()=>({
+                method:'POST',
+                credentials,
+                headers:{...runtime.#serviceHeaders[runtime.llmService]},
+                body
+            }),
+            {
+                signal,
+                onRetry,
+                parseJSON,
+                refreshKeyScope:`builtin:${this.llmService}`,
+                ...(is.function(refreshApiKey)?{
+                    initialToken:this.twinKey||undefined,
+                    refreshApiKey:async function refreshBuiltInCloudCredential(context){
+                        return runtime.#refreshBuiltInTwinKey({
+                            ...context,
+                            refreshApiKey,
+                            previousKey:context.previousToken?.replace(/^Bearer\s+/i,'')||runtime.twinKey
+                        });
+                    }
+                }:{}),
+                retry:retry!==undefined&&retry!==null?retry:true
+            }
+        );
     }
 
     #builtInLLMCapability(providerId){
@@ -1637,7 +2063,9 @@ class AI {
                         const result=await runtime.#requestBuiltInLLMChat(
                             context.payload,
                             context.signal,
-                            controls.onRetry
+                            controls.onRetry,
+                            controls.retry,
+                            controls.refreshApiKey
                         );
                         if(localOnly){
                             await inspectNativeOllama(watch,context.signal);
@@ -1655,7 +2083,9 @@ class AI {
                                 context.payload,
                                 bridge,
                                 controls.observeToolText,
-                                controls.onRetry
+                                controls.onRetry,
+                                controls.retry,
+                                controls.refreshApiKey
                             );
                             if(localOnly){
                                 await inspectNativeOllama(watch,bridge.signal);
@@ -2285,9 +2715,15 @@ class AI {
     }
 
     #releaseInactiveBuiltInSpeechProviders(activeProviders,operation=null){
+        const routes=this.#currentSpeechRoutes();
         for(const [key,record] of this.#builtInSpeechProviders){
             if(operation)this.#assertProviderSelection(operation);
-            if(activeProviders[record.role]===record.providerId){
+            const roleRoutes=routes[record.role];
+            if(
+                activeProviders[record.role]===record.providerId
+                ||roleRoutes?.default?.providerId===record.providerId
+                ||roleRoutes?.localOnly?.providerId===record.providerId
+            ){
                 continue;
             }
             if(record.unregister()){
@@ -2498,8 +2934,55 @@ class AI {
             &&Boolean(this.license);
     }
 
+    #hasRegisteredCloudSpeechProvider(role){
+        const configured=this.#configuredSpeechProviders.get(role);
+        if(configured?.provider?.localOnly===false){
+            return true;
+        }
+        return this.#providerRuntime.catalog(role).some(
+            entry=>entry.providerId!=='LOCAL_SPEACH'
+                &&entry.localOnly===false
+                &&is.array(entry.models)
+                &&entry.models.length>0
+        );
+    }
+
+    #syncSpeechPreferenceFromProviderRuntime(role='tts'){
+        const selection=this.#providerRuntime.selection(role);
+        if(!selection){
+            return false;
+        }
+        if(role==='tts'
+            &&selection.providerId!==this.ttsService){
+            this.#applySpeechPreferenceTuple(
+                this.#tupleFromSpeechProviderRoutes(this.#currentSpeechRoutes())
+            );
+            this.#releaseInactiveBuiltInSpeechProviders({
+                stt:this.sttService,
+                tts:selection.providerId
+            });
+            return true;
+        }
+        if(role==='stt'
+            &&selection.providerId!==this.sttService){
+            this.#applySpeechPreferenceTuple(
+                this.#tupleFromSpeechProviderRoutes(this.#currentSpeechRoutes())
+            );
+            this.#releaseInactiveBuiltInSpeechProviders({
+                stt:selection.providerId,
+                tts:this.ttsService
+            });
+            return true;
+        }
+        return false;
+    }
+
     #assertServiceConfigured(service=this.llmService,role='llm'){
         if(this.#usesProviderRuntime(role,service)){
+            this.#syncSpeechPreferenceFromProviderRuntime(role);
+            const activeService=role==='llm'
+                ?this.llmService
+                :this.#builtInSpeechService(role);
             const internal=role==='llm'
                 ?this.#builtInLLMSelection(false)
                 :this.#builtInSpeechSelection(role,false);
@@ -2508,6 +2991,11 @@ class AI {
                     ?this.#builtInLLMCapability(internal.providerId)
                     :this.#builtInSpeechCapability(role,internal.providerId));
             if(!internalAvailable){
+                if(role==='tts'
+                    &&internal?.providerId==='LOCAL_SPEACH'
+                    &&this.#hasRegisteredCloudSpeechProvider('tts')){
+                    return true;
+                }
                 const inspection=role==='llm'
                     ?this.#builtInLLMInspection(internal.providerId,internal)
                     :this.#builtInSpeechInspection(
@@ -2535,6 +3023,9 @@ class AI {
         }
         if(service==='LOCAL_SPEACH'){
             if(this.#nativeSpeech(service,role)){
+                return true;
+            }
+            if(role==='tts'&&this.#hasRegisteredCloudSpeechProvider('tts')){
                 return true;
             }
 
@@ -4101,7 +4592,13 @@ class AI {
                     const preservesNewerActivation=speechConfiguration
                         &&runtime.#speechActivation?.configuration
                         &&runtime.#speechActivation.generation>speechConfiguration.generation;
-                    if(role==='tts'&&!hydratesPendingSelection&&!preservesNewerActivation){
+                    const uncapsDefaultLocalSpeech=Boolean(
+                        speechConfiguration
+                        &&runtime.#speechActivation?.configuration===speechConfiguration
+                        &&priorSelection?.providerId==='LOCAL_SPEACH'
+                        &&!runtime.#nativeSpeech('LOCAL_SPEACH','tts')
+                    );
+                    if(role==='tts'&&!hydratesPendingSelection&&!preservesNewerActivation&&!uncapsDefaultLocalSpeech){
                         runtime.#invalidateSpeechControl();
                     }
                     await runtime.#unloadSpeechProviderRolesForTransition(
@@ -4608,9 +5105,13 @@ class AI {
         this.#speechActivation=activation;
         activation.promise=Promise.resolve().then(async function activateRequestedSpeech(){
             try{
-                if(configuration){
+                const activeConfiguration=configuration||runtime.#speechProviderConfiguration;
+                if(activeConfiguration){
+                    if(!activation.configuration){
+                        activation.configuration=activeConfiguration;
+                    }
                     const configured=await runtime.#waitForSpeechOperation(
-                        configuration.promise,activation.controller.signal
+                        activeConfiguration.promise,activation.controller.signal
                     );
                     activation.controller.signal.throwIfAborted();
                     if(!configured)return false;
@@ -4630,6 +5131,7 @@ class AI {
                 activation.controller.signal.throwIfAborted();
                 await runtime.#providerRuntime.setSpeechMuted(false, {signal: activation.controller.signal});
                 if(runtime.#speechActivation!==activation)return false;
+                runtime.#syncSpeechPreferenceFromProviderRuntime('tts');
                 const status=runtime.#providerRuntime.status('tts');
                 runtime.muted=status.state!=='ready'||status.loaded!==true;
                 return !runtime.muted;
@@ -5054,7 +5556,7 @@ class AI {
         return is.string(content)?content:completion;
     }
 
-    #requestBuiltInLLMChat(payload = {}, signal = null, onRetry = null) {
+    #requestBuiltInLLMChat(payload = {}, signal = null, onRetry = null, retry = undefined, refreshApiKey = null) {
         const parallelToolCalls=payload.parallelToolCalls!==undefined
             ?payload.parallelToolCalls
             :payload.parallel_tool_calls;
@@ -5071,11 +5573,21 @@ class AI {
             payload.reasoningEffort,
             onRetry,
             payload.model,
-            payload.temperature
+            payload.temperature,
+            {
+                retry,
+                refreshApiKey,
+                requireToolMessage:payload.requireToolMessage,
+                toolMessageFallback:payload.toolMessageFallback,
+                guardTrailingAssistantTurn:payload.guardTrailingAssistantTurn,
+                allowTrailingAssistantTurn:payload.allowTrailingAssistantTurn,
+                trailingAssistantTurn:payload.trailingAssistantTurn,
+                continuationPrompt:payload.continuationPrompt
+            }
         );
     }
 
-    #requestBuiltInLLMStream(payload = {}, bridge, observeToolText = null, onRetry = null) {
+    #requestBuiltInLLMStream(payload = {}, bridge, observeToolText = null, onRetry = null, retry = undefined, refreshApiKey = null) {
         const parallelToolCalls=payload.parallelToolCalls!==undefined
             ?payload.parallelToolCalls
             :payload.parallel_tool_calls;
@@ -5104,7 +5616,17 @@ class AI {
             observeToolText,
             onRetry,
             payload.model,
-            payload.temperature
+            payload.temperature,
+            {
+                retry,
+                refreshApiKey,
+                requireToolMessage:payload.requireToolMessage,
+                toolMessageFallback:payload.toolMessageFallback,
+                guardTrailingAssistantTurn:payload.guardTrailingAssistantTurn,
+                allowTrailingAssistantTurn:payload.allowTrailingAssistantTurn,
+                trailingAssistantTurn:payload.trailingAssistantTurn,
+                continuationPrompt:payload.continuationPrompt
+            }
         );
     }
 
@@ -5280,9 +5802,22 @@ class AI {
         seed,
         stop,
         templateOptions,
-        reasoningEffort
+        reasoningEffort,
+        requireToolMessage=this.#requireToolMessage,
+        toolMessageFallback=this.#toolMessageFallback,
+        guardTrailingAssistantTurn,
+        allowTrailingAssistantTurn,
+        trailingAssistantTurn,
+        continuationPrompt,
+        refreshApiKey=null,
+        retry=undefined
     }={}){
-        validateAIStructuralRequest(messages,tools,parallelToolCalls);
+        const toolValidationOptions=validateAIStructuralRequest(
+            messages,
+            tools,
+            parallelToolCalls,
+            {requireToolMessage,toolMessageFallback}
+        );
         const observeToolText=createToolTextObserver(
             toolText,
             is.function(onToolText)
@@ -5292,6 +5827,14 @@ class AI {
                 :onToolText,
             {signal}
         );
+        const turnGuardOptions={
+            guardTrailingAssistantTurn,
+            allowTrailingAssistantTurn,
+            trailingAssistantTurn,
+            continuationPrompt
+        };
+        const effectiveRefreshApiKey=refreshApiKey??this.#refreshApiKey;
+        const effectiveRetry=retry!==undefined?retry:this.#retryPolicy;
         const normalizedReasoningEffort=normalizeAIReasoningEffort(
             reasoningEffort===undefined?this.reasoningEffort:reasoningEffort
         );
@@ -5316,6 +5859,12 @@ class AI {
                 tools,
                 toolChoice,
                 ...(parallelToolCalls!==undefined?{parallelToolCalls}:{}),
+                ...(requireToolMessage===true?{requireToolMessage:true}:{}),
+                ...(toolMessageFallback===false?{toolMessageFallback:false}:{}),
+                ...(guardTrailingAssistantTurn!==undefined?{guardTrailingAssistantTurn}:{}),
+                ...(allowTrailingAssistantTurn!==undefined?{allowTrailingAssistantTurn}:{}),
+                ...(trailingAssistantTurn!==undefined?{trailingAssistantTurn}:{}),
+                ...(continuationPrompt!==undefined?{continuationPrompt}:{}),
                 id,
                 seeThinking,
                 ...(maxOutputTokens!==undefined
@@ -5339,6 +5888,13 @@ class AI {
                 if(signal?.aborted){
                     throw normalizeAIRequestAbort();
                 }
+                if(this.llmService==='TWIN'&&!this.twinKey&&is.function(effectiveRefreshApiKey)){
+                    await this.#refreshBuiltInTwinKey({
+                        refreshApiKey:effectiveRefreshApiKey,
+                        signal,
+                        reason:'missing_key'
+                    });
+                }
                 await this.#reportRequest(onRequest,request,id);
                 if(signal?.aborted){
                     throw normalizeAIRequestAbort();
@@ -5351,7 +5907,16 @@ class AI {
                         localOnly,
                         signal
                     },
-                    {observeToolText, onRetry}
+                    {
+                        observeToolText,
+                        onRetry,
+                        ...(effectiveRetry!==undefined&&effectiveRetry!==null
+                            ?{retry:effectiveRetry}
+                            :{}),
+                        ...(effectiveRefreshApiKey
+                            ?{refreshApiKey:effectiveRefreshApiKey}
+                            :{})
+                    }
                 );
                 for await(const chunk of handle){
                     if(signal?.aborted){
@@ -5381,7 +5946,8 @@ class AI {
                     throw normalizeAIRequestAbort();
                 }
                 const structuralToolCalls=normalizeAICompletionToolCalls(
-                    completion
+                    completion,
+                    toolValidationOptions
                 );
                 await onDataResult(completion,id);
                 if(signal?.aborted){
@@ -5439,10 +6005,18 @@ class AI {
                 observeToolText,
                 onRetry,
                 model,
-                temperature
+                temperature,
+                {
+                    ...turnGuardOptions,
+                    requireToolMessage,
+                    toolMessageFallback,
+                    refreshApiKey:effectiveRefreshApiKey,
+                    retry:effectiveRetry
+                }
             );
             const structuralToolCalls=normalizeAICompletionToolCalls(
-                completion
+                completion,
+                toolValidationOptions
             );
             if(signal?.aborted){
                 throw normalizeAIRequestAbort();
@@ -5550,12 +6124,31 @@ class AI {
         observeToolText=null,
         onRetry = null,
         model=this.model,
-        temperature
+        temperature,
+        controlOptions={}
     ){
         let speechTurnCompleted=false;
 
         try{
-            validateAIStructuralRequest(messages,tools,parallel_tool_calls);
+            const effectiveRefreshApiKey=controlOptions.refreshApiKey??this.#refreshApiKey;
+            const effectiveRetry=controlOptions.retry!==undefined
+                ?controlOptions.retry
+                :this.#retryPolicy;
+            const requireToolMessage=controlOptions.requireToolMessage??this.#requireToolMessage;
+            const toolMessageFallback=controlOptions.toolMessageFallback??this.#toolMessageFallback;
+            const toolValidationOptions=validateAIStructuralRequest(
+                messages,
+                tools,
+                parallel_tool_calls,
+                {requireToolMessage,toolMessageFallback}
+            );
+            if(this.llmService==='TWIN'&&!this.twinKey&&is.function(effectiveRefreshApiKey)){
+                await this.#refreshBuiltInTwinKey({
+                    refreshApiKey:effectiveRefreshApiKey,
+                    signal,
+                    reason:'missing_key'
+                });
+            }
             this.#assertServiceConfigured(this.llmService);
             if(signal&&(
                 !is.boolean(signal.aborted)
@@ -5573,9 +6166,11 @@ class AI {
         const normalizedReasoningEffort=normalizeAIReasoningEffort(
             reasoningEffort===undefined?this.reasoningEffort:reasoningEffort
         );
+        const wireMessages=guardTrailingAssistantAIMessages(messages,controlOptions);
+        const wireTools=sanitizeWireAITools(tools);
         const request={
             model,
-            messages:messages, 
+            messages:wireMessages,
             stream:true
         }
 
@@ -5589,8 +6184,8 @@ class AI {
             );
         }
 
-        if(tools.length){
-            request.tools=tools;
+        if(wireTools.length){
+            request.tools=wireTools;
             request.tool_choice=tool_choice;
             if(parallel_tool_calls!==undefined){
                 request.parallel_tool_calls=parallel_tool_calls;
@@ -5779,17 +6374,28 @@ class AI {
             destination:this.url
         });
         const body = JSON.stringify(request);
-        const response=await fetchHTTPResponse(
-            this.url,
-            {
-                method:'POST',
-                credentials,
-                headers:this.#serviceHeaders[this.llmService],
+        const useResilientHTTP=is.function(effectiveRefreshApiKey)
+            ||(effectiveRetry!==undefined&&effectiveRetry!==null);
+        const response=useResilientHTTP
+            ?await this.#fetchBuiltInResilientHTTP({
                 body,
-                ...(signal?{signal}:{})
-            },
-            {onRetry}
-        );
+                signal,
+                onRetry,
+                refreshApiKey:effectiveRefreshApiKey,
+                retry:effectiveRetry,
+                parseJSON:false
+            })
+            :await fetchHTTPResponse(
+                this.url,
+                {
+                    method:'POST',
+                    credentials,
+                    headers:this.#serviceHeaders[this.llmService],
+                    body,
+                    ...(signal?{signal}:{})
+                },
+                {onRetry}
+            );
 
         let sseBuffer='';
         const completeToolCallsByChoice=new Map();
@@ -5825,6 +6431,8 @@ class AI {
                 const toolIndex=toolCall.index??position;
                 const record=streamedToolCalls.get(toolIndex)||{
                     arguments:'',
+                    extra:{},
+                    functionExtra:{},
                     id:'',
                     index:toolIndex,
                     invalidArguments:false,
@@ -5833,6 +6441,13 @@ class AI {
                     name:'',
                     type:''
                 };
+
+                mergeOpaqueAIRecord(record.extra,toolCall,AI_STRUCTURAL_CALL_EXCLUDED_KEYS);
+                mergeOpaqueAIRecord(
+                    record.functionExtra,
+                    toolFunction,
+                    AI_STRUCTURAL_FUNCTION_EXCLUDED_KEYS
+                );
 
                 if(toolCall.id!==undefined){
                     if(!is.string(toolCall.id)||!toolCall.id){
@@ -5893,7 +6508,13 @@ class AI {
                 message:{role:'assistant'}
             };
             for(const [key,value] of Object.entries(choice)){
-                if(key!=='delta'&&key!=='message') record.choice[key]=value;
+                if(key!=='delta'&&key!=='message'){
+                    if(isPlainAIRecord(record.choice[key])&&isPlainAIRecord(value)){
+                        mergeOpaqueAIRecord(record.choice[key],value);
+                    }else{
+                        record.choice[key]=value;
+                    }
+                }
             }
             record.choice.index=choiceIndex;
             const delta=isPlainAIRecord(choice.delta)?choice.delta:null;
@@ -5917,7 +6538,11 @@ class AI {
                         }
                         continue;
                     }
-                    record.message[key]=value;
+                    if(!replaceText&&isPlainAIRecord(record.message[key])&&isPlainAIRecord(value)){
+                        mergeOpaqueAIRecord(record.message[key],value);
+                    }else{
+                        record.message[key]=value;
+                    }
                 }
             }
             if(!is.string(record.message.role)||!record.message.role){
@@ -5993,8 +6618,9 @@ class AI {
                     completeToolCallsByChoice.set(
                         choiceIndex,
                         normalizeAIStreamToolCallObservation(
-                            {message:{tool_calls:choiceMessage.tool_calls}},
-                            `AI stream choice ${choicePosition+1} terminal message`
+                            {message:{...choiceMessage,tool_calls:choiceMessage.tool_calls}},
+                            `AI stream choice ${choicePosition+1} terminal message`,
+                            toolValidationOptions
                         )
                     );
                 }
@@ -6148,18 +6774,22 @@ class AI {
                         );
                     }
                     return {
+                        ...toolCall.extra,
                         id:toolCall.id,
                         type:toolCall.type,
                         function:{
+                            ...toolCall.functionExtra,
                             name:toolCall.name,
                             arguments:toolCall.arguments
                         }
                     };
                 }
             );
+            const choiceRecord=streamedChoicesByIndex.get(choiceIndex);
             const streamedCalls=normalizeAIStreamToolCallObservation(
-                    {message:{tool_calls:rawToolCalls}},
-                    `AI stream choice ${choiceIndex}`
+                    {message:{...(choiceRecord?.message??{}),tool_calls:rawToolCalls}},
+                    `AI stream choice ${choiceIndex}`,
+                    toolValidationOptions
                 );
             const completeCalls=completeToolCallsByChoice.get(choiceIndex);
             if(completeCalls!==undefined){
@@ -6231,7 +6861,7 @@ class AI {
             model:Object.hasOwn(streamMetadata,'model')?streamMetadata.model:model,
             choices:completionChoices
         };
-        const terminalToolCalls=normalizeAICompletionToolCalls(completion);
+        const terminalToolCalls=normalizeAICompletionToolCalls(completion,toolValidationOptions);
         assertAIStreamToolCallCorrelation(
             structuralToolCalls,
             terminalToolCalls,
@@ -6295,9 +6925,30 @@ class AI {
         seed,
         stop,
         templateOptions,
-        reasoningEffort
+        reasoningEffort,
+        requireToolMessage=this.#requireToolMessage,
+        toolMessageFallback=this.#toolMessageFallback,
+        guardTrailingAssistantTurn,
+        allowTrailingAssistantTurn,
+        trailingAssistantTurn,
+        continuationPrompt,
+        refreshApiKey=null,
+        retry=undefined
     }={}){
-        validateAIStructuralRequest(messages,tools,parallelToolCalls);
+        const toolValidationOptions=validateAIStructuralRequest(
+            messages,
+            tools,
+            parallelToolCalls,
+            {requireToolMessage,toolMessageFallback}
+        );
+        const turnGuardOptions={
+            guardTrailingAssistantTurn,
+            allowTrailingAssistantTurn,
+            trailingAssistantTurn,
+            continuationPrompt
+        };
+        const effectiveRefreshApiKey=refreshApiKey??this.#refreshApiKey;
+        const effectiveRetry=retry!==undefined?retry:this.#retryPolicy;
         const normalizedReasoningEffort=normalizeAIReasoningEffort(
             reasoningEffort===undefined?this.reasoningEffort:reasoningEffort
         );
@@ -6315,6 +6966,13 @@ class AI {
             if(signal?.aborted){
                 throw normalizeAIRequestAbort();
             }
+            if(this.llmService==='TWIN'&&!this.twinKey&&is.function(effectiveRefreshApiKey)){
+                await this.#refreshBuiltInTwinKey({
+                    refreshApiKey:effectiveRefreshApiKey,
+                    signal,
+                    reason:'missing_key'
+                });
+            }
             const request={
                 messages,
                 ...(model!==undefined?{model}:{}),
@@ -6322,6 +6980,12 @@ class AI {
                 tools,
                 toolChoice,
                 ...(parallelToolCalls!==undefined?{parallelToolCalls}:{}),
+                ...(requireToolMessage===true?{requireToolMessage:true}:{}),
+                ...(toolMessageFallback===false?{toolMessageFallback:false}:{}),
+                ...(guardTrailingAssistantTurn!==undefined?{guardTrailingAssistantTurn}:{}),
+                ...(allowTrailingAssistantTurn!==undefined?{allowTrailingAssistantTurn}:{}),
+                ...(trailingAssistantTurn!==undefined?{trailingAssistantTurn}:{}),
+                ...(continuationPrompt!==undefined?{continuationPrompt}:{}),
                 id,
                 ...(maxOutputTokens!==undefined
                     ?{maxTokens:maxOutputTokens}
@@ -6350,12 +7014,20 @@ class AI {
                     localOnly,
                     signal
                 },
-                {onRetry}
+                {
+                    onRetry,
+                    ...(effectiveRetry!==undefined&&effectiveRetry!==null
+                        ?{retry:effectiveRetry}
+                        :{}),
+                    ...(effectiveRefreshApiKey
+                        ?{refreshApiKey:effectiveRefreshApiKey}
+                        :{})
+                }
             );
             if(signal?.aborted){
                 throw normalizeAIRequestAbort();
             }
-            normalizeAICompletionToolCalls(response);
+            normalizeAICompletionToolCalls(response,toolValidationOptions);
             await onResponse(response,id,false);
             if(signal?.aborted){
                 throw normalizeAIRequestAbort();
@@ -6376,7 +7048,14 @@ class AI {
             normalizedReasoningEffort,
             onRetry,
             model,
-            temperature
+            temperature,
+            {
+                ...turnGuardOptions,
+                requireToolMessage,
+                toolMessageFallback,
+                refreshApiKey:effectiveRefreshApiKey,
+                retry:effectiveRetry
+            }
         );
     }
 
@@ -6432,9 +7111,28 @@ class AI {
         reasoningEffort,
         onRetry = null,
         model=this.model,
-        temperature
+        temperature,
+        controlOptions={}
     ){
-        validateAIStructuralRequest(messages,tools,parallel_tool_calls);
+        const effectiveRefreshApiKey=controlOptions.refreshApiKey??this.#refreshApiKey;
+        const effectiveRetry=controlOptions.retry!==undefined
+            ?controlOptions.retry
+            :this.#retryPolicy;
+        const requireToolMessage=controlOptions.requireToolMessage??this.#requireToolMessage;
+        const toolMessageFallback=controlOptions.toolMessageFallback??this.#toolMessageFallback;
+        const toolValidationOptions=validateAIStructuralRequest(
+            messages,
+            tools,
+            parallel_tool_calls,
+            {requireToolMessage,toolMessageFallback}
+        );
+        if(this.llmService==='TWIN'&&!this.twinKey&&is.function(effectiveRefreshApiKey)){
+            await this.#refreshBuiltInTwinKey({
+                refreshApiKey:effectiveRefreshApiKey,
+                signal,
+                reason:'missing_key'
+            });
+        }
         this.#assertServiceConfigured(this.llmService);
         if(signal&&(
             !is.boolean(signal.aborted)
@@ -6450,9 +7148,11 @@ class AI {
         const normalizedReasoningEffort=normalizeAIReasoningEffort(
             reasoningEffort===undefined?this.reasoningEffort:reasoningEffort
         );
+        const wireMessages=guardTrailingAssistantAIMessages(messages,controlOptions);
+        const wireTools=sanitizeWireAITools(tools);
         const request={
             model,
-            messages:messages, 
+            messages:wireMessages,
             stream:false
         }
 
@@ -6466,8 +7166,8 @@ class AI {
             );
         }
 
-        if(tools.length){
-            request.tools=tools;
+        if(wireTools.length){
+            request.tools=wireTools;
             request.tool_choice=tool_choice;
             if(parallel_tool_calls!==undefined){
                 request.parallel_tool_calls=parallel_tool_calls;
@@ -6546,22 +7246,33 @@ class AI {
             destination:this.url
         });
         const body = JSON.stringify(request);
-        const responseJSON=await fetchJSONResponse(
-            this.url,
-            {
-                method:'POST',
-                credentials,
-                headers:this.#serviceHeaders[this.llmService],
+        const useResilientHTTP=is.function(effectiveRefreshApiKey)
+            ||(effectiveRetry!==undefined&&effectiveRetry!==null);
+        const responseJSON=useResilientHTTP
+            ?await this.#fetchBuiltInResilientHTTP({
                 body,
-                ...(signal?{signal}:{})
-            },
-            {onRetry}
-        );
+                signal,
+                onRetry,
+                refreshApiKey:effectiveRefreshApiKey,
+                retry:effectiveRetry,
+                parseJSON:true
+            })
+            :await fetchJSONResponse(
+                this.url,
+                {
+                    method:'POST',
+                    credentials,
+                    headers:this.#serviceHeaders[this.llmService],
+                    body,
+                    ...(signal?{signal}:{})
+                },
+                {onRetry}
+            );
 
         if(signal?.aborted){
             throw normalizeAIRequestAbort();
         }
-        normalizeAICompletionToolCalls(responseJSON);
+        normalizeAICompletionToolCalls(responseJSON,toolValidationOptions);
         await responseHandler(responseJSON,id,false);
         return responseJSON;
     }
