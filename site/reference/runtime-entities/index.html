@@ -110,7 +110,7 @@ npm applications; entity inputs and behavior are the same.</p>
 <tr>
 <td><code>Theme.js</code></td>
 <td>five exports</td>
-<td>Semantic theme tokens, conversion, serialization, and DOM application.</td>
+<td>Semantic theme tokens, WCAG AA contrast helper (<code>ensureReadableColor</code>), conversion, serialization, and DOM application.</td>
 <td>Values cross-host; apply/clear need DOM; normalized/mixed.</td>
 </tr>
 <tr>
@@ -298,13 +298,17 @@ console.log(TerminalSession.shell(&#39;auto&#39;));
 </code></pre></div>
 <h2 id="themejs">Theme.js</h2>
 <h3 id="overview-11">Overview</h3>
-<p>Owns the shared light/dark semantic token sets, color conversion, JSON
-projection, DOM application, and clearing. Token work is cross-host; <code>apply()</code>
-and <code>clear()</code> require a document root.</p>
+<p>Owns the shared light/dark semantic token sets, WCAG AA contrast adjustment
+(<code>Theme.ensureReadableColor</code>, <code>Theme.contrastRatio</code>, <code>Theme.relativeLuminance</code>,
+<code>Theme.parseColor</code>), semantic chat-bubble extended tokens (<code>Theme.extendedTokens</code>,
+<code>Theme.ownedProperties</code>), color conversion, JSON projection, DOM application,
+and clearing. Color math and token work are cross-host; <code>apply()</code> and <code>clear()</code>
+require a document root.</p>
 <h3 id="example-11">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import Theme, {arcaneDarkThemeTokens} from &#39;/arcane/entities/Theme.js&#39;;
 
-const theme = new Theme({name: &#39;example&#39;, tokens: arcaneDarkThemeTokens});
+const theme = new Theme({name: &#39;example&#39;, tokens: arcaneDarkThemeTokens, ensureContrast: true});
+console.log(Theme.ensureReadableColor(&#39;rgb(160, 170, 190)&#39;, &#39;rgb(255, 255, 255)&#39;));
 console.log(theme.toJSON());
 </code></pre></div>
 <h2 id="userjs">User.js</h2>

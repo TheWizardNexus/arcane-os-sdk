@@ -448,7 +448,7 @@
       "contractCounts": {
         "exports": 6,
         "reviewedCallables": 27,
-        "publicMembers": 34,
+        "publicMembers": 36,
         "literalCustomEvents": 0,
         "directCodedFailures": 0,
         "exportedErrorSubclasses": 0
@@ -493,7 +493,7 @@
       "contractCounts": {
         "exports": 9,
         "reviewedCallables": 23,
-        "publicMembers": 45,
+        "publicMembers": 53,
         "literalCustomEvents": 0,
         "directCodedFailures": 33,
         "exportedErrorSubclasses": 0
@@ -1123,7 +1123,7 @@
       "contractCounts": {
         "exports": 7,
         "reviewedCallables": 0,
-        "publicMembers": 13,
+        "publicMembers": 17,
         "literalCustomEvents": 0,
         "directCodedFailures": 0,
         "exportedErrorSubclasses": 0
@@ -1661,8 +1661,8 @@
       "kind": "runtime-module",
       "moduleClassification": "public-first-party",
       "contractCounts": {
-        "exports": 4,
-        "reviewedCallables": 1,
+        "exports": 9,
+        "reviewedCallables": 6,
         "publicMembers": 0,
         "literalCustomEvents": 0,
         "directCodedFailures": 0,
@@ -1676,9 +1676,9 @@
       "kind": "runtime-module",
       "moduleClassification": "public-first-party",
       "contractCounts": {
-        "exports": 3,
+        "exports": 8,
         "reviewedCallables": 2,
-        "publicMembers": 12,
+        "publicMembers": 21,
         "literalCustomEvents": 0,
         "directCodedFailures": 0,
         "exportedErrorSubclasses": 0
@@ -1725,7 +1725,7 @@
         "reviewedCallables": 3,
         "publicMembers": 0,
         "literalCustomEvents": 0,
-        "directCodedFailures": 1,
+        "directCodedFailures": 0,
         "exportedErrorSubclasses": 0
       }
     },

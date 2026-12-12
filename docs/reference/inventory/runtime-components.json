@@ -173,6 +173,7 @@
         "printTitle",
         "languageChanged()",
         "requestAIActivation()",
+        "onBargeIn",
         "destroy()"
       ],
       "events": [
@@ -189,9 +190,13 @@
         "chat-ai-activation-request",
         "chat-ai-activation-error",
         "chat-speech-synthesis-error",
+        "chat-barge-in",
         "conversation-timebox-error"
       ],
-      "slots": [],
+      "slots": [
+        "waveform",
+        "composer-actions"
+      ],
       "dependencies": [
         "MD.js",
         "MarkdownMedia.js",
@@ -257,9 +262,14 @@
     {
       "file": "runtime/arcane/components/data-maintenance.html",
       "name": "data-maintenance.html",
-      "purpose": "Runs destructive cleanup of empty chats and memories inside the current app data scope.",
+      "purpose": "Runs destructive cleanup of empty chats and memories plus registered application maintenance tasks inside the current app data scope.",
       "methods": [
         "open()",
+        "configure()",
+        "registerTask()",
+        "unregisterTask()",
+        "listTasks()",
+        "runMaintenance()",
         "destroy()"
       ],
       "events": [
@@ -575,7 +585,7 @@
     {
       "file": "runtime/arcane/components/modal.html",
       "name": "modal.html",
-      "purpose": "Generic modal with population, open/close, actions, and sequential task execution.",
+      "purpose": "Generic modal with ~150ms opacity enter/exit transitions, population, open/close, actions, and sequential task execution.",
       "methods": [
         "populate()",
         "open()",
@@ -807,6 +817,7 @@
         "setMuted()",
         "reportTTSError()",
         "requestSTTActivation()",
+        "onBargeIn",
         "destroy()",
         "availability",
         "muted",
@@ -824,6 +835,7 @@
         "speech-microphone-unavailable",
         "speech-stt-activation-request",
         "speech-stt-activation-error",
+        "speech-barge-in",
         "speech-tts-lifecycle-error",
         "speech-synthesis-error"
       ],

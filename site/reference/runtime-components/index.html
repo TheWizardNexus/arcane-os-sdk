@@ -124,9 +124,9 @@ snapshot remains owned until the browser&#39;s <code>afterprint</code> event.</p
 </tr>
 <tr>
 <td><a href="#chathtml"><code>chat.html</code></a></td>
-<td>Shared chat, visible selected-model activation request, file upload, streaming, structural tool settlement, speech, language, availability, and conversation-timebox surface.</td>
-<td><code>streamMessage()</code><br><code>setMessageProgress()</code><br><code>setAIAvailability()</code><br><code>setInitialSpeechMuted()</code><br><code>setConversationComplete()</code><br><code>bindConversationTimebox()</code><br><code>bindSession()</code><br><code>submitMessage()</code><br><code>submitToolResult()</code><br><code>submitToolResults()</code><br><code>sendMessage()</code><br><code>appendDraft()</code><br><code>print()</code><br><code>languageChanged()</code><br><code>requestAIActivation()</code><br><code>destroy()</code></td>
-<td><code>chat-ready</code><br><code>chat-session-bound</code><br><code>chat-session-message</code><br><code>chat-session-error</code><br><code>chat-send-message</code><br><code>chat-send-error</code><br><code>chat-file-uploaded</code><br><code>chat-file-upload-error</code><br><code>chat-language-changed</code><br><code>chat-language-change-error</code><br><code>chat-ai-activation-request</code><br><code>chat-ai-activation-error</code><br><code>chat-speech-synthesis-error</code><br><code>conversation-timebox-error</code></td>
+<td>Shared chat, visible selected-model activation request, file upload, streaming, structural tool settlement, speech, language, availability, barge-in hook, composer slots, and conversation-timebox surface.</td>
+<td><code>streamMessage()</code><br><code>setMessageProgress()</code><br><code>setAIAvailability()</code><br><code>setInitialSpeechMuted()</code><br><code>setConversationComplete()</code><br><code>bindConversationTimebox()</code><br><code>bindSession()</code><br><code>submitMessage()</code><br><code>submitToolResult()</code><br><code>submitToolResults()</code><br><code>sendMessage()</code><br><code>appendDraft()</code><br><code>print()</code><br><code>languageChanged()</code><br><code>requestAIActivation()</code><br><code>onBargeIn</code><br><code>destroy()</code></td>
+<td><code>chat-ready</code><br><code>chat-session-bound</code><br><code>chat-session-message</code><br><code>chat-session-error</code><br><code>chat-send-message</code><br><code>chat-send-error</code><br><code>chat-file-uploaded</code><br><code>chat-file-upload-error</code><br><code>chat-language-changed</code><br><code>chat-language-change-error</code><br><code>chat-ai-activation-request</code><br><code>chat-ai-activation-error</code><br><code>chat-speech-synthesis-error</code><br><code>chat-barge-in</code><br><code>conversation-timebox-error</code></td>
 <td>UI/runtime state, explicit user activation intent, and honest structural-call settlement normalized; AI/storage/media behavior mixed</td>
 </tr>
 <tr>
@@ -145,8 +145,8 @@ snapshot remains owned until the browser&#39;s <code>afterprint</code> event.</p
 </tr>
 <tr>
 <td><a href="#data-maintenancehtml"><code>data-maintenance.html</code></a></td>
-<td>Runs destructive cleanup of empty chats and memories inside the current app data scope.</td>
-<td><code>open()</code><br><code>destroy()</code></td>
+<td>Runs destructive cleanup of empty chats and memories plus registered application maintenance tasks inside the current app data scope.</td>
+<td><code>open()</code><br><code>configure()</code><br><code>registerTask()</code><br><code>unregisterTask()</code><br><code>listTasks()</code><br><code>runMaintenance()</code><br><code>destroy()</code></td>
 <td><code>data-maintenance-ready</code><br><code>data-maintenance-complete</code></td>
 <td>Normalized counts; DBOPFS failures mixed</td>
 </tr>
@@ -236,7 +236,7 @@ snapshot remains owned until the browser&#39;s <code>afterprint</code> event.</p
 </tr>
 <tr>
 <td><a href="#modalhtml"><code>modal.html</code></a></td>
-<td>Generic modal with population, configurable user dismissal, actions, and concurrent task execution.</td>
+<td>Generic modal with ~150ms opacity enter/exit transitions, population, configurable user dismissal, actions, and concurrent task execution.</td>
 <td><code>configure()</code><br><code>populate()</code><br><code>open()</code><br><code>close()</code><br><code>runTasks()</code><br><code>destroy()</code><br><code>running</code><br><code>opened</code></td>
 <td><code>modal-ready</code><br><code>modal-opened</code><br><code>modal-closed</code><br><code>modal-action</code></td>
 <td>Modal state normalized; injected task results mixed</td>
@@ -299,9 +299,9 @@ snapshot remains owned until the browser&#39;s <code>afterprint</code> event.</p
 </tr>
 <tr>
 <td><a href="#speechhtml"><code>speech.html</code></a></td>
-<td>Coordinates explicit STT activation, speech controls, transcription completion, mute state, and microphone availability.</td>
-<td><code>configure()</code><br><code>setMuted()</code><br><code>reportTTSError()</code><br><code>requestSTTActivation()</code><br><code>destroy()</code><br><code>availability</code><br><code>muted</code><br><code>initialMuted</code><br><code>recognitionLanguage</code><br><code>displayTranscription</code><br><code>componentReady</code></td>
-<td><code>speech-ready</code><br><code>speech-transcription-progress</code><br><code>speech-transcription-complete</code><br><code>speech-transcription-error</code><br><code>speech-transcription-cancelled</code><br><code>speech-microphone-unavailable</code><br><code>speech-stt-activation-request</code><br><code>speech-stt-activation-error</code><br><code>speech-tts-lifecycle-error</code><br><code>speech-synthesis-error</code></td>
+<td>Coordinates explicit STT activation, speech controls, transcription completion, push-to-talk barge-in interruption, mute state, and microphone availability.</td>
+<td><code>configure()</code><br><code>setMuted()</code><br><code>reportTTSError()</code><br><code>requestSTTActivation()</code><br><code>onBargeIn</code><br><code>destroy()</code><br><code>availability</code><br><code>muted</code><br><code>initialMuted</code><br><code>recognitionLanguage</code><br><code>displayTranscription</code><br><code>componentReady</code></td>
+<td><code>speech-ready</code><br><code>speech-transcription-progress</code><br><code>speech-transcription-complete</code><br><code>speech-transcription-error</code><br><code>speech-transcription-cancelled</code><br><code>speech-microphone-unavailable</code><br><code>speech-stt-activation-request</code><br><code>speech-stt-activation-error</code><br><code>speech-barge-in</code><br><code>speech-tts-lifecycle-error</code><br><code>speech-synthesis-error</code></td>
 <td>Sticky runtime speech readiness, explicit STT activation, request cancellation, TTS mute lifecycle intent, and exact TTS operation failures normalized; provider/model authority remains external</td>
 </tr>
 <tr>
@@ -516,7 +516,17 @@ speech, language, availability, and conversation-timebox surface.</p>
 <code>languageChanged()</code>, <code>requestAIActivation()</code>, <code>session</code>, <code>sessionStatus</code>,
 <code>pendingTool</code>, <code>pendingTools</code>, <code>pendingToolCall</code>, <code>pendingToolCalls</code>, <code>modelName</code>,
 <code>transcriptionMode</code>, <code>recognitionLanguage</code>, <code>appendDraft()</code>, <code>print()</code>,
-<code>printTitle</code>, and <code>destroy()</code>.</p>
+<code>printTitle</code>, <code>onBargeIn</code>, and <code>destroy()</code>.</p>
+<p>Chat exposes explicit semantic bubble custom properties natively inside its
+Shadow DOM (<code>--chat-user-bubble-bg</code>, <code>--chat-user-bubble-text</code>,
+<code>--chat-user-bubble-border</code>, <code>--chat-user-name-color</code>, <code>--chat-user-time-color</code>,
+<code>--chat-ai-bubble-bg</code>, <code>--chat-ai-bubble-text</code>, <code>--chat-ai-bubble-border</code>,
+<code>--chat-ai-name-color</code>, and <code>--chat-ai-time-color</code>), and lays out the composer
+full-width above a non-shifting bottom action bar hosting the integrated Speech
+component (<code>data-placement=&quot;composer&quot;</code>), optional <code>&lt;slot name=&quot;waveform&quot;&gt;</code>,
+<code>&lt;slot name=&quot;composer-actions&quot;&gt;</code>, upload, and send buttons. Pressing
+push-to-talk emits <code>speech-barge-in</code> / <code>chat-barge-in</code>, invokes <code>onBargeIn</code>, and
+immediately interrupts active TTS playback (<code>stopAudio()</code>) unless canceled.</p>
 <p><code>sendMessage(text)</code> and <code>languageChanged(text)</code> are host-overridable async
 extension callbacks. The component installs warning-only defaults when the host
 does not supply them; applications may instead consume the corresponding
@@ -768,8 +778,9 @@ existing behavior.</p>
 <code>chat-session-error</code>, <code>chat-send-message</code>, <code>chat-send-error</code>,
 <code>chat-file-uploaded</code>, <code>chat-file-upload-error</code>, <code>chat-language-changed</code>,
 <code>chat-language-change-error</code>, <code>chat-ai-activation-request</code>,
-<code>chat-ai-activation-error</code>, <code>chat-speech-synthesis-error</code>, and
+<code>chat-ai-activation-error</code>, <code>chat-speech-synthesis-error</code>, <code>chat-barge-in</code>, and
 <code>conversation-timebox-error</code>.</p>
+<p>Slots: <code>waveform</code>, <code>composer-actions</code>.</p>
 <p>All chat operation ids have the form
 <code>&lt;component-instance-id&gt;:&lt;kind&gt;:&lt;sequence&gt;</code>. The stable public reasons are
 <code>chat-ready</code>, <code>message-submission-requested</code>,
@@ -841,9 +852,16 @@ bound app&#39;s capabilities. <a href="../protocols/">Deep protocol details</a>.
 </code></pre></div>
 <h2 id="data-maintenancehtml">data-maintenance.html</h2>
 <h3 id="overview-8">Overview</h3>
-<p>Runs destructive cleanup of empty chats and memories inside the current app data scope.</p>
+<p>Runs destructive cleanup of empty chats and memories plus registered
+application maintenance tasks inside the current app data scope.</p>
 <h3 id="public-surface-8">Public surface</h3>
-<p>Methods/properties: <code>open()</code>, <code>destroy()</code>.</p>
+<p>Methods/properties: <code>open()</code>, <code>configure(options)</code>, <code>registerTask(definition)</code>,
+<code>unregisterTask(id)</code>, <code>listTasks()</code>, <code>runMaintenance()</code>, and <code>destroy()</code>.</p>
+<p><code>registerTask({id?, label, description?, run})</code> (or <code>(label, fn)</code>) adds an
+application-owned maintenance task that renders inside the Maintenance modal,
+executes sequentially as part of the maintenance run, and reports unified
+status lines in the modal status element and <code>data-maintenance-complete</code> event.
+Returns a cleanup callback that unregisters that task.</p>
 <p>Events: <code>data-maintenance-ready</code>, <code>data-maintenance-complete</code>.</p>
 <p>Shared dependencies: <a href="../runtime-modules/#datamaintenancejs"><code>DataMaintenance.js</code></a>, <a href="../runtime-modules/#waitforcomponentjs"><code>WaitForComponent.js</code></a>.</p>
 <h3 id="availability-and-normalization-8">Availability and normalization</h3>
@@ -1365,6 +1383,7 @@ failure is logged without rejecting the task. Existing zero-argument task
 functions remain supported, results retain <code>Promise.allSettled</code> order, and
 destruction does not cancel the application-owned work. Progress is transient
 display content, never a task result or conversation record.</p>
+<p><code>close()</code> waits for the modal&#39;s ~150ms CSS opacity exit transition (<code>--arcane-modal-transition-ms</code>) before closing the underlying dialog or removing <code>data-once</code> hosts, completing immediately when <code>prefers-reduced-motion: reduce</code> or <code>data-reduce-motion=&quot;true&quot;</code> is active, and cancelling cleanly if reopened before exit finishes.</p>
 <p>Events: <code>modal-ready</code>, <code>modal-opened</code>, <code>modal-closed</code>, <code>modal-action</code>.</p>
 <p>Slots: <code>header</code>, <code>body</code>, <code>footer</code>.</p>
 <h3 id="availability-and-normalization-21">Availability and normalization</h3>
@@ -1596,13 +1615,16 @@ completion, mute state, and microphone availability.</p>
 <h3 id="public-surface-30">Public surface</h3>
 <p>Methods/properties: <code>configure()</code>, <code>setMuted()</code>,
 <code>reportTTSError(error,boundary=&#39;synthesis&#39;)</code>, <code>requestSTTActivation()</code>,
-<code>destroy()</code>, <code>availability</code>, <code>muted</code>, <code>initialMuted</code>, <code>recognitionLanguage</code>,
-<code>displayTranscription</code>, and <code>componentReady</code>. The two new properties may also
-be supplied through <code>configure()</code>.</p>
+<code>onBargeIn</code>, <code>destroy()</code>, <code>availability</code>, <code>muted</code>, <code>initialMuted</code>, <code>recognitionLanguage</code>,
+<code>displayTranscription</code>, and <code>componentReady</code>. The properties may also
+be supplied through <code>configure()</code>. When <code>data-placement=&quot;composer&quot;</code> is set,
+the Speech control renders flat composer-bar actions with stable non-shifting
+button geometry; pressing push-to-talk emits <code>speech-barge-in</code>, invokes
+<code>onBargeIn</code>, and interrupts active TTS via <code>stopAudio()</code> without muting.</p>
 <p>Events: <code>speech-ready</code>, <code>speech-transcription-progress</code>, <code>speech-transcription-complete</code>,
 <code>speech-transcription-error</code>, <code>speech-transcription-cancelled</code>,
 <code>speech-microphone-unavailable</code>, <code>speech-stt-activation-request</code>,
-<code>speech-stt-activation-error</code>, <code>speech-tts-lifecycle-error</code>, and
+<code>speech-stt-activation-error</code>, <code>speech-barge-in</code>, <code>speech-tts-lifecycle-error</code>, and
 <code>speech-synthesis-error</code>.</p>
 <p>Shared dependencies: <a href="../runtime-modules/#aijs"><code>AI.js</code></a>,
 <a href="../runtime-modules/#airuntimestatejs"><code>AIRuntimeState.js</code></a>,

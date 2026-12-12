@@ -81,7 +81,15 @@
         seed,
         stop,
         templateOptions,
-        reasoningEffort
+        reasoningEffort,
+        requireToolMessage=&lt;internal default&gt;,
+        toolMessageFallback=&lt;internal default&gt;,
+        guardTrailingAssistantTurn,
+        allowTrailingAssistantTurn,
+        trailingAssistantTurn,
+        continuationPrompt,
+        refreshApiKey=null,
+        retry=undefined
     }={})</code></td><td><code>{
         messages=[],
         model,
@@ -114,7 +122,15 @@
         seed,
         stop,
         templateOptions,
-        reasoningEffort
+        reasoningEffort,
+        requireToolMessage=&lt;internal default&gt;,
+        toolMessageFallback=&lt;internal default&gt;,
+        guardTrailingAssistantTurn,
+        allowTrailingAssistantTurn,
+        trailingAssistantTurn,
+        continuationPrompt,
+        refreshApiKey=null,
+        retry=undefined
     }={}</code></td></tr><tr><td><code>AI.streamMessage</code></td><td>public-member</td><td><code>async streamMessage(
         messages=[],
         streamHandler=function ignoreStreamChunk(){},
@@ -170,7 +186,15 @@
         seed,
         stop,
         templateOptions,
-        reasoningEffort
+        reasoningEffort,
+        requireToolMessage=&lt;internal default&gt;,
+        toolMessageFallback=&lt;internal default&gt;,
+        guardTrailingAssistantTurn,
+        allowTrailingAssistantTurn,
+        trailingAssistantTurn,
+        continuationPrompt,
+        refreshApiKey=null,
+        retry=undefined
     }={})</code></td><td><code>{
         messages=[],
         model,
@@ -194,7 +218,15 @@
         seed,
         stop,
         templateOptions,
-        reasoningEffort
+        reasoningEffort,
+        requireToolMessage=&lt;internal default&gt;,
+        toolMessageFallback=&lt;internal default&gt;,
+        guardTrailingAssistantTurn,
+        allowTrailingAssistantTurn,
+        trailingAssistantTurn,
+        continuationPrompt,
+        refreshApiKey=null,
+        retry=undefined
     }={}</code></td></tr><tr><td><code>AI.fetch</code></td><td>public-member</td><td><code>async fetch(
         messages=[],
         responseHandler=function ignoreFetchResponse(){},
@@ -249,7 +281,7 @@
         model=&#39;&#39;,
         modelTTS=&#39;&#39;,
         modelSTT=&#39;&#39;
-    </code></td></tr><tr><td><code>AI.ready</code></td><td>field</td><td><code>ready=false;</code></td><td>—</td></tr><tr><td><code>AI.muted</code></td><td>field</td><td><code>muted=true;</code></td><td>—</td></tr><tr><td><code>AI.llmService</code></td><td>field</td><td><code>llmService = &#39;&#39;;</code></td><td>—</td></tr><tr><td><code>AI.sttService</code></td><td>field</td><td><code>sttService = &#39;&#39;;</code></td><td>—</td></tr><tr><td><code>AI.ttsService</code></td><td>field</td><td><code>ttsService = &#39;&#39;;</code></td><td>—</td></tr><tr><td><code>AI.model</code></td><td>field</td><td><code>model    = &#39;&#39;;</code></td><td>—</td></tr><tr><td><code>AI.modelTTS</code></td><td>field</td><td><code>modelTTS = &#39;&#39;;</code></td><td>—</td></tr><tr><td><code>AI.modelSTT</code></td><td>field</td><td><code>modelSTT = &#39;&#39;;</code></td><td>—</td></tr><tr><td><code>AI.reasoningEffort</code></td><td>field</td><td><code>reasoningEffort = &#39;&#39;;</code></td><td>—</td></tr><tr><td><code>AI.audioFormat</code></td><td>field</td><td><code>audioFormat = &#39;opus&#39;;</code></td><td>—</td></tr><tr><td><code>AI.audioType</code></td><td>field</td><td><code>audioType   = &#39;audio/ogg; codecs=opus&#39;;</code></td><td>—</td></tr><tr><td><code>AI.voiceSpeed</code></td><td>field</td><td><code>voiceSpeed = 1.0;</code></td><td>—</td></tr><tr><td><code>AI.audioMessageChunks</code></td><td>field</td><td><code>audioMessageChunks=&#39;&#39;;</code></td><td>—</td></tr><tr><td><code>AI.sourceNodes</code></td><td>field</td><td><code>sourceNodes=[];</code></td><td>—</td></tr><tr><td><code>AI.isSpeaking</code></td><td>field</td><td><code>isSpeaking=false;</code></td><td>—</td></tr><tr><td><code>AI.audioContext</code></td><td>field</td><td><code>audioContext=null;</code></td><td>—</td></tr><tr><td><code>AI.currentSpeechJob</code></td><td>field</td><td><code>currentSpeechJob=null;</code></td><td>—</td></tr><tr><td><code>AI.speechGeneration</code></td><td>field</td><td><code>speechGeneration=0;</code></td><td>—</td></tr><tr><td><code>AI.speechJobs</code></td><td>field</td><td><code>speechJobs=[];</code></td><td>—</td></tr><tr><td><code>AI.speechAwaitingGesture</code></td><td>field</td><td><code>speechAwaitingGesture=false;</code></td><td>—</td></tr><tr><td><code>AI.speechPlaybackStarting</code></td><td>field</td><td><code>speechPlaybackStarting=false;</code></td><td>—</td></tr><tr><td><code>AI.speechResumeAttempt</code></td><td>field</td><td><code>speechResumeAttempt=0;</code></td><td>—</td></tr><tr><td><code>AI.speechResumePending</code></td><td>field</td><td><code>speechResumePending=false;</code></td><td>—</td></tr><tr><td><code>AI.speechScheduleGeneration</code></td><td>field</td><td><code>speechScheduleGeneration=0;</code></td><td>—</td></tr><tr><td><code>AI.speechScheduleContext</code></td><td>field</td><td><code>speechScheduleContext=null;</code></td><td>—</td></tr><tr><td><code>AI.speechScheduleTime</code></td><td>field</td><td><code>speechScheduleTime=0;</code></td><td>—</td></tr><tr><td><code>AI.speechUnlockHandler</code></td><td>field</td><td><code>speechUnlockHandler=null;</code></td><td>—</td></tr><tr><td><code>AI.providerRuntime</code></td><td>get</td><td><code>get providerRuntime()</code></td><td><code>—</code></td></tr><tr><td><code>AI.speechActivationPending</code></td><td>get</td><td><code>get speechActivationPending()</code></td><td><code>—</code></td></tr><tr><td><code>AI.AI_PUBLISH_READY</code></td><td>method</td><td><code>[AI_PUBLISH_READY]()</code></td><td><code>—</code></td></tr><tr><td><code>AI.browserSpeechConfiguration</code></td><td>get</td><td><code>get browserSpeechConfiguration()</code></td><td><code>—</code></td></tr><tr><td><code>AI.browserSpeechDescriptor</code></td><td>get</td><td><code>get browserSpeechDescriptor()</code></td><td><code>—</code></td></tr><tr><td><code>AI.url</code></td><td>get</td><td><code>get url()</code></td><td><code>—</code></td></tr><tr><td><code>AI.urlTTS</code></td><td>get</td><td><code>get urlTTS()</code></td><td><code>—</code></td></tr><tr><td><code>AI.urlSTT</code></td><td>get</td><td><code>get urlSTT()</code></td><td><code>—</code></td></tr><tr><td><code>AI.twinKey</code></td><td>get</td><td><code>get twinKey()</code></td><td><code>—</code></td></tr><tr><td><code>AI.twinKey</code></td><td>set</td><td><code>set twinKey(value)</code></td><td><code>value</code></td></tr><tr><td><code>AI.license</code></td><td>get</td><td><code>get license()</code></td><td><code>—</code></td></tr><tr><td><code>AI.license</code></td><td>set</td><td><code>set license(value)</code></td><td><code>value</code></td></tr><tr><td><code>AI.configured</code></td><td>get</td><td><code>get configured()</code></td><td><code>—</code></td></tr><tr><td><code>AI.setAI</code></td><td>method</td><td><code>setAI(
+    </code></td></tr><tr><td><code>AI.ready</code></td><td>field</td><td><code>ready=false;</code></td><td>—</td></tr><tr><td><code>AI.muted</code></td><td>field</td><td><code>muted=true;</code></td><td>—</td></tr><tr><td><code>AI.llmService</code></td><td>field</td><td><code>llmService = &#39;&#39;;</code></td><td>—</td></tr><tr><td><code>AI.sttService</code></td><td>field</td><td><code>sttService = &#39;&#39;;</code></td><td>—</td></tr><tr><td><code>AI.ttsService</code></td><td>field</td><td><code>ttsService = &#39;&#39;;</code></td><td>—</td></tr><tr><td><code>AI.model</code></td><td>field</td><td><code>model    = &#39;&#39;;</code></td><td>—</td></tr><tr><td><code>AI.modelTTS</code></td><td>field</td><td><code>modelTTS = &#39;&#39;;</code></td><td>—</td></tr><tr><td><code>AI.modelSTT</code></td><td>field</td><td><code>modelSTT = &#39;&#39;;</code></td><td>—</td></tr><tr><td><code>AI.reasoningEffort</code></td><td>field</td><td><code>reasoningEffort = &#39;&#39;;</code></td><td>—</td></tr><tr><td><code>AI.audioFormat</code></td><td>field</td><td><code>audioFormat = &#39;opus&#39;;</code></td><td>—</td></tr><tr><td><code>AI.audioType</code></td><td>field</td><td><code>audioType   = &#39;audio/ogg; codecs=opus&#39;;</code></td><td>—</td></tr><tr><td><code>AI.voiceSpeed</code></td><td>field</td><td><code>voiceSpeed = 1.0;</code></td><td>—</td></tr><tr><td><code>AI.audioMessageChunks</code></td><td>field</td><td><code>audioMessageChunks=&#39;&#39;;</code></td><td>—</td></tr><tr><td><code>AI.sourceNodes</code></td><td>field</td><td><code>sourceNodes=[];</code></td><td>—</td></tr><tr><td><code>AI.isSpeaking</code></td><td>field</td><td><code>isSpeaking=false;</code></td><td>—</td></tr><tr><td><code>AI.audioContext</code></td><td>field</td><td><code>audioContext=null;</code></td><td>—</td></tr><tr><td><code>AI.currentSpeechJob</code></td><td>field</td><td><code>currentSpeechJob=null;</code></td><td>—</td></tr><tr><td><code>AI.speechGeneration</code></td><td>field</td><td><code>speechGeneration=0;</code></td><td>—</td></tr><tr><td><code>AI.speechJobs</code></td><td>field</td><td><code>speechJobs=[];</code></td><td>—</td></tr><tr><td><code>AI.speechAwaitingGesture</code></td><td>field</td><td><code>speechAwaitingGesture=false;</code></td><td>—</td></tr><tr><td><code>AI.speechPlaybackStarting</code></td><td>field</td><td><code>speechPlaybackStarting=false;</code></td><td>—</td></tr><tr><td><code>AI.speechResumeAttempt</code></td><td>field</td><td><code>speechResumeAttempt=0;</code></td><td>—</td></tr><tr><td><code>AI.speechResumePending</code></td><td>field</td><td><code>speechResumePending=false;</code></td><td>—</td></tr><tr><td><code>AI.speechScheduleGeneration</code></td><td>field</td><td><code>speechScheduleGeneration=0;</code></td><td>—</td></tr><tr><td><code>AI.speechScheduleContext</code></td><td>field</td><td><code>speechScheduleContext=null;</code></td><td>—</td></tr><tr><td><code>AI.speechScheduleTime</code></td><td>field</td><td><code>speechScheduleTime=0;</code></td><td>—</td></tr><tr><td><code>AI.speechUnlockHandler</code></td><td>field</td><td><code>speechUnlockHandler=null;</code></td><td>—</td></tr><tr><td><code>AI.providerRuntime</code></td><td>get</td><td><code>get providerRuntime()</code></td><td><code>—</code></td></tr><tr><td><code>AI.speechActivationPending</code></td><td>get</td><td><code>get speechActivationPending()</code></td><td><code>—</code></td></tr><tr><td><code>AI.AI_PUBLISH_READY</code></td><td>method</td><td><code>[AI_PUBLISH_READY]()</code></td><td><code>—</code></td></tr><tr><td><code>AI.browserSpeechConfiguration</code></td><td>get</td><td><code>get browserSpeechConfiguration()</code></td><td><code>—</code></td></tr><tr><td><code>AI.browserSpeechDescriptor</code></td><td>get</td><td><code>get browserSpeechDescriptor()</code></td><td><code>—</code></td></tr><tr><td><code>AI.url</code></td><td>get</td><td><code>get url()</code></td><td><code>—</code></td></tr><tr><td><code>AI.urlTTS</code></td><td>get</td><td><code>get urlTTS()</code></td><td><code>—</code></td></tr><tr><td><code>AI.urlSTT</code></td><td>get</td><td><code>get urlSTT()</code></td><td><code>—</code></td></tr><tr><td><code>AI.twinKey</code></td><td>get</td><td><code>get twinKey()</code></td><td><code>—</code></td></tr><tr><td><code>AI.twinKey</code></td><td>set</td><td><code>set twinKey(value)</code></td><td><code>value</code></td></tr><tr><td><code>AI.license</code></td><td>get</td><td><code>get license()</code></td><td><code>—</code></td></tr><tr><td><code>AI.license</code></td><td>set</td><td><code>set license(value)</code></td><td><code>value</code></td></tr><tr><td><code>AI.refreshApiKey</code></td><td>get</td><td><code>get refreshApiKey()</code></td><td><code>—</code></td></tr><tr><td><code>AI.refreshApiKey</code></td><td>set</td><td><code>set refreshApiKey(value)</code></td><td><code>value</code></td></tr><tr><td><code>AI.retry</code></td><td>get</td><td><code>get retry()</code></td><td><code>—</code></td></tr><tr><td><code>AI.retry</code></td><td>set</td><td><code>set retry(value)</code></td><td><code>value</code></td></tr><tr><td><code>AI.requireToolMessage</code></td><td>get</td><td><code>get requireToolMessage()</code></td><td><code>—</code></td></tr><tr><td><code>AI.requireToolMessage</code></td><td>set</td><td><code>set requireToolMessage(value)</code></td><td><code>value</code></td></tr><tr><td><code>AI.configureCloudResilience</code></td><td>method</td><td><code>configureCloudResilience({refreshApiKey,retry}={})</code></td><td><code>{refreshApiKey,retry}={}</code></td></tr><tr><td><code>AI.fetchWithResilience</code></td><td>method</td><td><code>fetchWithResilience(urlOrFactory,optionsOrBuilder={},resilienceOptions={})</code></td><td><code>urlOrFactory,optionsOrBuilder={},resilienceOptions={}</code></td></tr><tr><td><code>AI.configured</code></td><td>get</td><td><code>get configured()</code></td><td><code>—</code></td></tr><tr><td><code>AI.setAI</code></td><td>method</td><td><code>setAI(
         llmService,
         sttService,
         ttsService,
@@ -313,7 +345,15 @@
         seed,
         stop,
         templateOptions,
-        reasoningEffort
+        reasoningEffort,
+        requireToolMessage=&lt;internal default&gt;,
+        toolMessageFallback=&lt;internal default&gt;,
+        guardTrailingAssistantTurn,
+        allowTrailingAssistantTurn,
+        trailingAssistantTurn,
+        continuationPrompt,
+        refreshApiKey=null,
+        retry=undefined
     }={})</code></td><td><code>{
         messages=[],
         model,
@@ -346,7 +386,15 @@
         seed,
         stop,
         templateOptions,
-        reasoningEffort
+        reasoningEffort,
+        requireToolMessage=&lt;internal default&gt;,
+        toolMessageFallback=&lt;internal default&gt;,
+        guardTrailingAssistantTurn,
+        allowTrailingAssistantTurn,
+        trailingAssistantTurn,
+        continuationPrompt,
+        refreshApiKey=null,
+        retry=undefined
     }={}</code></td></tr><tr><td><code>AI.streamMessage</code></td><td>async method</td><td><code>async streamMessage(
         messages=[],
         streamHandler=function ignoreStreamChunk(){},
@@ -402,7 +450,15 @@
         seed,
         stop,
         templateOptions,
-        reasoningEffort
+        reasoningEffort,
+        requireToolMessage=&lt;internal default&gt;,
+        toolMessageFallback=&lt;internal default&gt;,
+        guardTrailingAssistantTurn,
+        allowTrailingAssistantTurn,
+        trailingAssistantTurn,
+        continuationPrompt,
+        refreshApiKey=null,
+        retry=undefined
     }={})</code></td><td><code>{
         messages=[],
         model,
@@ -426,7 +482,15 @@
         seed,
         stop,
         templateOptions,
-        reasoningEffort
+        reasoningEffort,
+        requireToolMessage=&lt;internal default&gt;,
+        toolMessageFallback=&lt;internal default&gt;,
+        guardTrailingAssistantTurn,
+        allowTrailingAssistantTurn,
+        trailingAssistantTurn,
+        continuationPrompt,
+        refreshApiKey=null,
+        retry=undefined
     }={}</code></td></tr><tr><td><code>AI.fetch</code></td><td>async method</td><td><code>async fetch(
         messages=[],
         responseHandler=function ignoreFetchResponse(){},

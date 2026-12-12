@@ -130,7 +130,10 @@ export const RUNTIME_DOCUMENTED_CALLABLE_MEMBERS={
     'SystemAppearance.js':['available','current','apply'],
     'SystemToolRegistry.js':['quoteArgument'],
     'TerminalCommandRegistry.js':['splitCommandLine'],
-    'ThemeBootstrap.js':['bootstrapArcaneTheme'],
+    'ThemeBootstrap.js':[
+        'bootstrapArcaneTheme','ensureReadableColor','registerColorScheme',
+        'registerColorSchemes','unregisterColorScheme','getColorSchemes'
+    ],
     'ThemeManager.js':['loadAndApplyTheme','applyUserSkin'],
     'ThemePresentation.js':['applyUserSkin','remember','restore','reportError'],
     'ToolCallRouter.js':[

@@ -1388,13 +1388,18 @@
         "arcaneThemeReady",
         "bootstrapArcaneTheme",
         "default",
-        "disposeArcaneThemeBootstrap"
+        "disposeArcaneThemeBootstrap",
+        "ensureReadableColor",
+        "getColorSchemes",
+        "registerColorScheme",
+        "registerColorSchemes",
+        "unregisterColorScheme"
       ],
       "summary": "Reuses the shared presentation owner, loads authoritative preferences, and observes native appearance and existing canonical User readiness without blocking rendering or starting User storage.",
       "availability": "Browser/native hybrid",
       "protocol": "ThemeManager + host Arcane.events projected once through the per-realm globalThis.arcaneEvents authority",
       "normalization": "Theme state normalized; storage/native errors mixed.",
-      "surface": "`bootstrapArcaneTheme()`, `disposeArcaneThemeBootstrap()`, `arcaneThemeReady`, and default ready promise. Shared bootstrap replays an already-ready User. In native hosts it independently forwards computed --background/--text-color through Arcane.window.setTheme, observing shared theme events, root/body presentation attributes, stylesheets, device scheme and page restoration; browser CSS resolution retains alpha and converts modern colors to sRGB. Disposal releases appearance/user/theme subscriptions, native sampling observers and listeners, and pending window requests. Ordinary browsers remain silent. Presentation cache is nonauthoritative; use classic ThemePresentation after app-id and before CSS for early restoration."
+      "surface": "`bootstrapArcaneTheme()`, `disposeArcaneThemeBootstrap()`, `arcaneThemeReady`, default ready promise, and forwarded `ensureReadableColor()` / custom color scheme registry helpers (`registerColorScheme()`, `registerColorSchemes()`, `unregisterColorScheme()`, `getColorSchemes()`). Shared bootstrap replays an already-ready User and clears `data-arcane-fouc` / `data-arcane-reveal=\"pending\"` attributes when ready. In native hosts it independently forwards computed --background/--text-color through Arcane.window.setTheme, observing shared theme events, root/body presentation attributes (including `data-arcane-scheme`), theme CSS property transitions, stylesheets, device scheme and page restoration; browser CSS resolution retains alpha and converts modern colors to sRGB. Disposal releases appearance/user/theme subscriptions, native sampling observers and listeners, and pending window requests. Ordinary browsers remain silent. Presentation cache is nonauthoritative; use classic ThemePresentation after app-id and before CSS for early restoration."
     },
     {
       "file": "runtime/arcane/modules/ThemeManager.js",
@@ -1403,24 +1408,29 @@
       "exports": [
         "applyUserSkin",
         "default",
-        "loadAndApplyTheme"
+        "ensureReadableColor",
+        "getColorSchemes",
+        "loadAndApplyTheme",
+        "registerColorScheme",
+        "registerColorSchemes",
+        "unregisterColorScheme"
       ],
-      "summary": "Loads, applies, previews, saves, resets, and synchronizes semantic Arcane themes.",
+      "summary": "Loads, applies, previews, saves, resets, and synchronizes semantic Arcane themes and registered custom color schemes.",
       "availability": "Browser/native hybrid",
       "protocol": "PreferenceStore, DOM, Arcane.appearance",
       "normalization": "Theme values/events normalized; storage/native failures mixed. Scoped data-arcane-palette previews follow the page unless their own data-color-scheme is light or dark; this preview override leaves page mode unchanged, with chooser order/layout/toggle owned by the application.",
-      "surface": "default `ThemeManager`, `loadAndApplyTheme()`, synchronous `applyUserSkin(skin,{root?,body?,cache=true}={})` delegated to ThemePresentation; complete skin classes preserve unrelated body classes, names default/warm/curious/hopeful/harmony/warrior follow light/dark/system, custom themes retain precedence, and data-arcane-palette scopes shared-color previews. Bare root retains generic neutral colors. Complete strings and numeric class text are cached without a User write. apply() records only applied appearance attributes and Theme-owned custom properties; preview() stays transient. Cache is reconciled by saved preferences and existing User readiness; no profile migration or first-paint guarantee from module-only use. Existing scheme/custom/system APIs and arcane-theme-change remain."
+      "surface": "default `ThemeManager`, `loadAndApplyTheme()`, `ensureReadableColor(foreground, background, options?)`, custom color scheme registry helpers (`registerColorScheme()`, `registerColorSchemes()`, `unregisterColorScheme()`, `getColorSchemes()` + matching static/instance methods on `ThemeManager`), and synchronous `applyUserSkin(skin,{root?,body?,cache=true}={})` delegated to ThemePresentation; complete skin classes preserve unrelated body classes, names default/warm/curious/hopeful/harmony/warrior follow light/dark/system, registered custom color schemes support contrast-enforced core and semantic chat-bubble tokens with persisted selection, custom themes retain precedence, and data-arcane-palette scopes shared-color previews. Bare root retains generic neutral colors. Complete strings and numeric class text are cached without a User write. apply() records only applied appearance attributes and Theme-owned custom properties; preview() stays transient. Cache is reconciled by saved preferences and existing User readiness; no profile migration or first-paint guarantee from module-only use. Existing scheme/custom/system APIs and arcane-theme-change remain."
     },
     {
       "file": "runtime/arcane/modules/ThemePresentation.js",
       "name": "ThemePresentation.js",
       "kind": "classic-script",
       "exports": [],
-      "summary": "Restores app-scoped presentation before CSS and owns complete skin-class application without starting profile storage.",
+      "summary": "Registers core and chat-bubble CSS color properties, restores app-scoped presentation before CSS, and owns complete skin-class application without starting profile storage.",
       "availability": "Browser / native WebView classic script",
       "protocol": "DOM and optional application-scoped localStorage",
       "normalization": "Synchronous presentation only; complete strings and numeric class text remain usable, cache failures preserve rendering, and authoritative profile and appearance loads reconcile the cache.",
-      "surface": "No ESM exports; globalThis.arcaneThemePresentation with applyUserSkin(skin,{root?,body?,cache?}) returning palette|null, remember(fields,root?) returning boolean, restore(root?) returning cached record ({} on miss) or null when unavailable/failed, and reportError(message,error). Classic script runs after the existing app-id declaration and before CSS without type=module, async, or defer; first evaluation restores automatically. Cache fields: skin, palette, appearance:{colorScheme,density,reduceMotion,fontSize}, customProperties (Theme-owned applied CSS map or null). Complete Error goes to console.warn initially and shared logging after ThemeManager import. No User import, OPFS, model wait, profile snapshot, unrelated inline style capture, or migration; missing cache cannot supply an unloaded profile skin."
+      "surface": "No ESM exports; globalThis.arcaneThemePresentation with applyUserSkin(skin,{root?,body?,cache?}) returning palette|null, remember(fields,root?) returning boolean, restore(root?) returning cached record ({} on miss) or null when unavailable/failed, and reportError(message,error). Evaluates CSS.registerProperty(<color>) for core and semantic chat-bubble custom properties when supported, restores saved presentation/scheme polarity, and clears optional FOUC reveal markers when restoration completes. Classic script runs after the existing app-id declaration and before CSS without type=module, async, or defer; first evaluation restores automatically. Cache fields: skin, palette, arcaneSkin, appearance:{colorScheme,baseColorScheme,density,reduceMotion,fontSize}, customProperties (Theme-owned applied CSS map or null). Complete Error goes to console.warn initially and shared logging after ThemeManager import. No User import, OPFS, model wait, profile snapshot, unrelated inline style capture, or migration; missing cache cannot supply an unloaded profile skin."
     },
     {
       "file": "runtime/arcane/modules/TimeGuard.js",

@@ -141,8 +141,8 @@ own asynchronous work, cancellation, and backpressure.
 | [`SystemToolRegistry.js`](#systemtoolregistryjs) | esm | Registers validated command builders and constructs command strings without executing them. | Cross-host | Fully normalized definitions/quoting. |
 | [`TerminalClient.js`](#terminalclientjs) | esm | Maps native terminal sessions and Arcane events into an EventTarget client. | Native bridge | Client events/state normalized; native result/error mixed. |
 | [`TerminalCommandRegistry.js`](#terminalcommandregistryjs) | esm | Routes parsed command lines to injected handlers and provides definitions/completions. | Cross-host | Parsing/routing normalized; handler result/error preserved. |
-| [`ThemeBootstrap.js`](#themebootstrapjs) | esm | Loads authoritative appearance preferences and observes existing User readiness without blocking rendering. | Browser/native hybrid | Theme state normalized; storage/native errors mixed. |
-| [`ThemeManager.js`](#thememanagerjs) | esm | Loads, applies, previews, saves, resets, and synchronizes semantic Arcane themes. | Browser/native hybrid | Theme values/events normalized; storage/native failures mixed. |
+| [`ThemeBootstrap.js`](#themebootstrapjs) | esm | Loads authoritative appearance preferences, reconciles FOUC reveal attributes, forwards theme/contrast helpers, and observes existing User readiness without blocking rendering. | Browser/native hybrid | Theme state normalized; storage/native errors mixed. |
+| [`ThemeManager.js`](#thememanagerjs) | esm | Loads, applies, previews, saves, resets, and synchronizes semantic Arcane themes and registered custom color schemes. | Browser/native hybrid | Theme values/events normalized; storage/native failures mixed. |
 | [`ThemePresentation.js`](#themepresentationjs) | classic-script | Restores app-scoped presentation before CSS and owns complete skin-class application. | Browser / native WebView classic script | Synchronous presentation only; saved profile and preferences remain authoritative. |
 | [`TimeGuard.js`](#timeguardjs) | esm | Persists and evaluates clock rollback and grace-period state. | Browser / native WebView | Time decisions normalized; storage lifecycle mixed. |
 | [`ToolCallRouter.js`](#toolcallrouterjs) | esm | Parses OpenAI-style tool calls and dispatches complete or streamed calls to injected handlers. | Cross-host | Argument records validated; handler results returned or all-settled. |
@@ -4626,14 +4626,19 @@ creating a profile or migrating saved data.
 
 ### Public surface
 
-`bootstrapArcaneTheme()`, `arcaneThemeReady`, default ready promise.
+`bootstrapArcaneTheme()`, `arcaneThemeReady`, default ready promise, plus
+re-exported `ensureReadableColor()`, `registerColorScheme()`,
+`registerColorSchemes()`, `unregisterColorScheme()`, and `getColorSchemes()`.
 
-Exact exports: `arcaneThemeReady`, `bootstrapArcaneTheme`, `default`, and
-`disposeArcaneThemeBootstrap`.
+Exact exports: `arcaneThemeReady`, `bootstrapArcaneTheme`, `default`,
+`disposeArcaneThemeBootstrap`, `ensureReadableColor`, `getColorSchemes`,
+`registerColorScheme`, `registerColorSchemes`, and `unregisterColorScheme`.
 
 `disposeArcaneThemeBootstrap()` removes bootstrap-owned subscriptions,
 native-window theme observers and listeners, and cancels its pending window
-request.
+request. When `arcaneThemeReady` settles, optional FOUC reveal attributes
+(`data-arcane-fouc` and `data-arcane-reveal="pending"`) on the root are cleared
+so initial content transitions cleanly into view without blocking static loads.
 The cache is a presentation hint, not the authority for preferences or user
 data. Preference loading and User readiness independently reconcile it; cache
 failures are logged without blocking the page.
@@ -4651,7 +4656,8 @@ the resolved alpha is retained separately, including translucency close to one.
 Authored styles remain unchanged. Missing semantic properties are omitted.
 
 One listener on the shared `arcane-theme-change` owner, root/body presentation
-attribute observers, stylesheet-load events and device-color-scheme changes
+attribute observers (including `data-arcane-scheme`), root `transitionend`
+listeners for live scheme switches, stylesheet-load events and device-color-scheme changes
 schedule samples. Identical channel values do not issue another request.
 Initial sampling and preference/profile reconciliation run independently of
 rendering and native completion. Page hide cancels the pending renderer wait;
@@ -4682,14 +4688,21 @@ console.log(Object.keys(module));
 
 ### Overview
 
-Loads, applies, previews, saves, resets, and synchronizes semantic Arcane themes.
+Loads, applies, previews, saves, resets, and synchronizes semantic Arcane
+themes and registered custom color schemes.
 
 ### Public surface
 
-default `ThemeManager`, `loadAndApplyTheme()`, `applyUserSkin()`;
-scheme/custom/system APIs and `arcane-theme-change`.
+default `ThemeManager`, `loadAndApplyTheme()`, `applyUserSkin()`,
+`ensureReadableColor()`, `registerColorScheme()`, `registerColorSchemes()`,
+`unregisterColorScheme()`, `getColorSchemes()`; scheme/custom/system APIs and
+`arcane-theme-change`.
 
-Exact exports: `default`, `loadAndApplyTheme`, `applyUserSkin`.
+Exact exports: `default`, `loadAndApplyTheme`, `applyUserSkin`,
+`ensureReadableColor`, `registerColorScheme`, `registerColorSchemes`,
+`unregisterColorScheme`, and `getColorSchemes`.
+
+`ensureReadableColor(foreground, background, options={})` adjusts foreground RGB/RGBA colors to meet WCAG AA contrast targets (default `4.5:1`, or `3:1` when `largeText: true`, over the resolved background and optional `backdrop`) without throwing away hue. `registerColorScheme(id, definition)` and `registerColorSchemes(schemes)` register first-class custom color schemes (selectable via `setScheme(id)`, automatically persisted with `light`/`dark` base polarity for `SystemAppearance`, contrast-checked by default, and driving both core and semantic `--chat-*` bubble tokens). `theme.css` registers core and chat-bubble color tokens via `@property` and supports live transition timing via `--arcane-theme-transition-ms` (`300ms` default; disabled when reduced motion is active).
 
 `applyUserSkin(skin,{root?,body?,cache=true}={})` synchronously applies the
 application's saved skin classes without replacing unrelated body classes.
@@ -4766,8 +4779,10 @@ applyUserSkin('warm dragon-observatory');
 
 ### Overview
 
-A dependency-free classic head entry restores the last application-scoped
-presentation synchronously, before following stylesheets are loaded. It
+A dependency-free classic head entry registers core and semantic chat-bubble
+CSS `<color>` custom properties via `CSS.registerProperty`, restores the last
+application-scoped presentation synchronously, before following stylesheets are
+loaded, and clears optional FOUC reveal markers once restored. It
 does not import modules, User, OPFS, or a model, hide the page, or wait for
 profile or preference readiness. ThemeManager reuses the same per-realm owner.
 

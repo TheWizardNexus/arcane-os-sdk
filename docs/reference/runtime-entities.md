@@ -33,7 +33,7 @@ npm applications; entity inputs and behavior are the same.
 | `IntentEnvelope.js` | six named exports | Immutable canonical intent record, serialization, rehydration, and privacy-safe audit projection. | Cross-host; strict normalized coded errors. |
 | `Preference.js` | `default`, `preferenceSchema` | Boolean, number, select, and text preference definitions. | Cross-host; normalized. |
 | `TerminalSession.js` | `default`, `terminalShells` | Frozen terminal session identity, shell, and state. | Cross-host; normalized. |
-| `Theme.js` | five exports | Semantic theme tokens, conversion, serialization, and DOM application. | Values cross-host; apply/clear need DOM; normalized/mixed. |
+| `Theme.js` | five exports | Semantic theme tokens, WCAG AA contrast helper (`ensureReadableColor`), conversion, serialization, and DOM application. | Values cross-host; apply/clear need DOM; normalized/mixed. |
 | `User.js` | `default`, `profileUpdateFromSearchParams` | User preferences/profile state and pure URL-query profile mapping. | Browser/native WebView module; mapping itself has no side effects. |
 | `Weather.js` | four classes | Frozen location, observation, day, and snapshot weather entities. | Cross-host; normalized. |
 
@@ -280,16 +280,20 @@ console.log(TerminalSession.shell('auto'));
 
 ### Overview
 
-Owns the shared light/dark semantic token sets, color conversion, JSON
-projection, DOM application, and clearing. Token work is cross-host; `apply()`
-and `clear()` require a document root.
+Owns the shared light/dark semantic token sets, WCAG AA contrast adjustment
+(`Theme.ensureReadableColor`, `Theme.contrastRatio`, `Theme.relativeLuminance`,
+`Theme.parseColor`), semantic chat-bubble extended tokens (`Theme.extendedTokens`,
+`Theme.ownedProperties`), color conversion, JSON projection, DOM application,
+and clearing. Color math and token work are cross-host; `apply()` and `clear()`
+require a document root.
 
 ### Example
 
 ```javascript
 import Theme, {arcaneDarkThemeTokens} from '/arcane/entities/Theme.js';
 
-const theme = new Theme({name: 'example', tokens: arcaneDarkThemeTokens});
+const theme = new Theme({name: 'example', tokens: arcaneDarkThemeTokens, ensureContrast: true});
+console.log(Theme.ensureReadableColor('rgb(160, 170, 190)', 'rgb(255, 255, 255)'));
 console.log(theme.toJSON());
 ```
 
