@@ -131,6 +131,111 @@ function userEntityLifecycleError(code,reason,message){
 
 class UserEntity {
 
+    static #liveInstances = new Set();
+
+    static #commitSequences = new Map();
+
+    static #channels = new Map();
+
+    static #clientId = `user-tab-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
+
+    static #hostWindow(){
+        return typeof window!=='undefined'?window:globalThis.window;
+    }
+
+    static #storage(){
+        if(typeof dbopfs!=='undefined'&&dbopfs)return dbopfs;
+        const hostWindow=UserEntity.#hostWindow();
+        if(hostWindow?.dbopfs)return hostWindow.dbopfs;
+        if(globalThis.dbopfs)return globalThis.dbopfs;
+        const error=new Error('OPFS storage is unavailable for UserEntity.');
+        error.code='APP_DATA_STORAGE_UNAVAILABLE';
+        throw error;
+    }
+
+    static #cloneSnapshot(snapshot){
+        if(!snapshot||!is.object(snapshot))return snapshot;
+        return {
+            ...snapshot,
+            ...(is.array(snapshot.preferredModels)?{preferredModels:[...snapshot.preferredModels]}:{}),
+            ...(snapshot.dashboard&&is.object(snapshot.dashboard)?{dashboard:normalizeDashboard(snapshot.dashboard)}:{})
+        };
+    }
+
+    static #attachChannel(instance){
+        const Channel=globalThis.BroadcastChannel;
+        if(!is.function(Channel)||instance.#disposed||instance.#channelAttached)return;
+        const key=instance.fileName;
+        let entry=UserEntity.#channels.get(key);
+        if(!entry){
+            const channel=new Channel(`arcane-user-entity:${key}`);
+            if(is.function(channel.unref)){
+                channel.unref();
+            }
+            entry={channel,instances:new Set()};
+            channel.onmessage=event=>{
+                const message=event?.data;
+                if(!message||message.type!=='arcane-user-entity-commit'
+                    ||message.sourceId===UserEntity.#clientId
+                    ||message.fileName!==key
+                    ||!is.object(message.snapshot)){
+                    return;
+                }
+                const sequence=(UserEntity.#commitSequences.get(key)??0)+1;
+                UserEntity.#commitSequences.set(key,sequence);
+                for(const sibling of UserEntity.#liveInstances){
+                    if(sibling.#disposed||!sibling.persist||sibling.fileName!==key)continue;
+                    sibling.#applyCommittedSnapshot(message.snapshot,sequence);
+                }
+            };
+            UserEntity.#channels.set(key,entry);
+        }
+        entry.instances.add(instance);
+        instance.#channelAttached=true;
+    }
+
+    static #detachChannel(instance){
+        if(!instance.#channelAttached)return;
+        instance.#channelAttached=false;
+        const key=instance.fileName;
+        const entry=UserEntity.#channels.get(key);
+        if(!entry)return;
+        entry.instances.delete(instance);
+        if(entry.instances.size===0){
+            UserEntity.#channels.delete(key);
+            entry.channel.onmessage=null;
+            entry.channel.close?.();
+        }
+    }
+
+    static #propagateCommittedSnapshot(source,snapshot){
+        const fileName=source.fileName;
+        const sequence=(UserEntity.#commitSequences.get(fileName)??0)+1;
+        UserEntity.#commitSequences.set(fileName,sequence);
+        source.#commitSequence=sequence;
+        const cloned=UserEntity.#cloneSnapshot(snapshot);
+        for(const sibling of UserEntity.#liveInstances){
+            if(sibling===source||sibling.#disposed||!sibling.persist||sibling.fileName!==fileName){
+                continue;
+            }
+            sibling.#applyCommittedSnapshot(cloned,sequence);
+        }
+        const entry=UserEntity.#channels.get(fileName);
+        if(entry){
+            try{
+                entry.channel.postMessage({
+                    type:'arcane-user-entity-commit',
+                    sourceId:UserEntity.#clientId,
+                    fileName,
+                    sequence,
+                    snapshot:cloned
+                });
+            }catch(error){
+                arcaneLogging.warn('UserEntity cross-tab sync broadcast failed:',error);
+            }
+        }
+    }
+
     #events;
 
     #disposed = false;
@@ -138,6 +243,10 @@ class UserEntity {
     #loadGeneration = 0;
 
     #operationSequence = 0;
+
+    #commitSequence = 0;
+
+    #channelAttached = false;
 
     #stopDBOPFSReady = null;
 
@@ -239,8 +348,9 @@ class UserEntity {
     constructor(
         fileName = ''
     ){
-        if(window.user){
-            return window.user;
+        const hostWindow=UserEntity.#hostWindow();
+        if(hostWindow?.user){
+            return hostWindow.user;
         }
 
         if(!is.string(fileName) || !fileName){
@@ -253,7 +363,10 @@ class UserEntity {
             eventTypes:[USER_ENTITY_LOADED_EVENT]
         });
 
-        if(window.dbopfs?.ready){
+        UserEntity.#liveInstances.add(this);
+        UserEntity.#attachChannel(this);
+
+        if(hostWindow?.dbopfs?.ready){
             this.load();
         }else{
             this.#stopDBOPFSReady=arcaneEvents.subscribe(
@@ -891,7 +1004,7 @@ class UserEntity {
                 let baseline=prior;
 
                 if(persist){
-                    const durable=await dbopfs.get(
+                    const durable=await UserEntity.#storage().get(
                         this.#tableName,
                         this.fileName,
                         true
@@ -952,7 +1065,7 @@ class UserEntity {
         }
         const result=this.#explicitUpdateQueue.then(()=>
             this.#withExplicitLock(async()=>{
-                const durable=await dbopfs.get(
+                const durable=await UserEntity.#storage().get(
                     this.#tableName,
                     this.fileName,
                     true
@@ -1041,7 +1154,7 @@ class UserEntity {
      */
     async refresh(){
         await this.#explicitUpdateQueue;
-        const user=await dbopfs.get(
+        const user=await UserEntity.#storage().get(
             this.#tableName,
             this.fileName,
             true
@@ -1060,8 +1173,26 @@ class UserEntity {
         return this.explicit;
     }
 
+    #applyCommittedSnapshot(snapshot,sequence){
+        if(sequence<=this.#commitSequence){
+            return;
+        }
+        this.#commitSequence=sequence;
+        const persist=this.persist;
+        this.persist=false;
+        try{
+            this.explicit=snapshot;
+        }finally{
+            this.persist=persist;
+        }
+    }
+
     async #load(generation,operationId){
-        const user=await dbopfs.get(
+        const loadStartCommitSequence=Math.max(
+            this.#commitSequence,
+            UserEntity.#commitSequences.get(this.fileName)??0
+        );
+        const user=await UserEntity.#storage().get(
             this.#tableName,
             this.fileName
         );
@@ -1080,7 +1211,9 @@ class UserEntity {
             );
         }
 
-        if(user){
+        const latestCommitSequence=UserEntity.#commitSequences.get(this.fileName)??0;
+        const supersededByInTabCommit=Math.max(this.#commitSequence,latestCommitSequence)>loadStartCommitSequence;
+        if(user&&!supersededByInTabCommit){
             const persist=this.persist;
             this.persist=false;
 
@@ -1107,7 +1240,10 @@ class UserEntity {
                 }
             }
         );
-        projectArcaneDOMEvent(window,occurrence);
+        const hostWindow=UserEntity.#hostWindow();
+        if(hostWindow){
+            projectArcaneDOMEvent(hostWindow,occurrence);
+        }
 
         return this.explicit;
     }
@@ -1120,11 +1256,14 @@ class UserEntity {
      * only await if you need to ensure data is saved before proceeding
      */
     async save(){
-        return dbopfs.set(
+        const snapshot=this.explicit;
+        const saved=await UserEntity.#storage().set(
             this.#tableName,
             this.fileName,
-            JSON.stringify(this.explicit)
+            JSON.stringify(snapshot)
         );
+        UserEntity.#propagateCommittedSnapshot(this,snapshot);
+        return saved;
     }
 
     /**
@@ -1165,8 +1304,11 @@ class UserEntity {
         this.ready=false;
         this.#stopDBOPFSReady?.();
         this.#stopDBOPFSReady=null;
-        if(window.user===this){
-            delete window.user;
+        UserEntity.#liveInstances.delete(this);
+        UserEntity.#detachChannel(this);
+        const hostWindow=UserEntity.#hostWindow();
+        if(hostWindow?.user===this){
+            delete hostWindow.user;
             singletonDBOPFSReadyUnsubscribe?.();
             singletonDBOPFSReadyUnsubscribe=null;
         }
@@ -1178,9 +1320,9 @@ class UserEntity {
     }
 }
 
-if(window.dbopfs?.ready){
+if(globalThis.window?.dbopfs?.ready){
     initSingletonUserEntity();
-}else{
+}else if(globalThis.window){
     singletonDBOPFSReadyUnsubscribe=arcaneEvents.subscribe(
         'dbopfs-ready',
         initSingletonUserEntity,
@@ -1190,8 +1332,9 @@ if(window.dbopfs?.ready){
 
 function initSingletonUserEntity(){
     singletonDBOPFSReadyUnsubscribe=null;
-    if(!window.user){
-        window.user = new UserEntity();
+    const hostWindow=globalThis.window;
+    if(hostWindow&&!hostWindow.user){
+        hostWindow.user = new UserEntity();
     }
 }
 

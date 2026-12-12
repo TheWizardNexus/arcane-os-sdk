@@ -167,16 +167,36 @@ function preferenceAdapter(assertActive){
     const native=nativeAdapter();
     if(!native) return local;
     let active=native;
+    let probePromise=null;
+    let probed=false;
     async function call(method,args,context){
+        if(active===native&&!probed&&probePromise){
+            await probePromise.catch(()=>{});
+        }
+        const shouldProbe=active===native&&!probed&&!probePromise;
+        let finishProbe=null;
+        if(shouldProbe){
+            probePromise=new Promise(function createProbeBarrier(resolve){
+                finishProbe=resolve;
+            });
+        }
         try{
-            return await active[method](...args);
+            const result=await active[method](...args);
+            if(shouldProbe)probed=true;
+            return result;
         }catch(error){
             if(active!==native||!isUnsupportedNativeAdapter(error,method)) throw error;
             assertActive(context?.signal);
             active=local;
+            probed=true;
             delete adapter.setMany;
             if(!is.function(active[method])) throw error;
             return active[method](...args);
+        }finally{
+            if(shouldProbe){
+                probePromise=null;
+                finishProbe?.();
+            }
         }
     }
     const adapter={
@@ -256,13 +276,18 @@ export default class PreferenceStore extends EventTarget{
         const store=this;
         return this.#enqueueOperation(
             async function loadPreferences(){
+                const results=await Promise.all(
+                    store.schema.map(function readPreferenceEntry(definition){
+                        return store.adapter.get(
+                            store.storageKey(definition.key),
+                            {operationId,signal:operation.signal}
+                        );
+                    })
+                );
+                store.#assertOperationActive(operation.signal);
                 const values={};
-                for(const definition of store.schema){
-                    const result=await store.adapter.get(
-                        store.storageKey(definition.key),
-                        {operationId,signal:operation.signal}
-                    );
-                    store.#assertOperationActive(operation.signal);
+                for(const [index,definition] of store.schema.entries()){
+                    const result=results[index];
                     setDataProperty(
                         values,
                         definition.key,
@@ -381,13 +406,15 @@ export default class PreferenceStore extends EventTarget{
         const store=this;
         return this.#enqueueOperation(
             async function resetPreferences(){
-                for(const definition of store.schema){
-                    await store.adapter.delete(
-                        store.storageKey(definition.key),
-                        {operationId,signal:operation.signal}
-                    );
-                    store.#assertOperationActive(operation.signal);
-                }
+                await Promise.all(
+                    store.schema.map(function deletePreferenceEntry(definition){
+                        return store.adapter.delete(
+                            store.storageKey(definition.key),
+                            {operationId,signal:operation.signal}
+                        );
+                    })
+                );
+                store.#assertOperationActive(operation.signal);
                 store.values=store.defaults();
                 store.#publish(PREFERENCE_STORE_EVENT_TYPES.reset,{},operationId);
                 return completePreferenceValues(store.values);

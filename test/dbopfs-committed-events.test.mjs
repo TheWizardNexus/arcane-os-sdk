@@ -303,3 +303,157 @@ test('DBOPFS reports committed partial successes and keeps old reads out of refr
         harness.close();
     }
 });
+
+test('DBOPFS coalesces concurrent reads/scans, skips redundant getFileHandle IPC in getAll, and stays fresh after mutations',async function coalescedReadsAndScans(){
+    const harness=await createHarness();
+    try{
+        const first=await harness.createDocument('coalesce-app');
+        await Promise.all([
+            first.db.set('notes','a.json',{text:'alpha'}),
+            first.db.set('notes','b.json',{text:'beta'}),
+            first.db.set('notes','c.json',{text:'gamma'})
+        ]);
+
+        const second=await harness.createDocument('coalesce-app',true,first.Constructor);
+        const secondTable=await second.db.getTableHandle('notes');
+        let secondFileHandleCalls=0;
+        let secondEntriesCalls=0;
+        let secondGetFileCalls=0;
+        const origSecondGetFileHandle=secondTable.getFileHandle.bind(secondTable);
+        secondTable.getFileHandle=async function countSecondFileHandle(name,opts){
+            secondFileHandleCalls+=1;
+            return origSecondGetFileHandle(name,opts);
+        };
+        const origSecondEntries=secondTable.entries.bind(secondTable);
+        secondTable.entries=async function *countSecondEntries(){
+            secondEntriesCalls+=1;
+            yield* origSecondEntries();
+        };
+        for(const [,entry] of secondTable.children){
+            const origGetFile=entry.getFile;
+            entry.getFile=async function countSecondGetFile(){
+                secondGetFileCalls+=1;
+                return origGetFile();
+            };
+        }
+
+        const [all1, all2, keys1, keys2]=await Promise.all([
+            second.db.getAll('notes'),
+            second.db.getAll('notes'),
+            second.db.getAllKeys('notes'),
+            second.db.getAllKeys('notes')
+        ]);
+        assert.deepEqual(all1,all2);
+        assert.equal(all1['b.json'].text,'beta');
+        assert.deepEqual(keys1,keys2);
+        assert.equal(keys1.length,3);
+        assert.equal(secondFileHandleCalls,0,'getAll must read yielded entries directly without redundant getFileHandle IPC');
+        assert.equal(secondGetFileCalls,3,'Concurrent getAll must read each file at most once');
+        assert.equal(secondEntriesCalls,2,'Concurrent getAll + getAllKeys coalesced into 1 scan each');
+
+        // Concurrent non-forced get() coalesces OPFS reads, while direct/forced reads bypass stale in-flight
+        const third=await harness.createDocument('coalesce-app',true,first.Constructor);
+        const thirdTable=await third.db.getTableHandle('notes');
+        const coldFile=thirdTable.children.get('a.json');
+        let aReads=0;
+        const origARead=coldFile.getFile;
+        coldFile.getFile=async function countColdARead(){
+            aReads+=1;
+            return origARead();
+        };
+        const [coalescedA1, coalescedA2]=await Promise.all([
+            third.db.get('notes','a.json'),
+            third.db.get('notes','a.json')
+        ]);
+        assert.equal(coalescedA1.text,'alpha');
+        assert.equal(coalescedA2.text,'alpha');
+        assert.equal(aReads,1,'Concurrent get() calls coalesce onto a single OPFS read');
+
+        // MailOutbox-style force=true reads bypass any non-forced cache, and remote BroadcastChannel commits stay fresh
+        await first.db.set('notes','d.json',{text:'delta'});
+        harness.flush();
+        const keysAfterRemote=await second.db.getAllKeys('notes');
+        assert.equal(keysAfterRemote.includes('d.json'),true);
+        assert.equal((await second.db.get('notes','d.json',true)).text,'delta');
+
+        // Concurrent getTableHandle({create:false}) lookups on a fresh instance share one directory lookup
+        const fourth=await harness.createDocument('coalesce-app',true,first.Constructor);
+        const [t1, t2]=await Promise.all([
+            fourth.db.getTableHandle('notes',{create:false}),
+            fourth.db.getTableHandle('notes',{create:false})
+        ]);
+        assert.equal(t1,t2);
+    }finally{
+        harness.close();
+    }
+});
+
+test('DBOPFS, DBLS, UserEntity, and PreferenceStore tolerate headless Node imports and parallelize loads',async function headlessNodeAndParallelPreferences(){
+    const unhandled=[];
+    const captureRejection=error=>unhandled.push(error);
+    process.on('unhandledRejection',captureRejection);
+    try{
+        const prevWindow=Object.getOwnPropertyDescriptor(globalThis,'window');
+        const prevNav=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+        const prevStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+        delete globalThis.window;
+        delete globalThis.navigator;
+        delete globalThis.localStorage;
+        try{
+            const tag=`?headless=${++harnessSequence}`;
+            const [dbopfsMod, dblsMod, userMod, prefMod]=await Promise.all([
+                import(`../runtime/arcane/modules/DBOPFS.js${tag}`),
+                import(`../runtime/arcane/modules/DBLS.js${tag}`),
+                import(`../runtime/arcane/entities/User.js${tag}`),
+                import(`../runtime/arcane/modules/PreferenceStore.js${tag}`)
+            ]);
+            await Promise.resolve();
+            assert.equal(typeof dbopfsMod.default,'function');
+            assert.equal(typeof dblsMod.default,'function');
+            assert.equal(typeof userMod.default,'function');
+            const PreferenceStore=prefMod.default;
+            let inFlight=0;
+            let maxInFlight=0;
+            const store=new PreferenceStore({
+                namespace:'parallel-pref',
+                schema:[
+                    {key:'one',type:'text',defaultValue:'a'},
+                    {key:'two',type:'text',defaultValue:'b'},
+                    {key:'three',type:'text',defaultValue:'c'}
+                ],
+                adapter:{
+                    async get(key){
+                        inFlight+=1;
+                        maxInFlight=Math.max(maxInFlight,inFlight);
+                        await new Promise(resolve=>setTimeout(resolve,15));
+                        inFlight-=1;
+                        return {found:true,value:key.split('.').at(-1)};
+                    },
+                    async set(){},
+                    async delete(){
+                        inFlight+=1;
+                        maxInFlight=Math.max(maxInFlight,inFlight);
+                        await new Promise(resolve=>setTimeout(resolve,15));
+                        inFlight-=1;
+                    }
+                }
+            });
+            try{
+                assert.deepEqual(await store.load(),{one:'one',two:'two',three:'three'});
+                assert.equal(maxInFlight,3,'PreferenceStore.load should read schema keys concurrently');
+                maxInFlight=0;
+                await store.reset();
+                assert.equal(maxInFlight,3,'PreferenceStore.reset should delete schema keys concurrently');
+            }finally{
+                store.dispose();
+            }
+            assert.deepEqual(unhandled,[]);
+        }finally{
+            if(prevWindow)Object.defineProperty(globalThis,'window',prevWindow);
+            if(prevNav)Object.defineProperty(globalThis,'navigator',prevNav);
+            if(prevStorage)Object.defineProperty(globalThis,'localStorage',prevStorage);
+        }
+    }finally{
+        process.off('unhandledRejection',captureRejection);
+    }
+});

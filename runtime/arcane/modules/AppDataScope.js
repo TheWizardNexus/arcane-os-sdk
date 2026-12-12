@@ -210,12 +210,16 @@ export async function openApplicationDataDirectory({
         );
     }
 
-    const id=await resolveApplicationId({
-        applicationId,
-        documentObject,
-        arcane
-    });
-    const root=await storage.getDirectory();
+    const rootPromise=Promise.resolve().then(()=>storage.getDirectory());
+    rootPromise.catch(()=>{});
+    const [id,root]=await Promise.all([
+        resolveApplicationId({
+            applicationId,
+            documentObject,
+            arcane
+        }),
+        rootPromise
+    ]);
 
     if(!root||!is.function(root.getDirectoryHandle)){
         throw scopeError(

@@ -59,8 +59,16 @@ function parseFileValue(fileName='',textContent=''){
     return value;
 }
 
-if(navigator.storage?.persist){
-    await navigator.storage.persist().catch(()=>false);
+function clearInFlightMap(map,directoryName,fileName){
+    const prefix=`${JSON.stringify(directoryName)},`;
+    if(fileName!==undefined){
+        map.delete(JSON.stringify([directoryName,fileName,1]));
+        map.delete(JSON.stringify([directoryName,fileName,0]));
+        return;
+    }
+    for(const key of map.keys()){
+        if(key.startsWith(`[${prefix}`))map.delete(key);
+    }
 }
 
 /**
@@ -122,9 +130,14 @@ class DBOPFS {
     #changeOriginId=globalThis.crypto?.randomUUID?.()
         ||`dbopfs-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     #changeSequence=0;
-    #changeWindow=window;
+    #changeWindow=globalThis.window??null;
     #changesSuspended=false;
     #cacheStates=new Map();
+    #tableHandleReadPromises={};
+    #inFlightGets=new Map();
+    #inFlightGetAlls=new Map();
+    #inFlightTableKeys=new Map();
+    #inFlightDiscoverTables=null;
 
     /** @type {FileSystemDirectoryHandle|Object} */
     #db={}
@@ -319,6 +332,10 @@ class DBOPFS {
             states.delete(fileName);
             if(states.size===0)this.#cacheStates.delete(directoryName);
         }
+        clearInFlightMap(this.#inFlightGets,directoryName,fileName);
+        this.#inFlightGetAlls.delete(directoryName);
+        this.#inFlightTableKeys.delete(directoryName);
+        this.#inFlightGetAlls.delete('*');
         for(const name of new Set([tableName,directoryName,registeredTableName])){
             if(this.#tables[name])delete this.#tables[name][fileName];
         }
@@ -326,7 +343,7 @@ class DBOPFS {
 
     #openChangeChannel(){
         if(this.#changesSuspended||this.#changeChannel||!this.#applicationId)return;
-        const Channel=this.#changeWindow.BroadcastChannel;
+        const Channel=this.#changeWindow?.BroadcastChannel??globalThis.BroadcastChannel;
         if(!is.function(Channel))return;
         try{
             const channel=new Channel(`arcane.dbopfs.changes:${this.#storagePath}`);
@@ -410,6 +427,11 @@ class DBOPFS {
      */
     #forgetTable(tableName,directoryName,registeredTableName){
         this.#cacheStates.delete(directoryName);
+        clearInFlightMap(this.#inFlightGets,directoryName);
+        this.#inFlightGetAlls.delete(directoryName);
+        this.#inFlightGetAlls.delete('*');
+        this.#inFlightTableKeys.delete(directoryName);
+        this.#inFlightDiscoverTables=null;
         for(const name of new Set([
             tableName,
             directoryName,
@@ -418,6 +440,7 @@ class DBOPFS {
             delete this.#tables[name]
             delete this.#tableHandles[name]
             delete this.#tableHandlePromises[name]
+            delete this.#tableHandleReadPromises[name]
         }
     }
 
@@ -428,8 +451,9 @@ class DBOPFS {
     readyPromise=Promise.resolve();
 
     constructor(options={}){
-        if(window.dbopfs){
-            return window.dbopfs;
+        const hostWindow=globalThis.window;
+        if(hostWindow?.dbopfs){
+            return hostWindow.dbopfs;
         }
 
         this.#events=createArcaneEventSource(this,{
@@ -437,11 +461,11 @@ class DBOPFS {
             eventTypes:Object.values(dbopfsEventTypes)
         });
         const database=this;
-        this.#changeWindow.addEventListener('pagehide',function suspendDBOPFSChanges(){
+        this.#changeWindow?.addEventListener?.('pagehide',function suspendDBOPFSChanges(){
             database.#changesSuspended=true;
             database.#closeChangeChannel();
         });
-        this.#changeWindow.addEventListener('pageshow',function resumeDBOPFSChanges(){
+        this.#changeWindow?.addEventListener?.('pageshow',function resumeDBOPFSChanges(){
             if(!database.#changesSuspended)return;
             database.#changesSuspended=false;
             // Notifications have no history. Discard only this page's cached
@@ -449,7 +473,12 @@ class DBOPFS {
             database.#tables={};
             database.#tableHandles={};
             database.#tableHandlePromises={};
+            database.#tableHandleReadPromises={};
             database.#cacheStates.clear();
+            database.#inFlightGets.clear();
+            database.#inFlightGetAlls.clear();
+            database.#inFlightTableKeys.clear();
+            database.#inFlightDiscoverTables=null;
             database.#openChangeChannel();
         });
         this.readyPromise=this.#init(options);
@@ -462,8 +491,12 @@ class DBOPFS {
      * @returns {Promise<void>}
      */
     async #init(options={}){
+        if(!options.storage&&is.function(globalThis.navigator?.storage?.persist)){
+            // Persistence hints never block OPFS directory discovery during startup.
+            void globalThis.navigator.storage.persist().catch(()=>false);
+        }
         const scope=await openApplicationDataDirectory({
-            storage:options.storage||navigator.storage,
+            storage:options.storage||globalThis.navigator?.storage,
             applicationId:options.applicationId||null,
             documentObject:options.documentObject||globalThis.document,
             arcane:options.arcane||globalThis.Arcane,
@@ -494,7 +527,10 @@ class DBOPFS {
                 }
             }
         );
-        projectArcaneDOMEvent(window,occurrence);
+        const hostWindow=globalThis.window;
+        if(hostWindow){
+            projectArcaneDOMEvent(hostWindow,occurrence);
+        }
     }
 
     /**
@@ -585,10 +621,30 @@ class DBOPFS {
 
         if(!create){
             // A read-existing lookup must not wait for another caller to create the table.
-            return this.#db.getDirectoryHandle(
-                directoryName,
-                {create:false}
-            );
+            if(!this.#tableHandleReadPromises[registeredTableName]){
+                const readPromise=this.#db.getDirectoryHandle(
+                    directoryName,
+                    {create:false}
+                ).then(
+                    function registerExistingTable(handle){
+                        if(!this.#tableHandles[registeredTableName]){
+                            this.#tableHandles[registeredTableName]=handle;
+                        }
+                        return handle;
+                    }.bind(this)
+                );
+                this.#tableHandleReadPromises[registeredTableName]=readPromise;
+                function clearReadHandlePromise(){
+                    if(this.#tableHandleReadPromises[registeredTableName]===readPromise){
+                        delete this.#tableHandleReadPromises[registeredTableName];
+                    }
+                }
+                readPromise.then(
+                    clearReadHandlePromise.bind(this),
+                    clearReadHandlePromise.bind(this)
+                );
+            }
+            return this.#tableHandleReadPromises[registeredTableName];
         }
 
         if(!this.#tableHandlePromises[registeredTableName]){
@@ -834,20 +890,89 @@ class DBOPFS {
      * @param {{createTable?:boolean}} options A false createTable preserves an absent table.
      * @returns {Promise<*>}
      */
+    async #readEntryDirectly(tableName,directoryName,fileName,handle,force){
+        if(!force&&this.#tables[tableName]?.[fileName]){
+            return this.#tables[tableName][fileName];
+        }
+        const canDirectRead=!force
+            &&is.function(handle?.getFile)
+            &&this.readFile===DBOPFS.prototype.readFile
+            &&this.get===DBOPFS.prototype.get;
+        if(!canDirectRead){
+            return this.get(tableName,fileName,force);
+        }
+        const key=JSON.stringify([directoryName,fileName,0]);
+        const pending=this.#inFlightGets.get(key);
+        if(pending){
+            return pending;
+        }
+        const cacheState=this.#fileCacheState(tableName,fileName);
+        const cacheRevision=cacheState.revision;
+        const readPromise=(async()=>{
+            try{
+                const file=await handle.getFile();
+                const textContent=await file.text();
+                const value=parseFileValue(fileName,textContent);
+                if(this.#fileCacheState(tableName,fileName)===cacheState
+                    &&cacheState.revision===cacheRevision){
+                    if(!this.#tables[tableName]){
+                        this.#tables[tableName]={};
+                    }
+                    this.#tables[tableName][fileName]=value;
+                }
+                return value;
+            }catch(error){
+                if(error.name==='NotFoundError'){
+                    this.#forgetFile(tableName,fileName,true);
+                    return null;
+                }
+                throw error;
+            }
+        })();
+        this.#inFlightGets.set(key,readPromise);
+        try{
+            return await readPromise;
+        }finally{
+            if(this.#inFlightGets.get(key)===readPromise){
+                this.#inFlightGets.delete(key);
+            }
+        }
+    }
+
+    /**
+     * Reads a file from OPFS.
+     *
+     * @param {string} tableName
+     * @param {string} fileName
+     * @param {boolean} force
+     * @param {{createTable?:boolean}} options A false createTable preserves an absent table.
+     * @returns {Promise<*>}
+     */
     async get(tableName='',fileName='',force=false,{createTable=true}={}){
-        if(force||!this.#tables[tableName]?.[fileName]){
-            const cacheState=this.#fileCacheState(tableName,fileName);
-            const cacheRevision=cacheState.revision;
+        if(!force&&this.#tables[tableName]?.[fileName]){
+            return this.#tables[tableName][fileName];
+        }
+        const directoryName=directoryNameForTable(tableName);
+        const inFlightKey=JSON.stringify([directoryName,fileName,createTable?1:0]);
+        if(!force){
+            const existing=this.#inFlightGets.get(inFlightKey);
+            if(existing){
+                return existing;
+            }
+        }
+        const cacheState=this.#fileCacheState(tableName,fileName);
+        const cacheRevision=cacheState.revision;
+        const loadPromise=(async()=>{
             try{
                 const file=await this.readFile(
                     tableName,
                     fileName,
                     {createTable}
-                )
-                const textContent=await file.text()
+                );
+                const textContent=await file.text();
 
                 if(!this.#tables[tableName]){
-                    this.#tables[tableName]={}
+                    this.#tables[tableName]={};
                 }
 
                 const value=parseFileValue(fileName,textContent);
@@ -859,14 +984,22 @@ class DBOPFS {
             }catch(error){
                 if(error.name==='NotFoundError'){
                     this.#forgetFile(tableName,fileName,true);
-                    return null
+                    return null;
                 }
 
-                throw error
+                throw error;
+            }
+        })();
+        if(!force){
+            this.#inFlightGets.set(inFlightKey,loadPromise);
+        }
+        try{
+            return await loadPromise;
+        }finally{
+            if(this.#inFlightGets.get(inFlightKey)===loadPromise){
+                this.#inFlightGets.delete(inFlightKey);
             }
         }
-
-        return this.#tables[tableName][fileName];
     }
 
     /**
@@ -898,58 +1031,92 @@ class DBOPFS {
         if(!is.boolean(force)){
             throw new TypeError('DBOPFS.getAll force must be boolean');
         }
-        const items={}
 
         if(tableName){
-            const table=await this.getTableHandle(tableName)
-
-            const readPromises=[]
-
-            for await(const [name]of table.entries()){
-                readPromises.push(
-                    this.get(tableName,name,force).then(
-                        function assignValue(value){
-                            items[name]=value
-                        }
-                    )
-                )
+            const directoryName=directoryNameForTable(tableName);
+            const inFlightKey=force?null:directoryName;
+            if(inFlightKey&&this.#inFlightGetAlls.has(inFlightKey)){
+                return {...await this.#inFlightGetAlls.get(inFlightKey)};
             }
-
-            await Promise.all(readPromises)
-
-            return items
-        }
-
-        await this.getTableNames(true)
-
-        const tableNames=Object.keys(this.#tableHandles)
-
-        const tablePromises=tableNames.map(
-            async function loadTable(tableName){
+            const loadTablePromise=(async()=>{
+                const items={};
                 const table=await this.getTableHandle(tableName);
-                const tableItems={};
-
                 const readPromises=[];
 
-                for await(const [name]of table.entries()){
+                for await(const [name,handle]of table.entries()){
                     readPromises.push(
-                        this.get(tableName,name,force).then(
+                        this.#readEntryDirectly(tableName,directoryName,name,handle,force).then(
                             function assignValue(value){
-                                tableItems[name]=value;
+                                items[name]=value;
                             }
                         )
                     );
                 }
 
                 await Promise.all(readPromises);
+                return items;
+            })();
+            if(inFlightKey){
+                this.#inFlightGetAlls.set(inFlightKey,loadTablePromise);
+            }
+            try{
+                return await loadTablePromise;
+            }finally{
+                if(inFlightKey&&this.#inFlightGetAlls.get(inFlightKey)===loadTablePromise){
+                    this.#inFlightGetAlls.delete(inFlightKey);
+                }
+            }
+        }
 
-                items[tableName]=tableItems;
-            }.bind(this)
-        )
+        if(!force&&this.#inFlightGetAlls.has('*')){
+            return {...await this.#inFlightGetAlls.get('*')};
+        }
 
-        await Promise.all(tablePromises)
+        const loadAllPromise=(async()=>{
+            const items={};
+            await this.getTableNames(true);
 
-        return items
+            const tableNames=Object.keys(this.#tableHandles);
+
+            const tablePromises=tableNames.map(
+                async function loadTable(tableName){
+                    const directoryName=directoryNameForTable(tableName);
+                    const table=await this.getTableHandle(tableName);
+                    const tableItems={};
+
+                    const readPromises=[];
+
+                    for await(const [name,handle]of table.entries()){
+                        readPromises.push(
+                            this.#readEntryDirectly(tableName,directoryName,name,handle,force).then(
+                                function assignValue(value){
+                                    tableItems[name]=value;
+                                }
+                            )
+                        );
+                    }
+
+                    await Promise.all(readPromises);
+
+                    items[tableName]=tableItems;
+                }.bind(this)
+            );
+
+            await Promise.all(tablePromises);
+
+            return items;
+        })();
+
+        if(!force){
+            this.#inFlightGetAlls.set('*',loadAllPromise);
+        }
+        try{
+            return await loadAllPromise;
+        }finally{
+            if(!force&&this.#inFlightGetAlls.get('*')===loadAllPromise){
+                this.#inFlightGetAlls.delete('*');
+            }
+        }
     }
 
     /**
@@ -1119,14 +1286,26 @@ class DBOPFS {
      * @returns {Promise<string[]>}
      */
     async getAllKeys(tableName){
-        const keys=[]
-        const table=await this.getTableHandle(tableName)
-
-        for await(const [name]of table.entries()){
-            keys.push(name)
+        const directoryName=directoryNameForTable(tableName);
+        if(this.#inFlightTableKeys.has(directoryName)){
+            return [...await this.#inFlightTableKeys.get(directoryName)];
         }
-
-        return keys
+        const scanPromise=(async()=>{
+            const keys=[];
+            const table=await this.getTableHandle(tableName);
+            for await(const [name]of table.entries()){
+                keys.push(name);
+            }
+            return keys;
+        })();
+        this.#inFlightTableKeys.set(directoryName,scanPromise);
+        try{
+            return [...await scanPromise];
+        }finally{
+            if(this.#inFlightTableKeys.get(directoryName)===scanPromise){
+                this.#inFlightTableKeys.delete(directoryName);
+            }
+        }
     }
 
     /**
@@ -1141,29 +1320,42 @@ class DBOPFS {
         if(!discover){
             return Object.keys(this.#tableHandles)
         }
-
-        const tableNames=[]
-
-        for await(const [name,handle]of this.#db.entries()){
-            if(handle.kind!=='directory'){
-                continue
-            }
-
-            const registeredTableName=tableNameForDirectory(name);
-            const registered=Object.values(this.#tableHandles).some(
-                function matchingDiscoveredDirectory(tableHandle){
-                    return tableHandle.name===name;
-                }
+        if(!this.ready){
+            await this.readyPromise;
+        }
+        if(this.#inFlightDiscoverTables){
+            return [...await this.#inFlightDiscoverTables];
+        }
+        const discoverPromise=(async()=>{
+            const tableNames=[];
+            const knownDirectoryNames=new Set(
+                Object.values(this.#tableHandles).map(function knownDirName(handle){return handle.name;})
             );
 
-            if(!registered){
-                this.#tableHandles[registeredTableName]=handle
+            for await(const [name,handle]of this.#db.entries()){
+                if(handle.kind!=='directory'){
+                    continue;
+                }
+
+                const registeredTableName=tableNameForDirectory(name);
+                if(!knownDirectoryNames.has(name)){
+                    this.#tableHandles[registeredTableName]=handle;
+                    knownDirectoryNames.add(name);
+                }
+
+                tableNames.push(name);
             }
 
-            tableNames.push(name)
+            return tableNames;
+        })();
+        this.#inFlightDiscoverTables=discoverPromise;
+        try{
+            return [...await discoverPromise];
+        }finally{
+            if(this.#inFlightDiscoverTables===discoverPromise){
+                this.#inFlightDiscoverTables=null;
+            }
         }
-
-        return tableNames
     }
 
     /**
@@ -1174,16 +1366,25 @@ class DBOPFS {
      * @returns {Promise<Object>}
      */
     async filterKeyIncludes(tableName,subString=''){
-        const items={}
-        const table=await this.getTableHandle(tableName)
+        const items={};
+        const directoryName=directoryNameForTable(tableName);
+        const table=await this.getTableHandle(tableName);
+        const readPromises=[];
 
-        for await(const [name]of table.entries()){
+        for await(const [name,handle]of table.entries()){
             if(name.includes(subString)){
-                items[name]=await this.get(tableName,name)
+                readPromises.push(
+                    this.#readEntryDirectly(tableName,directoryName,name,handle,false).then(
+                        function assignFilteredValue(value){
+                            items[name]=value;
+                        }
+                    )
+                );
             }
         }
 
-        return items
+        await Promise.all(readPromises);
+        return items;
     }
 
     /**
@@ -1237,7 +1438,7 @@ class DBOPFS {
      */
     async createCompressedPNG({tableNames, additionalTables = {}, signal} = {}) {
         signal?.throwIfAborted();
-        if (!('CompressionStream' in window)) {
+        if (!('CompressionStream' in globalThis)) {
             throw new Error('CompressionStream not supported.');
         }
 
@@ -1270,11 +1471,12 @@ class DBOPFS {
                 return;
             }
 
+            const directoryName=directoryNameForTable(tableName);
             const table = database.#tableHandles[tableName];
             if (!table) return;
-            for await (const [fileName] of table.entries()) {
+            for await (const [fileName, handle] of table.entries()) {
                 signal?.throwIfAborted();
-                const value = await database.get(tableName, fileName);
+                const value = await database.#readEntryDirectly(tableName, directoryName, fileName, handle, false);
                 signal?.throwIfAborted();
                 yield [fileName, value];
             }
@@ -1529,8 +1731,11 @@ class DBOPFS {
     }
 }
 
-if(!is.function(window.dbopfs?.get)){
-    window.dbopfs=new DBOPFS();
+const hostWindow=globalThis.window;
+if(hostWindow&&!is.function(hostWindow.dbopfs?.get)){
+    const database=new DBOPFS();
+    database.readyPromise.catch(()=>{});
+    hostWindow.dbopfs=database;
 }
 
 export default DBOPFS;

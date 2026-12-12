@@ -28,8 +28,9 @@ class DBLS {
         documentObject=globalThis.document,
         storage=globalThis.localStorage
     }={}) {
-        if(window.dbls){
-            return window.dbls;
+        const hostWindow=globalThis.window;
+        if(hostWindow?.dbls){
+            return hostWindow.dbls;
         }
 
         if(!storage
@@ -195,15 +196,22 @@ class DBLS {
                 }
             }
         );
-        projectArcaneDOMEvent(window,occurrence);
+        const hostWindow=globalThis.window;
+        if(hostWindow){
+            projectArcaneDOMEvent(hostWindow,occurrence);
+        }
     }
 }
 
-if(!is.function(window.dbls?.get)){
-    window.dbls=new DBLS();
-    window.dbls.ready=true;
+const hostWindow=globalThis.window;
+if(hostWindow&&!is.function(hostWindow.dbls?.get)){
+    const storageAvailable=Boolean(globalThis.localStorage&&is.function(globalThis.localStorage.getItem));
+    if(storageAvailable){
+        hostWindow.dbls=new DBLS();
+        hostWindow.dbls.ready=true;
 
-    window.dbls[PUBLISH_DBLS_READY]();
+        hostWindow.dbls[PUBLISH_DBLS_READY]();
+    }
 }
 
 export default DBLS;

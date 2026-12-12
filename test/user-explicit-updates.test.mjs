@@ -9,10 +9,10 @@ const userSource = readFile(
     'utf8'
 );
 
-async function createUserFixture() {
+async function createUserFixture({BroadcastChannelImpl} = {}) {
     const source = await userSource;
     const entity = source.match(
-        /(function createDefaultDashboard\(\)[\s\S]*\n\})\r?\n\r?\nif\(window\.dbopfs\?\.ready\)/u
+        /(function createDefaultDashboard\(\)[\s\S]*\n\})\r?\n\r?\nif\((?:globalThis\.)?window\??\.dbopfs\?\.ready\)/u
     );
     assert.ok(entity, 'Exercise the complete User class and its local helpers.');
     const reads = [];
@@ -42,6 +42,7 @@ async function createUserFixture() {
     const window = {dbopfs};
     const browser = {
         window,
+        ...(BroadcastChannelImpl ? {BroadcastChannel: BroadcastChannelImpl} : {}),
         navigator: {
             locks: {
                 async request(name, operation) {
@@ -98,6 +99,8 @@ async function createUserFixture() {
 
     return {
         user,
+        UserEntity,
+        dbopfs,
         reads,
         writes,
         locks,
@@ -559,5 +562,117 @@ test('User timestamp save failures report the original error, restore the fresh 
         assert.deepEqual(fixture.durable(), recovered);
         assert.equal(fixture.writes.length, 2);
         assert.deepEqual(fixture.diagnostics, [['The user timestamp could not be saved.', failure]]);
+    }
+});
+
+test('UserEntity propagates committed updateExplicit writes synchronously to live same-tab instances without extra OPFS reads', async function sameTabCrossInstanceSync() {
+    const fixture = await createUserFixture();
+    const bootstrapUser = fixture.createUser();
+    const profileUser = fixture.createUser();
+    const detachedUser = fixture.createUser();
+    detachedUser.persist = false;
+    detachedUser.subscription_key = 'detached-value';
+
+    try {
+        const readsBefore = fixture.reads.length;
+        await profileUser.updateExplicit({
+            subscription_key: 'sub_live_123',
+            license_key: 'lic_refreshed_456',
+            username: 'Fresh Install Tester'
+        });
+        assert.equal(fixture.reads.length, readsBefore + 1);
+        assert.equal(fixture.user.subscription_key, 'sub_live_123');
+        assert.equal(fixture.user.license_key, 'lic_refreshed_456');
+        assert.equal(bootstrapUser.subscription_key, 'sub_live_123');
+        assert.equal(bootstrapUser.license_key, 'lic_refreshed_456');
+        assert.equal(bootstrapUser.username, 'Fresh Install Tester');
+        assert.equal(detachedUser.subscription_key, 'detached-value');
+
+        const failure = new Error('Simulated OPFS write failure.');
+        fixture.failNextSave(failure);
+        await assert.rejects(
+            profileUser.updateExplicit({subscription_key: 'sub_failed'}),
+            error => error === failure
+        );
+        assert.equal(bootstrapUser.subscription_key, 'sub_live_123');
+        assert.equal(fixture.user.subscription_key, 'sub_live_123');
+    } finally {
+        bootstrapUser.dispose();
+        profileUser.dispose();
+        detachedUser.dispose();
+        fixture.user.dispose();
+    }
+});
+
+test('UserEntity stale in-flight load never overwrites newer same-tab committed fields', async function staleLoadPreservesNewerCommit() {
+    const fixture = await createUserFixture();
+    const readGate = deferred();
+    const originalGet = fixture.dbopfs.get;
+    let interceptNextLoad = true;
+    fixture.dbopfs.get = async function gatedGet(table, file, fresh) {
+        if (!fresh && interceptNextLoad) {
+            interceptNextLoad = false;
+            await readGate.promise;
+            return {username: 'Stale Old User', subscription_key: '', license_key: ''};
+        }
+        return originalGet(table, file, fresh);
+    };
+    const earlyConsumer = fixture.createUser();
+    try {
+        const loading = earlyConsumer.load();
+        await fixture.user.updateExplicit({
+            subscription_key: 'sub_new_commit',
+            license_key: 'lic_new_commit',
+            username: 'New Committed User'
+        });
+        assert.equal(earlyConsumer.subscription_key, 'sub_new_commit');
+        readGate.resolve();
+        const loaded = await loading;
+        assert.equal(loaded.subscription_key, 'sub_new_commit');
+        assert.equal(earlyConsumer.license_key, 'lic_new_commit');
+        assert.equal(earlyConsumer.username, 'New Committed User');
+    } finally {
+        earlyConsumer.dispose();
+        fixture.user.dispose();
+    }
+});
+
+test('UserEntity synchronizes committed writes across tabs via BroadcastChannel without OPFS reads', async function crossTabBroadcastChannelSync() {
+    const bus = new Set();
+    class MockBroadcastChannel {
+        constructor(name) {
+            this.name = name;
+            this.onmessage = null;
+            this.closed = false;
+            bus.add(this);
+        }
+        postMessage(data) {
+            for (const peer of bus) {
+                if (peer !== this && !peer.closed && peer.name === this.name) {
+                    peer.onmessage?.({data: structuredClone(data)});
+                }
+            }
+        }
+        close() {
+            this.closed = true;
+            bus.delete(this);
+        }
+    }
+
+    const tabA = await createUserFixture({BroadcastChannelImpl: MockBroadcastChannel});
+    const tabB = await createUserFixture({BroadcastChannelImpl: MockBroadcastChannel});
+    try {
+        const readsB = tabB.reads.length;
+        await tabA.user.updateExplicit({
+            subscription_key: 'sub_cross_tab',
+            license_key: 'lic_cross_tab'
+        });
+        assert.equal(tabB.reads.length, readsB);
+        assert.equal(tabB.user.subscription_key, 'sub_cross_tab');
+        assert.equal(tabB.user.license_key, 'lic_cross_tab');
+    } finally {
+        tabA.user.dispose();
+        tabB.user.dispose();
+        assert.equal(bus.size, 0);
     }
 });
