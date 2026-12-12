@@ -801,3 +801,54 @@ test('Removing a loading component or disposing its owner settles mounting and p
         }
     }
 );
+
+test(
+    'PWA update waits for waiting-worker promotion before reloading when a waiting registration is attached',
+    async function updateWaitsForWaitingWorkerPromotion(context) {
+        const fixture = browserFixture(context);
+        const container = new EventTarget();
+        const activeWorker = new EventTarget();
+        activeWorker.state = 'activated';
+        const posted = [];
+        const waitingWorker = new EventTarget();
+        waitingWorker.state = 'installed';
+        waitingWorker.postMessage = function postMessageToWaiting(message) {
+            posted.push(message);
+        };
+        const registration = new EventTarget();
+        Object.assign(registration, {
+            scope: 'https://example.test/',
+            installing: null,
+            waiting: waitingWorker,
+            active: activeWorker
+        });
+        container.controller = activeWorker;
+        container.register = async function registerWorker() {
+            return registration;
+        };
+        globalThis.navigator.serviceWorker = container;
+
+        const page = registerPwa({workerUrl: 'https://example.test/arcane-sw.js'});
+        await page.ready;
+        const owner = getPwaInstall();
+        await owner.ready;
+        try {
+            assert.equal(owner.state.updateAvailable, true);
+            assert.equal(owner.update(), true);
+            await Promise.resolve();
+            assert.deepEqual(posted, [{type: 'arcane.pwa.skipWaiting'}]);
+            assert.equal(fixture.reloads, 0);
+
+            waitingWorker.state = 'activated';
+            container.controller = waitingWorker;
+            container.dispatchEvent(new Event('controllerchange'));
+            await new Promise(function settleReloadPromise(resolve) {
+                setTimeout(resolve, 0);
+            });
+            assert.equal(fixture.reloads, 1);
+        } finally {
+            owner.dispose();
+            page.dispose();
+        }
+    }
+);

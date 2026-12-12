@@ -24,6 +24,9 @@ class WorkerFixture extends EventTarget {
             this.container.dispatchEvent(event);
             return;
         }
+        if (message.type === 'arcane.pwa.skipWaiting') {
+            return;
+        }
         const result = this.refreshResult?.(message) ?? {lastChecked: message.lastChecked, error: null};
         ports[0].postMessage({type: 'arcane.pwa.refreshed', ...result});
         ports[0].close();
@@ -612,6 +615,35 @@ test('a partial PWA check exposes its complete error without writing an app chec
         assert.deepEqual(state.error, failure);
         assert.equal(writes, 0);
         assert.equal(state.active, 'activated');
+    } finally {
+        owner.dispose();
+        restore();
+    }
+});
+
+test('PWA registration flags waiting updates beside an active controller and posts explicit skipWaiting via applyUpdate', async function waitingWorkerPromotion() {
+    const fixture = serviceWorkerFixture();
+    const activeWorker = new WorkerFixture('activated');
+    const waitingWorker = new WorkerFixture('installed');
+    fixture.registration.active = activeWorker;
+    fixture.registration.waiting = waitingWorker;
+    fixture.container.controller = activeWorker;
+    const restore = installNavigator(fixture.container);
+    const owner = registerPwa({workerUrl: 'https://example.test/app/arcane-sw.js'});
+    try {
+        fixture.resolve();
+        await owner.ready;
+        assert.equal(owner.state.status, 'waiting');
+        assert.equal(owner.state.updateAvailable, true);
+        const applyPromise = owner.applyUpdate();
+        await Promise.resolve();
+        assert.deepEqual(waitingWorker.messages, [{type: 'arcane.pwa.skipWaiting'}]);
+        fixture.registration.waiting = null;
+        fixture.registration.active = waitingWorker;
+        waitingWorker.transition('activated');
+        fixture.container.controller = waitingWorker;
+        fixture.container.dispatchEvent(new Event('controllerchange'));
+        assert.equal(await applyPromise, true);
     } finally {
         owner.dispose();
         restore();

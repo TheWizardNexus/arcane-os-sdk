@@ -74,24 +74,26 @@ export async function installedRuntimeFiles(workspaceRoot,layout,signal){
     async function visit(directory,logical){
         signal?.throwIfAborted();
         const entries=await readdir(directory,{withFileTypes:true});
-        for(const entry of entries){
+        await Promise.all(entries.map(function inspectRuntimeEntry(entry){
             signal?.throwIfAborted();
             const relative=logical?`${logical}/${entry.name}`:entry.name;
-            if(entry.isDirectory())await visit(path.join(directory,entry.name),relative);
-            else if(entry.isFile())files.push(relative);
-        }
+            if(entry.isDirectory())return visit(path.join(directory,entry.name),relative);
+            if(entry.isFile())files.push(relative);
+        }));
     }
+    const tasks=[];
     for(const [index,route] of layout.routes.entries()){
         if(index===3)continue;
         const prefix=['','sdk','dependencies/strong-type'][index];
         for(const selected of route.include){
             const suffix=selected==='.'?'':selected;
-            await visit(
+            tasks.push(visit(
                 path.join(workspaceRoot,...route.source.split('/'),suffix),
                 [prefix,suffix].filter(Boolean).join('/')
-            );
+            ));
         }
     }
+    await Promise.all(tasks);
     return {files:files.sort()};
 }
 

@@ -578,28 +578,43 @@ async function packagedRoutes(releaseRoot){
 async function sourcePwaAssets(routeSet, mappings, signal, resourceUrls, resourcePaths, runtimeDocuments = new Set()) {
     const records = new Map();
     const resources = new Map();
-    for (const mapping of mappings) {
+    await Promise.all(mappings.map(async function scanSourceMapping(mapping) {
         const visited = new Set();
-        async function visitSourceResource(relative) {
+        async function visitSourceResource(relative, knownDirent = null) {
             throwIfAborted(signal);
             const key = relative.join('/');
             if (visited.has(key)) return;
             visited.add(key);
             if (relative.length > 0 && mapping.allow && !mapping.allow(relative)) return;
             const location = path.join(mapping.root, ...relative);
-            let info;
-            try {
-                info = await lstat(location);
-            } catch (error) {
-                if (error.code === 'ENOENT') return;
-                throw error;
-            }
-            if (info.isDirectory()) {
-                const entries = await readdir(location, {withFileTypes: true});
-                for (const entry of entries) {
-                    await visitSourceResource([...relative, entry.name]);
+            let isDir = false;
+            let isFileEntry = false;
+            if (knownDirent) {
+                if (knownDirent.isSymbolicLink()) {
+                    const info = await lstat(location);
+                    isDir = info.isDirectory();
+                    isFileEntry = info.isFile();
+                } else {
+                    isDir = knownDirent.isDirectory();
+                    isFileEntry = knownDirent.isFile();
                 }
-            } else if (info.isFile()) {
+            } else {
+                let info;
+                try {
+                    info = await lstat(location);
+                } catch (error) {
+                    if (error.code === 'ENOENT') return;
+                    throw error;
+                }
+                isDir = info.isDirectory();
+                isFileEntry = info.isFile();
+            }
+            if (isDir) {
+                const entries = await readdir(location, {withFileTypes: true});
+                await Promise.all(entries.map(function visitChildResource(entry) {
+                    return visitSourceResource([...relative, entry.name], entry);
+                }));
+            } else if (isFileEntry) {
                 const segments = [...mapping.prefix, ...relative];
                 const url = `/${segments.map(encodeURIComponent).join('/')}`;
                 const appResource = mapping.kind === 'app';
@@ -608,42 +623,34 @@ async function sourcePwaAssets(routeSet, mappings, signal, resourceUrls, resourc
                 resources.set(url, {mapping, relative});
             }
         }
-        for (const selected of mapping.include ?? ['']) {
-            await visitSourceResource(selected && selected!=='.' ? selected.split('/') : []);
-        }
-    }
+        await Promise.all((mapping.include ?? ['']).map(function scanIncludedSource(selected) {
+            return visitSourceResource(selected && selected !== '.' ? selected.split('/') : []);
+        }));
+    }));
     const origin = 'http://arcane.invalid';
     const entryUrl = new URL(routeSet.startPath, origin);
-    const pending = [{url: entryUrl, documentUrl: entryUrl}];
+    const pending = [];
+    const queued = new Set();
     const visited = new Set();
+    const staticUrlsAdded = new Set();
     const referencesByPath = new Map();
-    for (const selected of routeSet.app.documents ?? routeSet.app.include) {
-        if (!/\.html?$/iu.test(selected)) continue;
-        const url = new URL(
-            applicationSourcePath(routeSet.config,routeSet.appId,selected.split('/').map(encodeURIComponent).join('/')),
-            origin
-        );
-        pending.push({url, documentUrl: url});
-    }
-    let runtimeRootsAdded = false;
-    for (const current of pending) {
-        throwIfAborted(signal);
-        const pathname = current.url.pathname;
-        const record = resources.get(pathname);
-        const context = `${pathname}\n${current.documentUrl.origin}${current.documentUrl.pathname}${current.documentUrl.search}`;
-        if (!record || visited.has(context)) continue;
-        const managedMap = path.posix.basename(pathname) === 'arcane.importmap.json';
-        if (!/\.(?:m?js|html?|css)$/iu.test(pathname) && !managedMap) continue;
-        visited.add(context);
-        resourcePaths.add(decodeURIComponent(pathname));
-        if (record.mapping.kind !== 'app' && /\.html?$/iu.test(pathname)) {
-            runtimeDocuments.add(decodeURIComponent(pathname));
+    const referencePromises = new Map();
+    function readPathReferences(pathname) {
+        if (referencesByPath.has(pathname)) {
+            return Promise.resolve(referencesByPath.get(pathname));
         }
-        let references = referencesByPath.get(pathname);
-        if (!references) {
-            const opened = await openSafeFile(record.mapping.root, record.relative);
-            if (!opened) continue;
-            references = [];
+        if (referencePromises.has(pathname)) {
+            return referencePromises.get(pathname);
+        }
+        const record = resources.get(pathname);
+        if (!record) return Promise.resolve(null);
+        const managedMap = path.posix.basename(pathname) === 'arcane.importmap.json';
+        const task = openSafeFile(record.mapping.root, record.relative).then(function extractFileReferences(opened) {
+            if (!opened) {
+                referencesByPath.set(pathname, null);
+                return null;
+            }
+            const references = [];
             rewriteAssetReferences(
                 opened.content.toString('utf8'),
                 {
@@ -654,47 +661,151 @@ async function sourcePwaAssets(routeSet, mappings, signal, resourceUrls, resourc
                     }
                 }
             );
-            referencesByPath.set(pathname, references);
+            const plainOwnerUrl = new URL(pathname, origin);
+            const authoredBase = references.find(function documentBaseReference(reference) {
+                return reference.baseHref;
+            })?.baseHref ?? null;
+            const staticEdges = [];
+            const dynamicReferences = [];
+            for (const reference of references) {
+                if (reference.kind === 'import' && !/^(?:\.{1,2}\/|\/)/u.test(reference.url)) continue;
+                if (managedMap || (!reference.baseHref && reference.baseKind === 'document')) {
+                    dynamicReferences.push(reference);
+                    continue;
+                }
+                let target;
+                try {
+                    target = resolveAssetReference(
+                        {...reference, url: versionAssetUrl(reference.url, null)},
+                        {ownerUrl: plainOwnerUrl, documentUrl: plainOwnerUrl, managedMap: false}
+                    );
+                } catch {
+                    continue;
+                }
+                if (target.origin !== origin || !resources.has(target.pathname)) continue;
+                const targetRecord = resources.get(target.pathname);
+                if (reference.kind === 'document' && targetRecord.mapping.kind === 'app'
+                    && !selectedApplicationDocument(routeSet.app, targetRecord.relative.join('/'))) {
+                    staticEdges.push({resourceUrl: `${target.pathname}${target.search}`, traversable: false});
+                    continue;
+                }
+                const traversable = reference.kind !== 'fetch'
+                    && (reference.kind !== 'asset' || /\.css(?:[?#]|$)/iu.test(reference.url));
+                staticEdges.push({
+                    resourceUrl: `${target.pathname}${target.search}`,
+                    traversable,
+                    target,
+                    isDocument: reference.kind === 'document'
+                });
+            }
+            const parsed = {references, authoredBase, staticEdges, dynamicReferences};
+            referencesByPath.set(pathname, parsed);
+            return parsed;
+        }).finally(function clearReferencePromise() {
+            referencePromises.delete(pathname);
+        });
+        referencePromises.set(pathname, task);
+        return task;
+    }
+    function enqueue(url, documentUrl) {
+        const pathname = url.pathname;
+        if (!resources.has(pathname)) return;
+        const managedMap = path.posix.basename(pathname) === 'arcane.importmap.json';
+        if (!/\.(?:m?js|html?|css)$/iu.test(pathname) && !managedMap) return;
+        const context = `${pathname}\n${documentUrl.origin}${documentUrl.pathname}${documentUrl.search}`;
+        if (visited.has(context) || queued.has(context)) return;
+        queued.add(context);
+        pending.push({url, documentUrl, context, managedMap});
+    }
+    enqueue(entryUrl, entryUrl);
+    for (const selected of routeSet.app.documents ?? routeSet.app.include) {
+        if (!/\.html?$/iu.test(selected)) continue;
+        const url = new URL(
+            applicationSourcePath(routeSet.config,routeSet.appId,selected.split('/').map(encodeURIComponent).join('/')),
+            origin
+        );
+        enqueue(url, url);
+    }
+    function visitDynamicReference(reference, currentUrl, documentUrl, managedMap) {
+        const {url, kind} = reference;
+        let target;
+        try {
+            target = resolveAssetReference(
+                {...reference, url: versionAssetUrl(url, null)},
+                {ownerUrl: currentUrl, documentUrl, managedMap}
+            );
+        } catch {
+            // Non-URL source values retain their authored behavior.
+            return;
         }
-        const authoredBase = references.find(function documentBaseReference(reference) {
-            return reference.baseHref;
-        })?.baseHref;
-        const documentUrl = authoredBase ? new URL(authoredBase, current.url) : current.documentUrl;
+        if (target.origin !== origin || !resources.has(target.pathname)) return;
+        resourceUrls.add(`${target.pathname}${target.search}`);
+        const targetRecord = resources.get(target.pathname);
+        if (kind === 'document' && targetRecord.mapping.kind === 'app'
+            && !selectedApplicationDocument(routeSet.app, targetRecord.relative.join('/'))) return;
+        const traversable = kind !== 'fetch'
+            && (kind !== 'asset' || /\.css(?:[?#]|$)/iu.test(url));
+        if (traversable) {
+            enqueue(target, kind === 'document' ? target : documentUrl);
+        }
+    }
+    let runtimeRootsAdded = false;
+    let cursor = 0;
+    let warmupCursor = 0;
+    while (cursor < pending.length) {
+        if (warmupCursor < cursor) warmupCursor = cursor;
+        // Warm each uncached resource read once concurrently as the queue expands.
+        const warmup = [];
+        while (warmupCursor < pending.length && warmup.length < 16) {
+            const candidatePath = pending[warmupCursor++].url.pathname;
+            if (referencesByPath.has(candidatePath) || referencePromises.has(candidatePath)) continue;
+            warmup.push(readPathReferences(candidatePath));
+        }
+        if (warmup.length > 0) {
+            await Promise.all(warmup);
+        }
+        const current = pending[cursor++];
+        throwIfAborted(signal);
+        const pathname = current.url.pathname;
+        const record = resources.get(pathname);
+        if (!record || visited.has(current.context)) continue;
+        const managedMap = current.managedMap;
+        visited.add(current.context);
+        resourcePaths.add(decodeURIComponent(pathname));
+        if (record.mapping.kind !== 'app' && /\.html?$/iu.test(pathname)) {
+            runtimeDocuments.add(decodeURIComponent(pathname));
+        }
+        const parsed = await readPathReferences(pathname);
+        if (!parsed) continue;
+        const documentUrl = parsed.authoredBase
+            ? new URL(parsed.authoredBase, current.url)
+            : current.documentUrl;
         if (!runtimeRootsAdded && pathname === entryUrl.pathname) {
             runtimeRootsAdded = true;
             for (const [url, resource] of resources) {
                 if ((resource.mapping.kind !== 'app' && /\.(?:m?js|html?|css)$/iu.test(url))
                     || path.posix.basename(url) === 'arcane.importmap.json') {
-                    pending.push({url: new URL(url, origin), documentUrl});
+                    enqueue(new URL(url, origin), documentUrl);
                 }
             }
         }
-        for (const reference of references) {
-            const {url, kind} = reference;
-            if (kind === 'import' && !/^(?:\.{1,2}\/|\/)/u.test(url)) continue;
-            let target;
-            try {
-                target = resolveAssetReference(
-                    {...reference, url: versionAssetUrl(url, null)},
-                    {ownerUrl: current.url, documentUrl, managedMap}
-                );
-            } catch {
-                // Non-URL source values retain their authored behavior.
-                continue;
+        if (!current.url.search) {
+            const firstStaticVisit = !staticUrlsAdded.has(pathname);
+            if (firstStaticVisit) staticUrlsAdded.add(pathname);
+            for (const edge of parsed.staticEdges) {
+                if (firstStaticVisit) resourceUrls.add(edge.resourceUrl);
+                if (edge.traversable) {
+                    enqueue(edge.target, edge.isDocument ? edge.target : documentUrl);
+                }
             }
-            if (target.origin !== origin || !resources.has(target.pathname)) continue;
-            resourceUrls.add(`${target.pathname}${target.search}`);
-            const targetRecord = resources.get(target.pathname);
-            if (kind === 'document' && targetRecord.mapping.kind === 'app'
-                && !selectedApplicationDocument(routeSet.app, targetRecord.relative.join('/'))) continue;
-            const traversable = kind !== 'fetch'
-                && (kind !== 'asset' || /\.css(?:[?#]|$)/iu.test(url));
-            if (traversable) {
-                pending.push({
-                    url: target,
-                    documentUrl: kind === 'document' ? target : documentUrl
-                });
+            for (const reference of parsed.dynamicReferences) {
+                visitDynamicReference(reference, current.url, documentUrl, managedMap);
             }
+            continue;
+        }
+        for (const reference of parsed.references) {
+            if (reference.kind === 'import' && !/^(?:\.{1,2}\/|\/)/u.test(reference.url)) continue;
+            visitDynamicReference(reference, current.url, documentUrl, managedMap);
         }
     }
     const assets = selectPwaFiles([...records.keys()].sort(), routeSet.app.pwa).map(

@@ -153,26 +153,40 @@ function decodedEscape(source,index){
 
 function stringToken(source,start){
     const quote=source[start];
-    let value='';
-    let index=start+1;
-    while(index<source.length){
-        const character=source[index];
-        if(character===quote){
-            return {token:{type:'string',value,start,end:index+1},next:index+1};
-        }
-        if(LINE_TERMINATOR.test(character)){
+    const closeQuote=source.indexOf(quote,start+1);
+    const firstEscape=source.indexOf('\\',start+1);
+    if(closeQuote>=0&&(firstEscape<0||firstEscape>closeQuote)){
+        if(hasLineTerminatorInRange(source,start+1,closeQuote)){
             fail(`Import-map scan found an unterminated string literal at offset ${String(start)}.`);
         }
-        if(character==='\\'){
+        return {
+            token:{type:'string',value:source.slice(start+1,closeQuote),start,end:closeQuote+1},
+            next:closeQuote+1
+        };
+    }
+    let value='';
+    let index=start+1;
+    let chunkStart=index;
+    while(index<source.length){
+        const code=source.charCodeAt(index);
+        if(code===quote.charCodeAt(0)){
+            value+=source.slice(chunkStart,index);
+            return {token:{type:'string',value,start,end:index+1},next:index+1};
+        }
+        if(code===10||code===13||code===0x2028||code===0x2029){
+            fail(`Import-map scan found an unterminated string literal at offset ${String(start)}.`);
+        }
+        if(code===92){
             if(index+1>=source.length){
                 fail(`Import-map scan found an unterminated string escape at offset ${String(start)}.`);
             }
+            value+=source.slice(chunkStart,index);
             const decoded=decodedEscape(source,index+1);
             value+=decoded.value;
             index=decoded.next;
+            chunkStart=index;
             continue;
         }
-        value+=character;
         index+=1;
     }
     fail(`Import-map scan found an unterminated string literal at offset ${String(start)}.`);
@@ -201,6 +215,58 @@ const REGEX_PREFIX_KEYWORDS=new Set([
     'case','default','delete','do','else','extends','in','instanceof','new','return',
     'throw','typeof','void'
 ]);
+const RESTRICTED_LABEL_KEYWORDS=new Set(['break','continue']);
+const CONTEXTUAL_KEYWORDS=new Set(['await','yield']);
+const TWO_CHAR_PUNCTUATORS=new Set(['=>','?.','++','--','&&','||','??','==','!=','<=','>=','**']);
+const CONTROL_HEADER_KEYWORDS=new Set(['catch','for','if','switch','while','with']);
+const NON_REGEX_LITERAL_TYPES=new Set(['regex','string','number','template']);
+const NON_REGEX_POSTFIX_VALUES=new Set([')',']','}','++','--']);
+const DECLARATION_PUNCTUATORS=new Set([';','{','}']);
+const DECLARATION_PREFIX_KEYWORDS=new Set(['default','else','export']);
+const MEMBER_NAME_TYPES=new Set(['identifier','string','number']);
+const CLASS_OR_OBJECT_BRACES=new Set(['class','object']);
+const METHOD_MODIFIER_KEYWORDS=new Set(['async','get','set','static']);
+const METHOD_START_BOUNDARIES=new Set(['{','}',',',';']);
+const BLOCK_CONTROL_KEYWORDS=new Set(['do','else','finally','try']);
+const BLOCK_PUNCTUATORS=new Set([';','{']);
+const OBJECT_PREFIX_PUNCTUATORS=new Set(['=','(','[',',','?']);
+const OBJECT_PREFIX_KEYWORDS=new Set(['case','return','throw']);
+const VAR_KEYWORDS=new Set(['const','let','var']);
+const CLOSE_DELIMITERS=new Set([']',')','}']);
+const OBJECT_OPENERS=new Set(['{','[']);
+const RELEVANT_RESOURCE_GLOBALS=new Set([
+    'fetch','URL','Worker','SharedWorker','importScripts',
+    'globalThis','window','self','document','location'
+]);
+const RESOURCE_CALLEE_NAMES=new Set(['URL','Worker','SharedWorker','importScripts','fetch']);
+const URL_CONSTRUCTOR_NAMES=new Set(['URL','Worker','SharedWorker']);
+const CSS_AT_IMPORT_STICKY=/@import(?![\w-])/iyu;
+const CSS_URL_CALL_STICKY=/url\s*\(/iyu;
+const HTML_TAG_HEAD_STICKY=/<\/?([A-Za-z][^\t\n\f\r />]*)(?=[\t\n\f\r />])/yu;
+
+const ASCII_ID_START=new Uint8Array(128);
+const ASCII_ID_CONTINUE=new Uint8Array(128);
+const ASCII_JS_WHITESPACE=new Uint8Array(128);
+for(let code=0;code<128;code+=1){
+    const ch=String.fromCharCode(code);
+    if((code>=65&&code<=90)||(code>=97&&code<=122)||code===36||code===95){
+        ASCII_ID_START[code]=1;
+        ASCII_ID_CONTINUE[code]=1;
+    }else if(code>=48&&code<=57){
+        ASCII_ID_CONTINUE[code]=1;
+    }
+    if(/\s/u.test(ch)){
+        ASCII_JS_WHITESPACE[code]=1;
+    }
+}
+
+function hasLineTerminatorInRange(source,start,end){
+    for(let index=start;index<end;index+=1){
+        const code=source.charCodeAt(index);
+        if(code===10||code===13||code===0x2028||code===0x2029)return true;
+    }
+    return false;
+}
 
 function sourceCharacter(source,index){
     const point=source.codePointAt(index);
@@ -255,17 +321,17 @@ function regexMayStart(previous,{
         }
         return REGEX_PREFIX_KEYWORDS.has(previous.value);
     }
-    if(new Set(['regex','string','number','template']).has(previous.type))return false;
-    return !new Set([')',']','}','++','--']).has(previous.value);
+    if(NON_REGEX_LITERAL_TYPES.has(previous.type))return false;
+    return !NON_REGEX_POSTFIX_VALUES.has(previous.value);
 }
 
 function declarationPosition(tokens,index){
     const previous=tokens[index-1];
     if(!previous)return true;
     if(previous.closesControl===true||previous.slashGoalAfter==='regex')return true;
-    if(new Set([';','{','}']).has(previous.value))return true;
+    if(DECLARATION_PUNCTUATORS.has(previous.value))return true;
     return previous.type==='identifier'
-        &&new Set(['default','else','export']).has(previous.value);
+        &&DECLARATION_PREFIX_KEYWORDS.has(previous.value);
 }
 
 function classHeader(tokens){
@@ -306,7 +372,7 @@ function functionHeader(tokens,closingParenthesis,enclosingBraceKind){
     if(!is.integer(openIndex))return null;
     for(let index=openIndex-1;index>=0;index-=1){
         const token=tokens[index];
-        if(new Set([';', '{', '}']).has(token.value))break;
+        if(DECLARATION_PUNCTUATORS.has(token.value))break;
         if(token.type==='identifier'&&token.value==='function'
             &&!identifierIsProperty(tokens,index)){
             const asyncToken=tokens[index-1];
@@ -319,9 +385,9 @@ function functionHeader(tokens,closingParenthesis,enclosingBraceKind){
             };
         }
     }
-    if(enclosingBraceKind!=='class'&&enclosingBraceKind!=='object')return null;
+    if(!CLASS_OR_OBJECT_BRACES.has(enclosingBraceKind))return null;
     const name=tokens[openIndex-1];
-    if(!name||!new Set(['identifier','string','number']).has(name.type))return null;
+    if(!name||!MEMBER_NAME_TYPES.has(name.type))return null;
     const beforeName=tokens[openIndex-2];
     const async=beforeName?.type==='identifier'&&beforeName.value==='async';
     const generator=beforeName?.value==='*'
@@ -369,16 +435,16 @@ function openingBraceContext(tokens,braces){
     }
     if(previous?.closesControl===true
         ||(previous?.type==='identifier'
-            &&new Set(['do','else','finally','try']).has(previous.value))){
+            &&BLOCK_CONTROL_KEYWORDS.has(previous.value))){
         return {kind:'block',functionContext:null,slashGoalAfter:'regex'};
     }
-    if(!previous||new Set([';','{']).has(previous.value)
+    if(!previous||BLOCK_PUNCTUATORS.has(previous.value)
         ||previous.slashGoalAfter==='regex'){
         return {kind:'block',functionContext:null,slashGoalAfter:'regex'};
     }
-    if(new Set(['=', '(', '[', ',', '?']).has(previous.value)
+    if(OBJECT_PREFIX_PUNCTUATORS.has(previous.value)
         ||(previous.type==='identifier'
-            &&new Set(['case','return','throw']).has(previous.value))){
+            &&OBJECT_PREFIX_KEYWORDS.has(previous.value))){
         return {kind:'object',functionContext:null,slashGoalAfter:'division'};
     }
     if(previous.value===':'){
@@ -403,11 +469,11 @@ function contextualForOf(tokens,parentheses){
     const previous=tokens.at(-1);
     if(!previous||tokens.length-1<=context.openTokenIndex)return false;
     if(previous.value==='.'||previous.value==='?.'||previous.value==='#')return false;
-    if(previous.type==='identifier'&&new Set(['const','let','var']).has(previous.value)){
+    if(previous.type==='identifier'&&VAR_KEYWORDS.has(previous.value)){
         return false;
     }
     return previous.type==='identifier'
-        ||new Set([']',')','}']).has(previous.value);
+        ||CLOSE_DELIMITERS.has(previous.value);
 }
 
 function functionParameterDeclaration(tokens,parentheses){
@@ -415,7 +481,7 @@ function functionParameterDeclaration(tokens,parentheses){
     if(!is.integer(context?.openTokenIndex))return false;
     for(let index=context.openTokenIndex-1;index>=0;index-=1){
         const token=tokens[index];
-        if(new Set([';','{','}']).has(token.value))return false;
+        if(DECLARATION_PUNCTUATORS.has(token.value))return false;
         if(token.type==='identifier'&&token.value==='function'
             &&!identifierIsProperty(tokens,index))return true;
     }
@@ -427,8 +493,8 @@ function laterVariableDeclarator(tokens){
     for(let index=tokens.length-2;index>=0;index-=1){
         const token=tokens[index];
         if(tokens[index+1]?.lineBreakBefore===true)return false;
-        if(new Set([';','{','}']).has(token.value))return false;
-        if(token.type==='identifier'&&new Set(['const','let','var']).has(token.value)
+        if(DECLARATION_PUNCTUATORS.has(token.value))return false;
+        if(token.type==='identifier'&&VAR_KEYWORDS.has(token.value)
             &&!identifierIsProperty(tokens,index))return true;
     }
     return false;
@@ -437,11 +503,11 @@ function laterVariableDeclarator(tokens){
 function declaresContextualIdentifier(tokens,parentheses){
     const previous=tokens.at(-1);
     if(previous?.type==='identifier'
-        &&new Set(['const','let','var']).has(previous.value)
+        &&VAR_KEYWORDS.has(previous.value)
         &&!identifierIsProperty(tokens,tokens.length-1))return true;
-    if(new Set(['{','[']).has(previous?.value)
+    if(OBJECT_OPENERS.has(previous?.value)
         &&tokens.at(-2)?.type==='identifier'
-        &&new Set(['const','let','var']).has(tokens.at(-2).value))return true;
+        &&VAR_KEYWORDS.has(tokens.at(-2).value))return true;
     return laterVariableDeclarator(tokens)||functionParameterDeclaration(tokens,parentheses);
 }
 
@@ -501,8 +567,9 @@ function tokenize(source){
             index=parsed.next;
             continue;
         }
-        if(/\s/u.test(character)){
-            if(LINE_TERMINATOR.test(character))lineTerminatorSinceToken=true;
+        const code=source.charCodeAt(index);
+        if(code<128?ASCII_JS_WHITESPACE[code]:/\s/u.test(character)){
+            if(code===10||code===13||code===0x2028||code===0x2029)lineTerminatorSinceToken=true;
             index+=1;
             continue;
         }
@@ -514,7 +581,7 @@ function tokenize(source){
         if(character==='/'&&source[index+1]==='*'){
             const close=source.indexOf('*/',index+2);
             if(close<0)fail(`Import-map scan found an unterminated block comment at offset ${String(index)}.`);
-            if(LINE_TERMINATOR.test(source.slice(index+2,close))){
+            if(hasLineTerminatorInRange(source,index+2,close)){
                 lineTerminatorSinceToken=true;
             }
             index=close+2;
@@ -562,27 +629,42 @@ function tokenize(source){
             index=end;
             continue;
         }
-        const identifierStart=sourceCharacter(source,index);
-        if(IDENTIFIER_START.test(identifierStart)){
-            let end=index+identifierStart.length;
+        const startCode=source.charCodeAt(index);
+        let isIdStart=false;
+        let idStep=1;
+        if(startCode<128){
+            isIdStart=ASCII_ID_START[startCode]===1;
+        }else{
+            const identifierStart=sourceCharacter(source,index);
+            isIdStart=IDENTIFIER_START.test(identifierStart);
+            idStep=identifierStart.length;
+        }
+        if(isIdStart){
+            let end=index+idStep;
             while(end<source.length){
-                const continuation=sourceCharacter(source,end);
-                if(!IDENTIFIER_CONTINUE.test(continuation))break;
-                end+=continuation.length;
+                const contCode=source.charCodeAt(end);
+                if(contCode<128){
+                    if(ASCII_ID_CONTINUE[contCode]!==1)break;
+                    end+=1;
+                }else{
+                    const continuation=sourceCharacter(source,end);
+                    if(!IDENTIFIER_CONTINUE.test(continuation))break;
+                    end+=continuation.length;
+                }
             }
             const token={
                 type:'identifier',value:source.slice(index,end),start:index,end,braceDepth,
                 enclosingBraceKind:braces.at(-1)?.kind??null,
                 lineBreakBefore:lineTerminatorSinceToken
             };
-            const property=identifierIsProperty([...tokens,token],tokens.length);
+            const property=identifierIsProperty(tokens,tokens.length);
             if(!property&&previous?.type==='identifier'
-                &&new Set(['break','continue']).has(previous.value)
+                &&RESTRICTED_LABEL_KEYWORDS.has(previous.value)
                 &&token.lineBreakBefore===false){
                 token.restrictedStatementLabel=true;
                 token.restrictedStatementKind=previous.value;
             }
-            if(!property&&new Set(['await','yield']).has(token.value)
+            if(!property&&CONTEXTUAL_KEYWORDS.has(token.value)
                 &&declaresContextualIdentifier(tokens,parentheses)){
                 contextualBindings.add(token.value);
                 token.slashGoalAfter='division';
@@ -608,9 +690,13 @@ function tokenize(source){
             index=end;
             continue;
         }
-        if(/[0-9]/u.test(character)){
+        if(startCode>=48&&startCode<=57){
             let end=index+1;
-            while(/[A-Za-z0-9_.]/u.test(source[end]??''))end+=1;
+            while(end<source.length){
+                const nc=source.charCodeAt(end);
+                if(!((nc>=48&&nc<=57)||(nc>=65&&nc<=90)||(nc>=97&&nc<=122)||nc===95||nc===46))break;
+                end+=1;
+            }
             const token={
                 type:'number',value:source.slice(index,end),start:index,end,braceDepth,
                 enclosingBraceKind:braces.at(-1)?.kind??null,
@@ -625,7 +711,7 @@ function tokenize(source){
         const three=source.slice(index,index+3);
         const two=source.slice(index,index+2);
         const value=three==='...'?three:
-            new Set(['=>','?.','++','--','&&','||','??','==','!=','<=','>=','**']).has(two)
+            TWO_CHAR_PUNCTUATORS.has(two)
                 ?two:character;
         const token={
             type:'punctuator',value,start:index,end:index+value.length,braceDepth,
@@ -635,7 +721,7 @@ function tokenize(source){
         if(value==='('){
             const directKeyword=previous?.type==='identifier'
                 &&!identifierIsProperty(tokens,tokens.length-1)
-                &&new Set(['catch','for','if','switch','while','with']).has(previous.value)
+                &&CONTROL_HEADER_KEYWORDS.has(previous.value)
                 ?previous.value:null;
             const keyword=directKeyword??(
                 previous?.type==='identifier'&&previous.value==='await'
@@ -699,7 +785,7 @@ function matchingToken(tokens,start,opening,closing){
 
 function importIsMethodDefinition(tokens,index){
     const current=tokens[index];
-    if(!new Set(['class','object']).has(current?.enclosingBraceKind)
+    if(!CLASS_OR_OBJECT_BRACES.has(current?.enclosingBraceKind)
         ||tokens[index+1]?.value!=='(')return false;
     const close=matchingToken(tokens,index+1,'(',')');
     if(close<0||tokens[close+1]?.value!=='{')return false;
@@ -707,8 +793,8 @@ function importIsMethodDefinition(tokens,index){
     if(tokens[cursor]?.value==='#')cursor-=1;
     if(tokens[cursor]?.value==='*')cursor-=1;
     while(tokens[cursor]?.type==='identifier'
-        &&new Set(['async','get','set','static']).has(tokens[cursor].value))cursor-=1;
-    return new Set(['{','}',',',';']).has(tokens[cursor]?.value);
+        &&METHOD_MODIFIER_KEYWORDS.has(tokens[cursor].value))cursor-=1;
+    return METHOD_START_BOUNDARIES.has(tokens[cursor]?.value);
 }
 
 function sourceAfterFrom(tokens,start,end){
@@ -958,10 +1044,7 @@ function literalExpressionResults(tokens){
 }
 
 function resourceBindingScopes(tokens){
-    const relevant=new Set([
-        'fetch','URL','Worker','SharedWorker','importScripts',
-        'globalThis','window','self','document','location'
-    ]);
+    const relevant=RELEVANT_RESOURCE_GLOBALS;
     const bindings=new Map();
     const closing=new Map();
     const opening=new Map();
@@ -1165,7 +1248,7 @@ function resourceBindingScopes(tokens){
 function locallyBoundResource(token,bindings){
     const owners=bindings.get(token.value)??[];
     return owners.some(function containsReference(owner){
-        return token.start>=owner.start&&token.start<=owner.end;
+        return token.start>=owner.start&&token.start<owner.end;
     });
 }
 
@@ -1212,23 +1295,34 @@ function reportAssetReference(onReference,url,kind,baseKind){
     if(is.function(onReference))onReference({url,kind,baseHref:null,...(baseKind?{baseKind}:{})});
 }
 
+function tokenAtOffset(tokens,offset){
+    let low=0;
+    let high=tokens.length-1;
+    while(low<=high){
+        const mid=(low+high)>>1;
+        const start=tokens[mid].start;
+        if(start===offset)return tokens[mid];
+        if(start<offset)low=mid+1;
+        else high=mid-1;
+    }
+    return undefined;
+}
+
 function javascriptReferenceEdits(source,version,onReference,resolveReference){
     const tokens=tokenize(source);
-    const resourceBindings=resourceBindingScopes(tokens);
+    let resourceBindings=null;
     const selected=new Map();
     const imports=moduleImportsFromTokens(tokens,'asset source').imports;
-    const byOffset=new Map(tokens.map(function tokenByOffset(token){
-        return [token.start,token];
-    }));
     for(const entry of imports){
         reportAssetReference(onReference,entry.specifier,'import');
         if(resolveReference||/^(?:\.{1,2}\/|\/)/u.test(entry.specifier)){
-            selected.set(entry.offset,{token:byOffset.get(entry.offset),kind:'import'});
+            selected.set(entry.offset,{token:tokenAtOffset(tokens,entry.offset),kind:'import'});
         }
     }
     for(let index=0;index<tokens.length;index+=1){
         const token=tokens[index];
-        if(resolveReference&&token.type==='identifier'&&token.value==='import'
+        if(token.type!=='identifier')continue;
+        if(resolveReference&&token.value==='import'
             &&!identifierIsProperty(tokens,index)&&tokens[index+1]?.value==='.'
             &&tokens[index+2]?.value==='meta'&&tokens[index+3]?.value==='.'
             &&tokens[index+4]?.value==='resolve'&&tokens[index+5]?.value==='('
@@ -1236,12 +1330,13 @@ function javascriptReferenceEdits(source,version,onReference,resolveReference){
             const literal=tokens[index+6];
             selected.set(literal.start,{token:literal,kind:'import-resolve'});
         }
-        if(token.type!=='identifier'||tokens[index+1]?.value!=='(')continue;
-        if(!['URL','Worker','SharedWorker','importScripts','fetch'].includes(token.value))continue;
+        if(tokens[index+1]?.value!=='(')continue;
+        if(!RESOURCE_CALLEE_NAMES.has(token.value))continue;
+        resourceBindings??=resourceBindingScopes(tokens);
         const callee=globalResourceCallee(tokens,index,resourceBindings);
         if(callee<0)continue;
         const constructor=tokens[callee-1]?.value==='new';
-        if(['URL','Worker','SharedWorker'].includes(token.value)&&!constructor)continue;
+        if(URL_CONSTRUCTOR_NAMES.has(token.value)&&!constructor)continue;
         const argumentsList=callArgumentTokens(tokens,index+1);
         if(token.value==='fetch'&&!literalResourceFetch(argumentsList))continue;
         if(token.value==='URL'&&!localResourceBase(argumentsList[1],resourceBindings))continue;
@@ -1320,36 +1415,42 @@ function cssReferenceEdits(source,version,onReference,versionReference=versionAs
             cursor=cssStringEnd(source,cursor);
             continue;
         }
-        const rest=source.slice(cursor);
-        if(/^@import(?![\w-])/iu.test(rest)){
-            const start=skipSpaceAndComments(cursor+7);
-            importUrlStart=start;
-            if(source[start]==='"'||source[start]==="'"){
-                const end=cssStringEnd(source,start);
-                addReference(start+1,end-1,'style');
-                cursor=end;
-                continue;
+        const ch=source[cursor];
+        if(ch==='@'){
+            CSS_AT_IMPORT_STICKY.lastIndex=cursor;
+            if(CSS_AT_IMPORT_STICKY.test(source)){
+                const start=skipSpaceAndComments(cursor+7);
+                importUrlStart=start;
+                if(source[start]==='"'||source[start]==="'"){
+                    const end=cssStringEnd(source,start);
+                    addReference(start+1,end-1,'style');
+                    cursor=end;
+                    continue;
+                }
             }
         }
-        if(!/[\w-]/u.test(source[cursor-1]??'')&&/^url\s*\(/iu.test(rest)){
-            const kind=cursor===importUrlStart?'style':'asset';
-            const open=source.indexOf('(',cursor);
-            const start=skipSpaceAndComments(open+1);
-            if(source[start]==='"'||source[start]==="'"){
-                const end=cssStringEnd(source,start);
-                addReference(start+1,end-1,kind);
-                cursor=end;
-            }else{
-                let end=start;
-                while(end<source.length&&source[end]!==')'){
-                    end+=source[end]==='\\'?2:1;
+        if((ch==='u'||ch==='U')&&!/[\w-]/u.test(source[cursor-1]??'')){
+            CSS_URL_CALL_STICKY.lastIndex=cursor;
+            if(CSS_URL_CALL_STICKY.test(source)){
+                const kind=cursor===importUrlStart?'style':'asset';
+                const open=source.indexOf('(',cursor);
+                const start=skipSpaceAndComments(open+1);
+                if(source[start]==='"'||source[start]==="'"){
+                    const end=cssStringEnd(source,start);
+                    addReference(start+1,end-1,kind);
+                    cursor=end;
+                }else{
+                    let end=start;
+                    while(end<source.length&&source[end]!==')'){
+                        end+=source[end]==='\\'?2:1;
+                    }
+                    let valueEnd=Math.min(end,source.length);
+                    while(valueEnd>start&&/\s/u.test(source[valueEnd-1]))valueEnd-=1;
+                    addReference(start,valueEnd,kind);
+                    cursor=Math.min(end+1,source.length);
                 }
-                let valueEnd=Math.min(end,source.length);
-                while(valueEnd>start&&/\s/u.test(source[valueEnd-1]))valueEnd-=1;
-                addReference(start,valueEnd,kind);
-                cursor=Math.min(end+1,source.length);
+                continue;
             }
-            continue;
         }
         cursor+=1;
     }
@@ -1933,7 +2034,13 @@ function commentEnd(html,start){
 }
 
 function htmlTagHead(html,start){
-    return html.slice(start).match(/^<\/?([A-Za-z][^\t\n\f\r />]*)(?=[\t\n\f\r />])/u);
+    HTML_TAG_HEAD_STICKY.lastIndex=start;
+    return HTML_TAG_HEAD_STICKY.exec(html);
+}
+
+function isAsciiLetterAt(source,index){
+    const code=source.charCodeAt(index);
+    return (code>=65&&code<=90)||(code>=97&&code<=122);
 }
 
 function validateEndTag(source,name){
@@ -1965,7 +2072,7 @@ function nestedTemplateEnd(html,openEnd){
         }
         const head=htmlTagHead(html,start);
         if(!head){
-            if(html.startsWith('</',start)||/^<[A-Za-z]/u.test(html.slice(start))){
+            if(html.startsWith('</',start)||isAsciiLetterAt(html,start+1)){
                 fail('Application HTML template contains a malformed tag.');
             }
             cursor=start+1;
@@ -2028,7 +2135,7 @@ function scanHtmlStructure(html){
         }
         const head=htmlTagHead(html,start);
         if(!head){
-            if(html.startsWith('</',start)||/^<[A-Za-z]/u.test(html.slice(start))){
+            if(html.startsWith('</',start)||isAsciiLetterAt(html,start+1)){
                 fail('Application HTML contains a malformed tag.');
             }
             cursor=start+1;
@@ -2409,9 +2516,11 @@ function removeManagedBlocks(html,blocks){
         let start=block.start;
         let end=block.end;
         const lineStart=result.lastIndexOf('\n',start-1)+1;
-        if(/^[\t\n\f\r ]*$/u.test(result.slice(lineStart,start)))start=lineStart;
+        const blankPrefix=/^[\t\n\f\r ]*$/u.test(result.slice(lineStart,start));
+        if(blankPrefix)start=lineStart;
         const trailing=result.slice(end).match(/^(?:\r?\n)/u);
         if(trailing)end+=trailing[0].length;
+        else if(blankPrefix&&start>0&&result[start-1]==='\n')start-=result[start-2]==='\r'?2:1;
         result=result.slice(0,start)+result.slice(end);
     }
     return result;
@@ -2433,8 +2542,7 @@ function firstModulePosition(html,structure=scanHtmlStructure(html)){
     return first;
 }
 
-function firstBlockingLoadPosition(html,{skipManaged=false}={}){
-    const structure=scanHtmlStructure(html);
+function firstBlockingLoadPosition(html,{skipManaged=false}={},structure=scanHtmlStructure(html)){
     let first=-1;
     for(const script of structure.scripts){
         const attributes=parseTagAttributes(script.open);
@@ -2550,7 +2658,7 @@ export function applyNativeReferenceEdits(source,edits){
     return applyReferenceEdits(source,edits);
 }
 
-function renderManagedHtml(html,json,baseHref='../../'){
+function prepareManagedHtml(html,baseHref='../../'){
     const structure=scanHtmlStructure(html);
     const activeBases=structure.bases.map(base=>({
         ...base,
@@ -2570,8 +2678,8 @@ function renderManagedHtml(html,json,baseHref='../../'){
             complete.push({start:script.start,end:script.end});
         }
     }
-    const withoutManaged=removeManagedBlocks(html,complete);
-    const cleanedStructure=scanHtmlStructure(withoutManaged);
+    const withoutManaged=complete.length===0?html:removeManagedBlocks(html,complete);
+    const cleanedStructure=complete.length===0?structure:scanHtmlStructure(withoutManaged);
     const cleanedBases=cleanedStructure.bases.map(base=>({
         ...base,
         href:structuralAttribute(parseTagAttributes(base.open),'href','base')
@@ -2579,7 +2687,7 @@ function renderManagedHtml(html,json,baseHref='../../'){
     if(cleanedBases.length!==1||cleanedBases[0].href!==baseHref){
         fail(`Application HTML must retain exactly one active <base href="${baseHref}"> element.`);
     }
-    const firstBlocking=firstBlockingLoadPosition(withoutManaged);
+    const firstBlocking=firstBlockingLoadPosition(withoutManaged,{},cleanedStructure);
     if(firstBlocking>=0&&cleanedBases[0].start>firstBlocking){
         fail('Application base element must precede every classic script, module, and modulepreload.');
     }
@@ -2588,6 +2696,11 @@ function renderManagedHtml(html,json,baseHref='../../'){
     const linePrefix=withoutManaged.slice(lineStart,cleanedBases[0].start);
     const indent=/^[\t\n\f\r ]*$/u.test(linePrefix)?linePrefix:'';
     const newline=withoutManaged.includes('\r\n')?'\r\n':'\n';
+    return {withoutManaged,insertionPosition,indent,newline,baseHref};
+}
+
+function finalizeManagedHtml(prepared,json){
+    const {withoutManaged,insertionPosition,indent,newline,baseHref}=prepared;
     const block=`${newline}${indent}<script type="importmap" ${MANAGED_IMPORT_MAP_ATTRIBUTE}>\n${json}</script>`;
     const rendered=withoutManaged.slice(0,insertionPosition)+block
         +withoutManaged.slice(insertionPosition);
@@ -2610,16 +2723,24 @@ function renderManagedHtml(html,json,baseHref='../../'){
         ||!/^[\t\n\f\r ]*$/u.test(rendered.slice(renderedBases[0].end,managedPosition))){
         fail('Generated Arcane import-map HTML has an invalid or late base element.');
     }
-    const blockingPosition=firstBlockingLoadPosition(rendered,{skipManaged:true});
+    const blockingPosition=firstBlockingLoadPosition(rendered,{skipManaged:true},rescanned);
     if(blockingPosition>=0&&managedPosition>blockingPosition){
         fail('Generated Arcane import map is not before the first classic script, module, or modulepreload.');
     }
     return rendered;
 }
 
-async function physicalDirectory(root,directory,{create=false}={}){
+function renderManagedHtml(html,json,baseHref='../../'){
+    return finalizeManagedHtml(prepareManagedHtml(html,baseHref),json);
+}
+
+async function physicalDirectory(root,directory,{create=false,cache}={}){
     const resolvedRoot=path.resolve(root);
     const resolvedDirectory=path.resolve(directory);
+    const cacheKey=cache?`${resolvedRoot}\n${resolvedDirectory}\n${create?1:0}`:null;
+    if(cacheKey&&cache.has(cacheKey)){
+        return cache.get(cacheKey);
+    }
     if(!pathInside(resolvedRoot,resolvedDirectory)){
         fail(`Import-map directory escapes its application root: ${resolvedDirectory}.`);
     }
@@ -2649,11 +2770,13 @@ async function physicalDirectory(root,directory,{create=false}={}){
         }
         current=child;
     }
-    return {root:resolvedRoot,canonicalRoot,directory:resolvedDirectory};
+    const result={root:resolvedRoot,canonicalRoot,directory:resolvedDirectory};
+    if(cacheKey)cache.set(cacheKey,result);
+    return result;
 }
 
-async function readPhysicalTextFile(root,filePath,label){
-    const directory=await physicalDirectory(root,path.dirname(filePath));
+async function readPhysicalTextFile(root,filePath,label,{directoryCache}={}){
+    const directory=await physicalDirectory(root,path.dirname(filePath),{cache:directoryCache});
     const info=await lstat(filePath);
     if(info.isSymbolicLink()||!info.isFile()){
         fail(`${label} must be a real file: ${filePath}.`);
@@ -2665,8 +2788,9 @@ async function readPhysicalTextFile(root,filePath,label){
     return readFileFromDisk(filePath,'utf8');
 }
 
-async function assertPhysicalTextDestination(root,filePath,label,{createParent=false}={}){
-    const directory=await physicalDirectory(root,path.dirname(filePath),{create:createParent});
+async function assertPhysicalTextDestination(root,filePath,label,{createParent=false,directoryCache}={}){
+    const directory=await physicalDirectory(root,path.dirname(filePath),{create:createParent,cache:directoryCache});
+    let exists=false;
     try{
         const info=await lstat(filePath);
         if(info.isSymbolicLink()||!info.isFile()){
@@ -2676,26 +2800,43 @@ async function assertPhysicalTextDestination(root,filePath,label,{createParent=f
         if(!pathInside(directory.canonicalRoot,canonicalFile)){
             fail(`${label} destination must stay inside its application root.`);
         }
+        exists=true;
     }catch(error){
         if(error?.code!=='ENOENT')throw error;
     }
+    return exists;
 }
 
-async function writeGeneratedFiles({root,files,signal,onEvent}){
-    for(const file of files){
+async function writeGeneratedFiles({root,files,signal,onEvent,directoryCache=new Map()}){
+    const existingFlags=new Array(files.length);
+    for(const [index,file] of files.entries()){
         throwIfAborted(signal);
-        await assertPhysicalTextDestination(
+        existingFlags[index]=await assertPhysicalTextDestination(
             root,
             file.filePath,
             file.label,
-            {createParent:file.createParent===true}
+            {createParent:file.createParent===true,directoryCache}
         );
     }
     const paths=[];
     let eventError=null;
-    for(const file of files){
+    for(const [index,file] of files.entries()){
         throwIfAborted(signal);
-        await writeFile(file.filePath,file.content,'utf8');
+        let unchanged=false;
+        if(existingFlags[index]){
+            if(file.existingContent!==undefined){
+                unchanged=file.existingContent===file.content;
+            }else{
+                try{
+                    unchanged=(await readFileFromDisk(file.filePath,'utf8'))===file.content;
+                }catch(error){
+                    if(error?.code!=='ENOENT')throw error;
+                }
+            }
+        }
+        if(!unchanged){
+            await writeFile(file.filePath,file.content,'utf8');
+        }
         paths.push(file.filePath);
         const currentEventError=await emit(onEvent,{
             type:'import-map.write.progress',
@@ -3128,9 +3269,11 @@ export async function generateDocumentImportMaps({
         }
     );
     const paths = [];
-    for (const document of rendered) {
+    for (const [index, document] of rendered.entries()) {
         throwIfAborted(signal);
-        await writeFile(document.filePath, document.html, 'utf8');
+        if (document.html !== documentStates[index].html) {
+            await writeFile(document.filePath, document.html, 'utf8');
+        }
         paths.push(document.filePath);
         const deliveryError = await emit(
             onEvent,
@@ -3212,23 +3355,32 @@ async function generateImportMapUnlocked({
         documentPaths
     });
 
-    const documentStates=[];
-    for(const [index,documentPath] of documentPaths.entries()){
-        throwIfAborted(signal);
-        const label=index===0
-            ?'Import-map application entry'
-            :`Import-map application document ${safeDocuments[index]}`;
-        const html=await readPhysicalTextFile(resolvedApp,documentPath,label);
-        throwIfAborted(signal);
-        // Reject malformed application structure before traversing the runtime inventory.
-        const baseHref=appBaseHref(resolvedWorkspace,resolvedApp,safeDocuments[index]);
-        renderManagedHtml(html,'{"imports":{}}\n',baseHref);
-        documentStates.push({filePath:documentPath,html,label,baseHref});
+    const directoryCache=new Map();
+    const documentStates=new Array(documentPaths.length);
+    const pendingIndexes=documentPaths.keys();
+    async function readAndValidateDocument(){
+        for(const index of pendingIndexes){
+            throwIfAborted(signal);
+            const documentPath=documentPaths[index];
+            const label=index===0
+                ?'Import-map application entry'
+                :`Import-map application document ${safeDocuments[index]}`;
+            const html=await readPhysicalTextFile(resolvedApp,documentPath,label,{directoryCache});
+            throwIfAborted(signal);
+            const baseHref=appBaseHref(resolvedWorkspace,resolvedApp,safeDocuments[index]);
+            documentStates[index]={filePath:documentPath,html,label,baseHref};
+        }
+    }
+    await Promise.all(Array.from({length:Math.min(16,documentPaths.length)},readAndValidateDocument));
+    throwIfAborted(signal);
+    for(const item of documentStates){
+        // Reject malformed application structure in deterministic document order before runtime scan.
+        item.prepared=prepareManagedHtml(item.html,item.baseHref);
     }
     const {built,json,version}=await managedImportMapBuild(resolvedWorkspace,resolvedApp,signal);
     const renderedDocuments=documentStates.map(item=>({
         ...item,
-        content:rewriteAssetReferences(renderManagedHtml(item.html,json,item.baseHref),{
+        content:rewriteAssetReferences(finalizeManagedHtml(item.prepared,json),{
             filePath:item.filePath,
             version
         })
@@ -3247,11 +3399,13 @@ async function generateImportMapUnlocked({
             ...renderedDocuments.map(item=>({
                 filePath:item.filePath,
                 content:item.content,
+                existingContent:item.html,
                 label:item.label
             }))
         ],
         signal,
-        onEvent
+        onEvent,
+        directoryCache
     });
     eventError??=writeEventError;
     const result={

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {mkdir,readFile,stat,unlink,writeFile} from 'node:fs/promises';
 import path from 'node:path';
+import {performance} from 'node:perf_hooks';
 import test from '../src/testing.mjs';
 import {inspectApp,packageApp,validateRootConfig} from '../src/packager/core.mjs';
 import {installedSdkRoutes} from '../src/sdk-runtime-layout.mjs';
@@ -499,4 +500,75 @@ test('nested direct-installed apps retain established aliases alongside package 
     ]){
         assert.equal(result.importMap.imports[specifier],themeUrl,specifier);
     }
+});
+
+test('multi-page root import-map remains deterministic across incremental runs without redundant rewrites',async function multiPageIncrementalImportMap(context){
+    const fixture=await rootFixture(context,'arcane-os');
+    const {workspaceRoot,appId,packageSource}=fixture;
+    const documents=['index.html'];
+    const writes=[];
+    for(let index=0;index<40;index+=1){
+        const previous=index>0?`import {shared${index-1}} from './shared-${index-1}.js';\n`:'';
+        writes.push(writeText(
+            workspaceRoot,
+            `modules/shared-${index}.js`,
+            `${previous}import 'arcane-os/modules/ThemeBootstrap.js';\n`
+                +`export const shared${index}=${index};\n`
+        ));
+    }
+    const basePage=await readFile(path.join(workspaceRoot,'index.html'),'utf8');
+    for(let pageIndex=1;pageIndex<=20;pageIndex+=1){
+        const relative=`pages/page-${pageIndex}.html`;
+        documents.push(relative);
+        const modIndex=(pageIndex*2)%40;
+        const pageHtml=basePage
+            .replace('<base href="./">','<base href="../">')
+            .replace('./modules/App.js',`./modules/shared-${modIndex}.js`)
+            .replace('The turnips retain every word.',`The turnips retain page ${pageIndex}.`);
+        writes.push(writeText(workspaceRoot,relative,pageHtml));
+    }
+    const manifest={
+        ...fixture.manifest,
+        entry:'index.html',
+        documents,
+        include:['index.html','app.css','modules','pages','content']
+    };
+    writes.push(writeJson(workspaceRoot,'arcane-package.json',manifest));
+    await Promise.all(writes);
+
+    const toolchain=createToolchain({workspaceRoot,appId});
+    const run1=await toolchain.importMap({});
+    const run1Offline=JSON.parse(await readFile(path.join(workspaceRoot,'arcane-offline.json'),'utf8'));
+    // Second run represents the warm workspace state before an incremental single-file edit.
+    const baseline=await toolchain.importMap({});
+    const baselineSnapshots=new Map();
+    for(const relative of [...documents,baseline.importMap.artifactRelativePath,'arcane.webmanifest','arcane-offline.json','arcane-pwa.mjs']){
+        baselineSnapshots.set(relative,await readFile(path.join(workspaceRoot,relative),'utf8'));
+    }
+
+    // Touch only one document and confirm incremental run stays fast and deterministic.
+    const editedPage='pages/page-1.html';
+    const editedSource=(await readFile(path.join(workspaceRoot,editedPage),'utf8'))
+        .replace('The turnips retain page 1.','The turnips retain edited page 1.');
+    await writeText(workspaceRoot,editedPage,editedSource);
+
+    const started=performance.now();
+    const incremental=await toolchain.importMap({});
+    const elapsedMs=performance.now()-started;
+
+    assert.equal(incremental.importMap.artifactRelativePath,run1.importMap.artifactRelativePath);
+    assert.ok(elapsedMs<5000,`Expected incremental 21-page import-map under 5000ms, got ${elapsedMs.toFixed(1)}ms`);
+    const editedAfter=await readFile(path.join(workspaceRoot,editedPage),'utf8');
+    assert.ok(editedAfter.includes('The turnips retain edited page 1.'));
+    for(const [relative,expected] of baselineSnapshots){
+        if(relative===editedPage)continue;
+        assert.equal(await readFile(path.join(workspaceRoot,relative),'utf8'),expected,relative);
+    }
+    const offline=JSON.parse(baselineSnapshots.get('arcane-offline.json'));
+    assert.deepEqual([...run1Offline.assets].sort(),[...offline.assets].sort());
+    for(const document of documents){
+        assert.ok(offline.assets.includes(`/${document}`),document);
+    }
+    assert.ok(offline.assets.includes(`/${packageSource}/runtime/arcane/modules/ThemeBootstrap.js`));
+    assert.ok(offline.assets.includes('/modules/shared-0.js'));
 });

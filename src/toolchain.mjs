@@ -386,30 +386,44 @@ async function refreshRootApplicationFiles(prepared,inspected,importMap,{signal,
         mode:'development',
         navigationAliases
     }):null;
-    for(const file of pwa?.files??[]){
+    await Promise.all((pwa?.files??[]).map(async function writePwaFileIfChanged(file){
         throwIfAborted(signal);
         const filePath=path.join(workspaceRoot,...file.path.split('/'));
+        let existing=null;
+        try{
+            existing=await readFile(filePath,'utf8');
+        }catch(error){
+            if(error?.code!=='ENOENT')throw error;
+        }
+        if(existing===file.content)return;
         await mkdir(path.dirname(filePath),{recursive:true});
         await writeFile(filePath,file.content,'utf8');
-    }
+    }));
     const pwaDisabled=manifest.pwa?.enabled===false;
     const retireConfirmedOutput=pwaDisabled&&retireGeneratedPwa===true;
     if(pwa||pwaDisabled){
-        for(const document of inspected.browserDocuments){
-            throwIfAborted(signal);
-            const filePath=path.join(prepared.appRoot,...document.path.split('/'));
-            const content=await readFile(filePath,'utf8');
-            const updated=pwa?applyPwaEntryReferences(content,{
-                manifestUrl:`/${pwa.entryAssets.manifest}`,
-                bootstrapUrl:`/${pwa.entryAssets.bootstrap}`,
-                markGeneratedManifest:true
-            }):removePwaEntryReferences(content,{
-                documentUrl:new URL(`/${document.path.split('/').map(encodeURIComponent).join('/')}`,sourceOrigin),
-                manifestUrl:`/${PWA_MANIFEST_NAME}`,
-                markedManifestOnly:!retireConfirmedOutput
-            });
-            if(updated!==content)await writeFile(filePath,updated,'utf8');
+        const pendingDocs=inspected.browserDocuments.values();
+        async function syncDocumentPwaReferences(){
+            for(const document of pendingDocs){
+                throwIfAborted(signal);
+                const filePath=path.join(prepared.appRoot,...document.path.split('/'));
+                const content=await readFile(filePath,'utf8');
+                const updated=pwa?applyPwaEntryReferences(content,{
+                    manifestUrl:`/${pwa.entryAssets.manifest}`,
+                    bootstrapUrl:`/${pwa.entryAssets.bootstrap}`,
+                    markGeneratedManifest:true
+                }):removePwaEntryReferences(content,{
+                    documentUrl:new URL(`/${document.path.split('/').map(encodeURIComponent).join('/')}`,sourceOrigin),
+                    manifestUrl:`/${PWA_MANIFEST_NAME}`,
+                    markedManifestOnly:!retireConfirmedOutput
+                });
+                if(updated!==content)await writeFile(filePath,updated,'utf8');
+            }
         }
+        await Promise.all(Array.from(
+            {length:Math.min(16,inspected.browserDocuments.length)},
+            syncDocumentPwaReferences
+        ));
     }
     const retiredPwa=[];
     if(retireConfirmedOutput){

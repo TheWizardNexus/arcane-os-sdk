@@ -128,15 +128,41 @@ function cacheStore() {
     };
 }
 
+function metaCache(storage, appId = 'example-app', workerScope = scope) {
+    return storage.stores.get(`arcane-pwa|${JSON.stringify([appId, workerScope])}|meta`);
+}
+
+function generationCaches(storage, appId = 'example-app', workerScope = scope) {
+    const prefix = `arcane-pwa|${JSON.stringify([appId, workerScope])}|generation|`;
+    return [...storage.stores.entries()]
+        .filter(function generationEntry([name]) { return name.startsWith(prefix); })
+        .map(function generationStore([, entries]) { return entries; });
+}
+
+async function activeGenerationCache(storage, appId = 'example-app', workerScope = scope) {
+    const metaEntries = metaCache(storage, appId, workerScope);
+    const metaResponse = metaEntries?.get(`${workerScope}.arcane-pwa/meta`);
+    if (metaResponse) {
+        const meta = await metaResponse.clone().json();
+        const activeName = meta?.active?.cacheName;
+        if (activeName && storage.stores.has(activeName)) {
+            return storage.stores.get(activeName);
+        }
+    }
+    return generationCaches(storage, appId, workerScope).at(-1)
+        ?? storage.stores.get(`arcane-pwa|${JSON.stringify([appId, workerScope])}|resources`);
+}
+
 function workerFixture({
     manifest = workerManifest(), storage = cacheStore(), fetchResource, now = Date.now,
-    clientUrl, workerScope = scope, script
+    clientUrl, workerScope = scope, script, windowClients
 } = {}) {
     const handlers = new Map();
     const requests = [];
     const messages = [];
     const outsideMessages = [];
     const diagnostics = [];
+    const skipWaitingCalls = [];
     const context = createContext(
         {
             URL,
@@ -172,13 +198,20 @@ function workerFixture({
                     handlers.set(type, handler);
                 },
                 skipWaiting() {
-                    throw new Error('The worker must preserve normal activation.');
+                    if (typeof windowClients !== 'function' && windowClients !== 'allow-explicit') {
+                        throw new Error('The worker must preserve normal activation.');
+                    }
+                    skipWaitingCalls.push(Date.now());
+                    return Promise.resolve();
                 },
                 clients: {
                     claim() {
                         throw new Error('The worker must preserve existing client control.');
                     },
                     async matchAll() {
+                        if (typeof windowClients === 'function') {
+                            return windowClients();
+                        }
                         return [
                             {
                                 url: `${workerScope}index.html`,
@@ -206,7 +239,19 @@ function workerFixture({
         messages,
         outsideMessages,
         diagnostics,
+        skipWaitingCalls,
         storage,
+        message(data, ports = []) {
+            const pending = [];
+            handlers.get('message')?.({
+                data,
+                ports,
+                waitUntil(value) {
+                    pending.push(value);
+                }
+            });
+            return Promise.all(pending);
+        },
         lifecycle(type) {
             const pending = [];
             handlers.get(type)?.(
@@ -236,7 +281,7 @@ function workerFixture({
                 }
             );
         },
-        request(url, {method = 'GET', mode = 'cors', headers = {}} = {}) {
+        request(url, {method = 'GET', mode = 'cors', headers = {}, clientId = '', resultingClientId = '', destination = ''} = {}) {
             const pending = [];
             let response;
             const request = new Request(
@@ -248,9 +293,18 @@ function workerFixture({
                 'mode',
                 {value: mode}
             );
+            if (destination) {
+                Object.defineProperty(
+                    request,
+                    'destination',
+                    {value: destination}
+                );
+            }
             handlers.get('fetch')(
                 {
                     request,
+                    clientId,
+                    resultingClientId,
                     waitUntil(value) {
                         pending.push(value);
                     },
@@ -275,20 +329,32 @@ async function releaseGenerations() {
         {storage}
     );
     await first.lifecycle('install');
+    const secondManifest = workerManifest({revision: 'second-output'});
+    let secondVersionDeployed = true;
     const second = workerFixture(
         {
             storage,
-            manifest: workerManifest(
-                {revision: 'second-output'}
-            )
+            manifest: secondManifest,
+            fetchResource(request) {
+                if (secondVersionDeployed && request.url.endsWith('app.mjs')) {
+                    return new Response(`second:${request.url}`, {headers: {'last-modified': 'Mon, 07 Sep 2026 00:02:01 GMT'}});
+                }
+                if (request.headers.get('if-modified-since') === 'Mon, 07 Sep 2026 00:00:00 GMT') {
+                    return new Response(null, {status: 304});
+                }
+                return new Response(
+                    request.url === `${scope}arcane-offline.json` ? JSON.stringify(secondManifest) : `second:${request.url}`,
+                    {headers: {'last-modified': 'Mon, 07 Sep 2026 00:00:00 GMT'}}
+                );
+            }
         }
     );
     await second.lifecycle('install');
-    assert.equal(storage.stores.size, 2);
-    assert.equal(second.requests.length, 0);
-    const moduleResponse = await first.request(`${scope}app.mjs`).response;
+    // Staged installation allocates its own generation without mutating the active generation.
+    assert.equal(second.requests.length, 2);
+    const activeBeforeActivation = await first.request(`${scope}app.mjs`).response;
     assert.equal(
-        await moduleResponse.text(),
+        await activeBeforeActivation.text(),
         `original:${scope}app.mjs`
     );
     assert.equal(first.requests.length, 2);
@@ -326,24 +392,36 @@ async function releaseGenerations() {
         first.request('https://provider.test/model').response,
         undefined
     );
+    // Re-installing the already-staged second generation reuses it with zero extra requests.
+    const identicalSecond = workerFixture({storage, manifest: secondManifest});
+    await identicalSecond.lifecycle('install');
+    assert.equal(identicalSecond.requests.length, 0);
+
     await second.lifecycle('activate');
-    assert.equal(storage.stores.size, 2);
+    const activeAfterActivation = await second.request(`${scope}app.mjs`).response;
+    assert.equal(
+        await activeAfterActivation.text(),
+        `second:${scope}app.mjs`
+    );
+    const activeIndexAfterActivation = await second.request(`${scope}index.html`).response;
+    assert.equal(
+        await activeIndexAfterActivation.text(),
+        `original:${scope}index.html`
+    );
+    assert.equal(storage.stores.size, 3);
     const preservedRecord = await userData.match('record');
     assert.equal(
         await preservedRecord.text(),
         'preserved'
     );
-    assert.ok(
-        [...storage.stores.keys()].some(
-            function currentGeneration(name) {
-                return name.endsWith('|resources');
-            }
-        )
+    assert.equal(
+        generationCaches(storage).length,
+        1
     );
 }
 
 test(
-    'PWA release generations retain the same cached resources and preserve unrelated storage at activation',
+    'PWA release generations isolate staged builds, serve updated assets atomically on activation, and preserve unrelated storage',
     releaseGenerations
 );
 
@@ -582,7 +660,7 @@ for (const workerScope of ['https://example.test/', 'https://example.test/releas
         });
         await fixture.lifecycle('install');
         offline = true;
-        const cache = fixture.storage.stores.get(`arcane-pwa|${JSON.stringify([manifest.appId, workerScope])}|resources`);
+        const cache = await activeGenerationCache(fixture.storage, manifest.appId, workerScope);
         const installedEntries = [...cache.keys()].sort();
         const installedRequests = fixture.requests.length;
         for (const document of manifest.assets) {
@@ -622,7 +700,7 @@ test('PWA exact selected query variant takes precedence over its plain static do
     const manifest = workerManifest({assets: ['index.html', variant, directoryVariant], navigationAliases: {}});
     const fixture = workerFixture({manifest});
     await fixture.lifecycle('install');
-    const cache = fixture.storage.stores.get(`arcane-pwa|${JSON.stringify([manifest.appId, scope])}|resources`);
+    const cache = await activeGenerationCache(fixture.storage, manifest.appId, scope);
     const installedEntries = [...cache.keys()].sort();
     const selected = fixture.request(`${scope}${variant}`, {mode: 'navigate'});
     assert.equal(await (await selected.response).text(), `original:${scope}${variant}`);
@@ -673,7 +751,7 @@ test('PWA exact selected query variant precedes a plain navigation alias while o
         await followed.background;
     }
     assert.equal(fixture.requests.length, 2);
-    const cache = fixture.storage.stores.get(`arcane-pwa|${JSON.stringify([manifest.appId, scope])}|resources`);
+    const cache = await activeGenerationCache(fixture.storage, manifest.appId, scope);
     assert.deepEqual([...cache.keys()].sort(), manifest.assets.map(function selectedAsset(asset) {
         return new URL(asset, scope).href;
     }).sort());
@@ -722,7 +800,7 @@ test('PWA static query cache miss fetches the original request without caching i
         }
     });
     await fixture.lifecycle('install');
-    cache = fixture.storage.stores.get(`arcane-pwa|${JSON.stringify([manifest.appId, scope])}|resources`);
+    cache = await activeGenerationCache(fixture.storage, manifest.appId, scope);
     cache.delete(`${scope}index.html`);
     for (const query of ['?user=first', '?user=second']) {
         const url = `${scope}index.html${query}`;
@@ -792,7 +870,7 @@ for (const [mode, interval] of [['development', 120000], ['release', 900000]]) {
         assert.equal(await (await updated.response).text(), 'Complete updated page.');
         await updated.background;
         assert.equal(fixture.requests.length, 4);
-        const cache = fixture.storage.stores.get(`arcane-pwa|${JSON.stringify([manifest.appId, scope])}|resources`);
+        const cache = await activeGenerationCache(fixture.storage, manifest.appId, scope);
         assert.deepEqual([...cache.keys()].sort(), [`${scope}arcane-offline.json`, `${scope}index.html`].sort());
     });
 }
@@ -839,7 +917,7 @@ for (const [name, prior, next, status, changed] of [
         assert.deepEqual(fixture.outsideMessages, []);
         const response = await fixture.request(`${scope}app.mjs`).response;
         assert.equal(await response.text(), status === 304 ? 'complete original\n' : 'complete replacement\n  続き\n');
-        const cache = [...fixture.storage.stores.values()][0];
+        const cache = metaCache(fixture.storage, manifest.appId, scope);
         assert.equal(cache.has(`${scope}.arcane-pwa/refresh-state`), false);
     });
 }
@@ -857,7 +935,7 @@ test('PWA initial fill and eviction repair stay quiet while a durable inventory 
     const initial = await fixture.refresh();
     assert.equal(initial.updateAvailable, false);
     assert.deepEqual(fixture.messages, []);
-    const cache = [...fixture.storage.stores.values()][0];
+    const cache = await activeGenerationCache(fixture.storage, manifest.appId, scope);
     cache.delete(`${scope}app.mjs`);
     now += 120001;
     assert.equal((await fixture.refresh()).updateAvailable, false);
@@ -865,7 +943,7 @@ test('PWA initial fill and eviction repair stay quiet while a durable inventory 
     now += 120001;
     assert.equal((await fixture.refresh()).updateAvailable, true);
     assert.equal(fixture.messages.length, 1);
-    assert.equal(cache.has(`${scope}new.mjs`), true);
+    assert.equal((await activeGenerationCache(fixture.storage, manifest.appId, scope)).has(`${scope}new.mjs`), true);
     assert.equal(fixture.requests.some(function metadataFetched(request) {
         return request.url === `${scope}.arcane-pwa/refresh-state`;
     }), false);
@@ -896,7 +974,7 @@ for (const modifiedResource of [true, false]) {
         assert.ok(failed.error);
         assert.equal(failed.updateAvailable, false);
         assert.equal(partial.messages.some(function updateMessage(message) { return message.updateAvailable === true; }), false);
-        const cache = [...storage.stores.values()][0];
+        const cache = metaCache(storage, initial.appId, scope);
         const pending = await cache.get(`${scope}.arcane-pwa/refresh-state`).clone().json();
         assert.equal(pending.changed, modifiedResource);
         assert.equal(pending.assets.includes(`${scope}new.mjs`), false);
@@ -975,7 +1053,7 @@ for (const failurePhase of ['before replacement', 'after replacement']) {
         assert.equal(restarted.messages.length, replacementSaved ? 1 : 0);
         const response = await restarted.request(`${scope}app.mjs`).response;
         assert.equal(await response.text(), replacementSaved ? 'complete changed resource\n' : `original:${scope}app.mjs`);
-        const cache = [...storage.stores.values()][0];
+        const cache = metaCache(storage, manifest.appId, scope);
         assert.equal(cache.has(`${scope}.arcane-pwa/refresh-state`), false);
     });
 }
@@ -991,7 +1069,7 @@ test('PWA incomplete initial population stays initial after worker termination',
         }
     });
     assert.equal((await partial.refresh()).updateAvailable, false);
-    const cache = [...storage.stores.values()][0];
+    const cache = metaCache(storage, manifest.appId, scope);
     assert.equal((await cache.get(`${scope}.arcane-pwa/refresh-state`).clone().json()).assets, null);
     const restarted = workerFixture({
         manifest, storage,
@@ -1018,7 +1096,8 @@ test('PWA refresh can replace an unreadable prior inventory without claiming an 
     assert.equal(fixture.diagnostics.some(function priorInventoryDiagnostic(values) {
         return values[0] === 'PWA update detection could not read the prior inventory.';
     }), true);
-    assert.deepEqual(await (await cache.match(`${scope}arcane-offline.json`)).json(), manifest);
+    const repairedCache = await activeGenerationCache(storage, manifest.appId, scope);
+    assert.deepEqual(await repairedCache.get(`${scope}arcane-offline.json`).clone().json(), manifest);
 });
 
 test('PWA failed cache writes cannot announce a completed update', async function updateWaitsForCacheWrites() {
@@ -1138,8 +1217,9 @@ test('root worker inventory refresh retires the alias without serving retained u
         assert.equal(navigation.response, undefined);
         assert.deepEqual(await navigation.background, []);
     }
-    const retainedCache = storage.stores.get(`arcane-pwa|${JSON.stringify([appId, rootScope])}|resources`);
-    assert.equal(await retainedCache.get(`${rootScope}index.html`).clone().text(), `Complete content:${rootScope}index.html`);
+    const activeCache = await activeGenerationCache(storage, appId, rootScope);
+    assert.equal(activeCache.has(`${rootScope}index.html`), false);
+    assert.equal(activeCache.has(`${rootScope}secondary.html`), true);
     assert.equal(await (await savedData.match('conversation')).text(), 'Complete saved conversation.');
 });
 
@@ -1269,7 +1349,7 @@ test(
         const newUrl = `${scope}downloads/new%20notes.txt`;
         const selected = await fixture.request(newUrl).response;
         assert.equal(await selected.text(), `complete:${newUrl}\n`);
-        const cache = [...storage.stores.values()][0];
+        const cache = await activeGenerationCache(storage, initial.appId, scope);
         assert.equal(await cache.get(`${scope}arcane-offline.json`).clone().text(), JSON.stringify(current, null, 4));
         cache.delete(newUrl);
         const recovered = fixture.request(newUrl);
@@ -1290,7 +1370,7 @@ test(
         const oldManifest = workerManifest({mode: 'development', assets: ['old.html', 'arcane-offline.json'], navigationAliases: {'./': 'old.html'}});
         const previousCacheName = `arcane-pwa|${JSON.stringify([oldManifest.appId, scope])}|previous-output`;
         const previousCache = await storage.open(previousCacheName);
-        await previousCache.put(`${scope}old.html`, new Response('retained old page'));
+        await previousCache.put(`${scope}old.html`, new Response('retained old page', {headers: {'last-modified': 'Mon, 07 Sep 2026 00:00:00 GMT'}}));
         await previousCache.put(`${scope}arcane-offline.json`, new Response(JSON.stringify(oldManifest)));
         const current = workerManifest({mode: 'release', revision: 'new-output', sdkVersion: '0.11.1', assets: ['new.html', 'old.html', 'arcane-offline.json'], navigationAliases: {'./': 'new.html'}});
         let now = 1000000;
@@ -1303,19 +1383,22 @@ test(
                 if (offline) {
                     throw new Error('The new deployment is offline.');
                 }
-                return new Response(`original:${request.url}`);
+                if (request.headers.get('if-modified-since') === 'Mon, 07 Sep 2026 00:00:00 GMT') {
+                    return new Response(null, {status: 304});
+                }
+                return new Response(request.url === `${scope}arcane-offline.json` ? JSON.stringify(current) : `original:${request.url}`);
             }
         });
         await fixture.lifecycle('install');
         await fixture.lifecycle('activate');
         assert.equal(storage.stores.has(previousCacheName), true);
-        assert.deepEqual(fixture.requests.map(function requestedUrl(request) { return request.url; }), [`${scope}new.html`]);
+        assert.equal(fixture.requests.some(function requestedNewHtml(request) { return request.url === `${scope}new.html`; }), true);
         const navigation = await fixture.request(scope, {mode: 'navigate'}).response;
         assert.equal(navigation.headers.get('location'), `${scope}new.html`);
         const recentCheck = now;
         now += 120001;
         await fixture.refresh(recentCheck);
-        assert.equal(fixture.requests.length, 1);
+        assert.equal(fixture.requests.length, 3);
         assert.equal(await (await fixture.request(`${scope}old.html`).response).text(), 'retained old page');
         offline = true;
         now = recentCheck + 900001;
@@ -1328,7 +1411,7 @@ test(
 );
 
 test(
-    'PWA partial refresh retains cached failures and does not advance the app check timestamp',
+    'PWA partial refresh does not promote a torn generation and does not advance the app check timestamp',
     async function failedRefreshRetainsCache() {
         let now = 1000000;
         let fail = false;
@@ -1355,8 +1438,9 @@ test(
         const result = await fixture.refresh(initial.lastChecked);
         assert.equal(result.error.errors.length, 2);
         assert.deepEqual(result.lastChecked, initial.lastChecked);
+        // Active generation keeps every module aligned on the prior release until all staging succeeds.
         assert.equal(await (await fixture.request(`${scope}app.mjs`).response).text(), 'complete retained module\n');
-        assert.equal(await (await fixture.request(`${scope}changed.mjs`).response).text(), 'complete updated module\n');
+        assert.equal(await (await fixture.request(`${scope}changed.mjs`).response).text(), 'complete retained module\n');
         assert.equal(await (await fixture.request(`${scope}arcane-offline.json`).response).text(), JSON.stringify(manifest));
         assert.equal(fixture.messages.at(-1).error.errors.length, 2);
         invalidInventory = '{"assets":["http://["],"navigationAliases":{}}';
@@ -1454,16 +1538,128 @@ test(
             ));
         }
         const manifest = workerManifest({assets, revision: 'new-worker'});
-        const fixture = workerFixture({storage, manifest, clientUrl});
+        const fixture = workerFixture({
+            storage,
+            manifest,
+            clientUrl,
+            fetchResource(request) {
+                if (request.headers.get('if-modified-since') === 'Mon, 07 Sep 2026 00:00:00 GMT') {
+                    return new Response(null, {status: 304});
+                }
+                return new Response(
+                    request.url === `${scope}arcane-offline.json` ? JSON.stringify(manifest) : `original:${request.url}`,
+                    {headers: {'last-modified': 'Mon, 07 Sep 2026 00:00:00 GMT'}}
+                );
+            }
+        });
         await fixture.lifecycle('install');
         const protocolUrls = [`${scope}arcane-pwa.mjs`, new URL(clientUrl, scope).href].sort();
-        assert.deepEqual(fixture.requests.map(function requestedProtocol(request) { return request.url; }).sort(), protocolUrls);
-        assert.ok(fixture.requests.every(function protocolTransfer(request) { return request.cache === 'no-store' && request.headers.get('if-modified-since') === null; }));
+        for (const request of fixture.requests) {
+            if (protocolUrls.includes(request.url)) {
+                assert.equal(request.headers.get('if-modified-since'), null);
+            } else {
+                assert.equal(request.headers.get('if-modified-since'), 'Mon, 07 Sep 2026 00:00:00 GMT');
+            }
+            assert.equal(request.cache, 'no-store');
+        }
         assert.equal(await (await fixture.request(`${scope}app.mjs`).response).text(), `retained:${scope}app.mjs`);
         assert.equal(await (await fixture.request(new URL(clientUrl, scope).href).response).text(), `original:${new URL(clientUrl, scope).href}`);
         assert.equal(storage.stores.has(previousCacheName), true);
         const next = workerFixture({storage, manifest, clientUrl});
         await next.lifecycle('install');
         assert.equal(next.requests.length, 0);
+    }
+);
+
+test(
+    'PWA pins open clients to their loaded generation during background refresh and cuts over cleanly on navigation',
+    async function clientGenerationPinningAndCutover() {
+        const storage = cacheStore();
+        let now = 1000000;
+        let version = 1;
+        const manifestV1 = workerManifest({
+            mode: 'development',
+            assets: ['index.html', 'app.mjs', 'lazy.mjs', 'legacy-only.mjs', 'arcane-offline.json'],
+            navigationAliases: {'./': 'index.html'}
+        });
+        const manifestV2 = workerManifest({
+            mode: 'development',
+            assets: ['index.html', 'app.mjs', 'lazy.mjs', 'arcane-offline.json'],
+            navigationAliases: {'./': 'index.html'}
+        });
+        let activeClients = [
+            {id: 'client-a', url: `${scope}index.html`, postMessage() {}},
+            {id: 'client-b', url: `${scope}index.html`, postMessage() {}}
+        ];
+        const fixture = workerFixture({
+            manifest: manifestV1,
+            storage,
+            now() { return now; },
+            windowClients() { return activeClients; },
+            fetchResource(request) {
+                const modified = version === 1
+                    ? 'Mon, 07 Sep 2026 00:00:00 GMT'
+                    : 'Mon, 07 Sep 2026 00:05:00 GMT';
+                if (request.headers.get('if-modified-since') === modified) {
+                    return new Response(null, {status: 304});
+                }
+                if (request.url.endsWith('arcane-offline.json')) {
+                    return new Response(JSON.stringify(version === 1 ? manifestV1 : manifestV2), {headers: {'last-modified': modified}});
+                }
+                return new Response(`v${version}:${request.url}`, {headers: {'last-modified': modified}});
+            }
+        });
+        await fixture.lifecycle('install');
+        await fixture.lifecycle('activate');
+
+        // Tab A navigates under generation 1.
+        const navA = await fixture.request(`${scope}index.html`, {mode: 'navigate', resultingClientId: 'client-a'});
+        assert.equal(await (await navA.response).text(), `v1:${scope}index.html`);
+        await navA.background;
+
+        // Deploy v2 and run refresh while Tab A remains open.
+        version = 2;
+        now += 120001;
+        const refreshed = await fixture.refresh();
+        assert.equal(refreshed.error, null);
+        assert.equal(refreshed.updateAvailable, true);
+
+        // Tab A continues resolving lazy imports and removed v1 assets from v1 without skew.
+        const lazyA = await fixture.request(`${scope}lazy.mjs`, {clientId: 'client-a'}).response;
+        assert.equal(await lazyA.text(), `v1:${scope}lazy.mjs`);
+        const legacyA = await fixture.request(`${scope}legacy-only.mjs`, {clientId: 'client-a'}).response;
+        assert.equal(await legacyA.text(), `v1:${scope}legacy-only.mjs`);
+
+        // New navigation / reload (Tab B) cuts over atomically to v2.
+        const navB = await fixture.request(`${scope}index.html`, {mode: 'navigate', resultingClientId: 'client-b'});
+        assert.equal(await (await navB.response).text(), `v2:${scope}index.html`);
+        await navB.background;
+        const lazyB = await fixture.request(`${scope}lazy.mjs`, {clientId: 'client-b'}).response;
+        assert.equal(await lazyB.text(), `v2:${scope}lazy.mjs`);
+
+        // Both v1 (pinned by client-a) and v2 (active/pinned by client-b) remain intact until client-a closes.
+        assert.equal(generationCaches(storage).length, 2);
+        activeClients = [{id: 'client-b', url: `${scope}index.html`, postMessage() {}}];
+        await fixture.lifecycle('activate');
+        assert.equal(generationCaches(storage).length, 1);
+    }
+);
+
+test(
+    'PWA worker invokes skipWaiting only on explicit arcane.pwa.skipWaiting message',
+    async function explicitSkipWaitingMessage() {
+        const storage = cacheStore();
+        const fixture = workerFixture({storage, windowClients: 'allow-explicit'});
+        await fixture.lifecycle('install');
+        await fixture.lifecycle('activate');
+        assert.equal(fixture.skipWaitingCalls.length, 0);
+        let ack = null;
+        await fixture.message(
+            {type: 'arcane.pwa.skipWaiting'},
+            [{postMessage(value) { ack = value; }, close() {}}]
+        );
+        assert.equal(fixture.skipWaitingCalls.length, 1);
+        assert.equal(ack?.type, 'arcane.pwa.skipWaiting');
+        assert.equal(ack?.acknowledged, true);
     }
 );

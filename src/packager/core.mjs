@@ -693,17 +693,22 @@ async function browserDocuments(records,entry,selected){
             return {path:documentPath,packagePath:record.destination,...copyJson(inspected)};
         }));
     }
-    let entryDocument=null;
-    const documents=[];
-    for(const record of records){
-        if(record.appRelativePath===undefined)continue;
+    const htmlRecords=records.filter(function selectableHtmlRecord(record){
+        if(record.appRelativePath===undefined)return false;
         const extension=path.posix.extname(record.destination).toLocaleLowerCase('en-US');
-        if(extension!=='.html'&&extension!=='.htm')continue;
+        return extension==='.html'||extension==='.htm';
+    });
+    const inspectedDocuments=await Promise.all(htmlRecords.map(async function inspectCandidateHtml(record){
         const documentPath=record.appRelativePath;
         const inspected=inspectImportMapHtml(await readFile(record.source,'utf8'),{
             documentPath
         });
-        const document={path:documentPath,packagePath:record.destination,...copyJson(inspected)};
+        return {documentPath,inspected,packagePath:record.destination};
+    }));
+    let entryDocument=null;
+    const documents=[];
+    for(const {documentPath,inspected,packagePath} of inspectedDocuments){
+        const document={path:documentPath,packagePath,...copyJson(inspected)};
         if(documentPath===entry){
             entryDocument=document;
         }else if(inspected.bases.length>0){

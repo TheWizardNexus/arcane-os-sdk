@@ -1,6 +1,8 @@
+import Is from './dependencies/strong-type/index.js';
 import {createArcaneEventSource} from './event-manager.mjs';
 import {observePwaRegistration} from './pwa-install.mjs';
 
+const is = new Is(false);
 export {PWA_INSTALL_STATE_EVENT, getPwaInstall, mountPwaInstallPrompt} from './pwa-install.mjs';
 
 export const PWA_STATE_EVENT = 'arcane.pwa.state';
@@ -15,7 +17,8 @@ export function registerPwa({workerUrl = './arcane-sw.js', scope} = {}) {
         },
         subscribe,
         dispose,
-        update
+        update,
+        applyUpdate
     };
     const source = createArcaneEventSource(
         owner,
@@ -29,6 +32,7 @@ export function registerPwa({workerUrl = './arcane-sw.js', scope} = {}) {
     const workers = new Map();
     const queriedWorkers = new WeakSet();
     const refreshedWorkers = new WeakSet();
+    const workerCapabilities = new WeakMap();
     const pendingRefreshes = new Set();
     const refreshTasks = new Set();
     let storageTask = null;
@@ -125,6 +129,9 @@ export function registerPwa({workerUrl = './arcane-sw.js', scope} = {}) {
         watchWorker(registration.waiting);
         watchWorker(registration.active);
         watchWorker(container.controller);
+        if (registration.waiting && (registration.active || container.controller)) {
+            current.updateAvailable = true;
+        }
         publish(currentStatus());
         const worker = registration.active ?? container.controller;
         if (worker?.state === 'activated' && !queriedWorkers.has(worker)) {
@@ -251,11 +258,26 @@ export function registerPwa({workerUrl = './arcane-sw.js', scope} = {}) {
         publish(current.status, current.error);
     }
 
+    function onVisibilityChange() {
+        if (disposed || globalThis.document?.visibilityState !== 'visible') {
+            return;
+        }
+        const worker = registration?.active ?? container?.controller;
+        if (worker?.state === 'activated') {
+            const cachedChannelName = workerCapabilities.get(worker);
+            if (cachedChannelName) {
+                refreshedWorkers.delete(worker);
+                startResourceRefresh(worker, cachedChannelName);
+            }
+        }
+    }
+
     function onWorkerMessage(event) {
         if (event.data?.type === 'arcane.pwa.refreshed' && workers.has(event.source)) {
             receiveRefresh(event.data);
         }
         if (event.data?.type === 'arcane.pwa.capabilities' && event.data.refresh === true && workers.has(event.source)) {
+            workerCapabilities.set(event.source, event.data.cacheName);
             startResourceRefresh(event.source, event.data.cacheName);
         }
         if (event.data?.type === 'arcane.pwa.error' && workers.has(event.source)) {
@@ -269,6 +291,9 @@ export function registerPwa({workerUrl = './arcane-sw.js', scope} = {}) {
             observe(registration, 'updatefound', refreshRegistration);
             observe(container, 'controllerchange', onControllerChange);
             observe(container, 'message', onWorkerMessage);
+            if (is.function(globalThis.document?.addEventListener)) {
+                observe(globalThis.document, 'visibilitychange', onVisibilityChange);
+            }
             refreshRegistration();
         }
         return registration;
@@ -317,6 +342,52 @@ export function registerPwa({workerUrl = './arcane-sw.js', scope} = {}) {
             throw error;
         }
         return unsubscribe;
+    }
+
+    async function applyUpdate() {
+        const value = await ready;
+        if (disposed || !value) {
+            return false;
+        }
+        const waiting = value.waiting;
+        if (!waiting || !is.function(waiting.postMessage)) {
+            return false;
+        }
+        const activated = new Promise(function waitForActivatedController(resolve) {
+            let settled = false;
+            let timer = null;
+            function finish(switched) {
+                if (settled) {
+                    return;
+                }
+                settled = true;
+                if (timer !== null) {
+                    clearTimeout(timer);
+                }
+                container?.removeEventListener?.('controllerchange', onActivatedController);
+                waiting.removeEventListener?.('statechange', onWaitingStateChange);
+                resolve(switched);
+            }
+            function onActivatedController() {
+                finish(true);
+            }
+            function onWaitingStateChange() {
+                if (waiting.state === 'activated' || waiting.state === 'redundant') {
+                    finish(waiting.state === 'activated');
+                }
+            }
+            if (waiting.state === 'activated') {
+                finish(true);
+                return;
+            }
+            timer = setTimeout(function expireWaitingActivation() {
+                finish(false);
+            }, 4000);
+            container?.addEventListener?.('controllerchange', onActivatedController);
+            waiting.addEventListener?.('statechange', onWaitingStateChange);
+        });
+        waiting.postMessage({type: 'arcane.pwa.skipWaiting'});
+        return activated;
     }
 
     async function update() {

@@ -43,6 +43,7 @@ export function getPwaInstall() {
     let dismissed = false;
     let updateAvailable = false;
     let updateDismissed = false;
+    let updating = false;
     let status = isRunningAsApp() ? 'running' : 'waiting';
     let outcome = null;
     let error = null;
@@ -261,7 +262,27 @@ export function getPwaInstall() {
     }
 
     function update() {
-        if (disposed || !updateAvailable) return false;
+        if (disposed || !updateAvailable || updating) return false;
+        const pageUrl = globalThis.location?.href ?? globalThis.document?.baseURI ?? manifestUrl;
+        const waitingOwner = [...registrationOwners].find(function matchingWaitingOwner(registrationOwner) {
+            const registrationScope = registrationOwner?.state?.scope;
+            return Boolean(registrationScope
+                && pageUrl?.startsWith(registrationScope)
+                && registrationOwner.state.waiting
+                && is.function(registrationOwner.applyUpdate));
+        });
+        if (waitingOwner) {
+            updating = true;
+            Promise.resolve(waitingOwner.applyUpdate()).then(
+                function reloadUpdatedPage() {
+                    if (!disposed) globalThis.location.reload();
+                },
+                function reloadAfterUpdateError() {
+                    if (!disposed) globalThis.location.reload();
+                }
+            );
+            return true;
+        }
         // Ordinary reload leaves native unload handlers and application draft ownership intact.
         globalThis.location.reload();
         return true;
