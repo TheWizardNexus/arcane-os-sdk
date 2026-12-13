@@ -153,7 +153,7 @@ async function configureIntegratedWorkspace(workspaceRoot){
         'utf8'
     ));
     assert.equal(runtimeStrongType.name,'strong-type');
-    assert.equal(runtimeStrongType.version,'1.1.0');
+    assert.equal(runtimeStrongType.version,'2.0.1');
 }
 
 test('installed SDK materialization copies the complete alias runtime without byte identity metadata',async t=>{
@@ -171,6 +171,7 @@ test('installed SDK materialization copies the complete alias runtime without by
         schemaVersion:1,
         sdk:{name:SDK_NAME,version:'0.2.1'}
     });
+    await mkdir(path.dirname(preservedWorkspaceEntry),{recursive:true});
     await writeFile(preservedWorkspaceEntry,'preserve this workspace entry\n');
 
     const created=await materializeInstalledSdkRuntime({workspaceRoot});
@@ -229,7 +230,8 @@ test('application upgrade runs the application npm upgrade without runtime recon
     await createApplication({
         targetPath:workspaceRoot,
         appId,
-        displayName:'Upgrade App'
+        displayName:'Upgrade App',
+        appsRoot:'apps'
     });
     await installSdkAliasRuntime(workspaceRoot,SDK_NAME);
     const staleRuntimePath=path.join(workspaceRoot,'arcane','stale-runtime-file.txt');
@@ -363,7 +365,8 @@ test('integrated Arcane workspace supports the complete browser app workflow',as
         await createApplication({
             targetPath:workspaceRoot,
             appId,
-            displayName:'Integrated App'
+            displayName:'Integrated App',
+            appsRoot:'apps'
         });
         await configureIntegratedWorkspace(workspaceRoot);
         await initializeApplication({
@@ -466,7 +469,8 @@ test('selected source app tests consume the managed browser runtime map',()=>{
             workspaceRoot,
             appId,
             host:'127.0.0.1',
-            port:0
+            port:0,
+            http:true
         });
         t.after(()=>development.close());
         assert.equal(development.mode,'source');
@@ -533,12 +537,13 @@ test('selected source app tests consume the managed browser runtime map',()=>{
             appId,
             target:'browser',
             host:'127.0.0.1',
-            port:0
+            port:0,
+            http:true
         });
         t.after(()=>running.close());
         assert.equal(running.target,'browser');
         assert.equal(running.mode,'packaged');
-        assert.equal(running.verified.verified,true);
+        assert.equal(running.releaseRoot,path.join(workspaceRoot,'dist',appId));
         developmentOrigin(running);
         assert.equal(new URL(running.url).pathname,`/apps/${appId}/index.html`);
         const launcher=await request(running,'/index.html');
@@ -565,7 +570,8 @@ test('programmatic application tests preserve complete isolated failure diagnost
     await createApplication({
         targetPath:workspaceRoot,
         appId,
-        displayName:'Diagnostic App'
+        displayName:'Diagnostic App',
+        appsRoot:'apps'
     });
     await configureIntegratedWorkspace(workspaceRoot);
     const appRoot=path.join(workspaceRoot,'apps',appId);
@@ -628,13 +634,25 @@ test('application test discovery rejects links that leave the selected app test-
     const parent=await temporaryDirectory(t,{prefix:'arcane-test-path-boundary-'});
     const workspaceRoot=path.join(parent,'workspace');
     const appId='test-path-app';
-    await createApplication({targetPath:workspaceRoot,appId,displayName:'Test Path App'});
+    await createApplication({targetPath:workspaceRoot,appId,displayName:'Test Path App',appsRoot:'apps'});
     await configureIntegratedWorkspace(workspaceRoot);
     const appRoot=path.join(workspaceRoot,'apps',appId);
     const testRoot=path.join(appRoot,'test');
     const outside=path.join(parent,'outside.test.mjs');
     await writeFile(outside,"export const outside=true;\n");
-    await symlink(outside,path.join(testRoot,'linked.test.mjs'),'file');
+    try{
+        await symlink(outside,path.join(testRoot,'linked.test.mjs'),'file');
+    }catch(error){
+        if(!['EPERM','EACCES','ENOTSUP'].includes(error?.code))throw error;
+        const outsideDir=path.join(parent,'outside-tests');
+        await mkdir(outsideDir,{recursive:true});
+        await writeFile(path.join(outsideDir,'outside.test.mjs'),"export const outside=true;\n");
+        await symlink(
+            outsideDir,
+            path.join(testRoot,'linked-tests'),
+            process.platform==='win32'?'junction':'dir'
+        );
+    }
 
     await assert.rejects(
         testApplication({workspaceRoot,workspaceMode:'integrated',appId,appRoot}),

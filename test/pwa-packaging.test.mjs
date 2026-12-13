@@ -40,13 +40,21 @@ test('opting into native resources leaves browser PWA selection and existing out
     await writeJson(workspaceRoot,'arcane-package.json',{...config,nativeResources:{include:['server']}});
     const browser=await packageApp(request);
     assert.deepEqual(browser.files,baseline.files);
-    for(const [file,content] of original)assert.equal(await readFile(path.join(browser.outputRoot,file),'utf8'),content);
+    const baselineRevision=baseline.manifest.app.pwa.revision;
+    const browserRevision=browser.manifest.app.pwa.revision;
+    for(const [file,content] of original){
+        const actual=await readFile(path.join(browser.outputRoot,file),'utf8');
+        assert.equal(actual.replaceAll(browserRevision,baselineRevision),content,file);
+    }
     const native=await packageApp({...request,target:'portable'});
     assert.equal(native.output,'dist/.native/portable/dragon-pwa');
     assert.equal(native.manifest.app.pwa,undefined);
     assert.equal(native.files.includes(PWA_WORKER_NAME),false);
     assert.equal(await readFile(path.join(native.outputRoot,'server/RepositoryService.mjs'),'utf8'),server);
-    for(const [file,content] of original)assert.equal(await readFile(path.join(browser.outputRoot,file),'utf8'),content);
+    for(const [file,content] of original){
+        const actual=await readFile(path.join(browser.outputRoot,file),'utf8');
+        assert.equal(actual.replaceAll(browserRevision,baselineRevision),content,file);
+    }
     assert.equal(browser.files.includes('server/RepositoryService.mjs'),false);
 });
 

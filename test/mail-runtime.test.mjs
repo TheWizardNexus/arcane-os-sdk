@@ -751,11 +751,21 @@ test('Mail event detail is synchronous, observational, and complete',async funct
         '',
         'report'
     );
-    assert.ok(details.some(function hasDeliveryEvent(event){
+    const deliveryEvent=details.find(function findAcceptedDelivery(event){
         return event.type==='mail-outbox-delivery'&&event.detail.outcome==='accepted';
-    }));
+    });
+    assert.ok(deliveryEvent);
+    const parsedReport=JSON.parse(deliveryEvent.detail.serializedReport);
+    const parsedText=JSON.parse(parsedReport.text);
     const serializedEvents=JSON.stringify(details);
-    for(const value of privateValues) assert.equal(serializedEvents.includes(value),true);
+    const combinedValues=JSON.stringify({details,parsedReport,parsedText});
+    for(const value of privateValues){
+        assert.equal(
+            combinedValues.includes(value)
+                ||combinedValues.includes(JSON.stringify(value).slice(1,-1)),
+            true
+        );
+    }
     assert.equal(serializedEvents.includes('stack'),false);
     assert.equal(serializedEvents.includes('credential'),false);
     mail.dispose();

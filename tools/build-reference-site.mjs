@@ -684,7 +684,7 @@ function plainMarkdown(value){
         .replace(/<[^>]*>/gu,'')
         .replace(/!\[([^\]]*)\]\([^)]+\)/gu,'$1')
         .replace(/\[([^\]]+)\]\([^)]+\)/gu,'$1')
-        .replace(/[`*_~]/gu,'')
+        .replace(/[`*~]/gu,'')
         .replace(/\s+/gu,' ')
         .trim();
 }
@@ -697,7 +697,7 @@ function githubHeadingBase(value){
     return String(value)
         .replace(/<[^>]*>/gu,'')
         .replace(/!?\[([^\]]+)\]\([^)]+\)/gu,'$1')
-        .replace(/[`*_~]/gu,'')
+        .replace(/[`*~]/gu,'')
         .toLowerCase()
         .trim()
         .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu,'')
@@ -1784,10 +1784,6 @@ function moduleRelatedLinks(record,{output,targets}){
         ],
         'CommunicationAppController.js':[
             ['CommunicationPreferences.js','@reference/module/communication-preferences','']
-        ],
-        'IsolatedModelQuestionRunner.js':[
-            ['Arcane.localAI.inspectIsolatedModel()','docs/reference/core/reference/arcane-api/ai-and-ollama.md','#arcanelocalaiinspectisolatedmodel'],
-            ['Arcane.localAI.runIsolatedQuestion()','docs/reference/core/reference/arcane-api/ai-and-ollama.md','#arcanelocalairunisolatedquestion']
         ]
     };
     const items=[...common,...(relations[record.name]??[])];
@@ -1810,7 +1806,7 @@ function moduleDirectoryBody({records,output,targets,compact=false,idPrefix='run
         const details=compact
             ?`<p>${escapeHtml(record.summary)}</p><p><strong>${escapeHtml(record.kind)}</strong> · ${escapeHtml(record.availability)}</p>`
             :`<p>${escapeHtml(record.summary)}</p><dl><dt>Load</dt><dd><code>${escapeHtml(moduleLoadCode(record))}</code></dd><dt>Exports</dt><dd>${escapeHtml(exportsText)}</dd><dt>Availability</dt><dd>${escapeHtml(record.availability)}</dd><dt>Normalization</dt><dd>${escapeHtml(record.normalization)}</dd></dl>`;
-        const moduleAnchor=compact?'':` id="${escapeHtml(githubHeadingBase(record.name))}"`;
+        const moduleAnchor=compact?'':` id="card-${escapeHtml(githubHeadingBase(record.name))}"`;
         return `<li class="runtime-module-card"${moduleAnchor} data-module-record data-module-kind="${escapeHtml(record.kind)}" data-module-search="${escapeHtml(moduleSearchText(record))}"><h3><a href="${escapeHtml(href)}"><code>${escapeHtml(record.name)}</code></a></h3>${details}<p><a href="${escapeHtml(href)}">Full module contract →</a></p></li>`;
     }).join('');
     return `<div data-module-search><div class="module-search"><label for="${escapeHtml(idPrefix)}-query">Search exact names, exports, behavior, or availability<input id="${escapeHtml(idPrefix)}-query" type="search" autocomplete="off" data-module-search-input></label><label for="${escapeHtml(idPrefix)}-kind">Artifact kind<select id="${escapeHtml(idPrefix)}-kind" data-module-kind><option value="">All kinds</option>${kinds.map(kind=>`<option value="${escapeHtml(kind)}">${escapeHtml(kind)}</option>`).join('')}</select></label><button type="button" data-module-reset>Reset</button><p class="module-search-status" data-module-status role="status" aria-live="polite"></p></div><p class="module-search-empty" data-module-empty hidden>No runtime module matches those filters.</p><ul class="runtime-module-directory">${cards}</ul></div>`;

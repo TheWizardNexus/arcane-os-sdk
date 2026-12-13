@@ -83,19 +83,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "capabilities": {
-          "allOf": [
-            { "$ref": "#/$defs/permissionList" },
-            {
-              "not": {
-                "allOf": [
-                  { "contains": { "const": "external.open" } },
-                  { "contains": { "const": "web.embed" } }
-                ]
-              }
-            }
-          ]
-        },
+        "capabilities": { "$ref": "#/$defs/permissionList" },
         "methods": { "$ref": "#/$defs/methodList" }
       }
     },
@@ -220,50 +208,6 @@
           }
         },
         "required": ["native", "requirements"]
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "security": {
-            "properties": {
-              "frameOrigins": { "minItems": 1 }
-            },
-            "required": ["frameOrigins"]
-          }
-        },
-        "required": ["security"]
-      },
-      "then": {
-        "properties": {
-          "permissions": {
-            "properties": {
-              "capabilities": { "contains": { "const": "web.embed" } }
-            },
-            "required": ["capabilities"]
-          }
-        },
-        "required": ["permissions"]
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "id": { "not": { "const": "browser" } }
-        },
-        "required": ["id"]
-      },
-      "then": {
-        "properties": {
-          "security": {
-            "properties": {
-              "frameOrigins": {
-                "not": { "contains": { "const": "https:" } }
-              }
-            },
-            "required": ["frameOrigins"]
-          }
-        }
       }
     }
   ],
@@ -427,7 +371,7 @@
       "allOf": [
         { "$ref": "#/$defs/relativePath" },
         {
-          "pattern": "\\.(?:[Ii][Cc][Oo]|[Jj][Pp][Ee]?[Gg]|[Pp][Nn][Gg]|[Ww][Ee][Bb][Pp])$"
+          "pattern": "\\.(?:[Ii][Cc][Oo]|[Jj][Pp][Ee]?[Gg]|[Pp][Nn][Gg]|[Ss][Vv][Gg]|[Ww][Ee][Bb][Pp])$"
         }
       ]
     },

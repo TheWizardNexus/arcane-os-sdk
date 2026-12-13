@@ -119,6 +119,7 @@ test(
                     case '../modules/WaitForComponent.js':
                         return {default: async function waitForComponent() {}};
                     case '../modules/DBOPFS.js':
+                    case '../modules/PrintView.js':
                     case '../entities/File.js':
                         return {};
                     default:

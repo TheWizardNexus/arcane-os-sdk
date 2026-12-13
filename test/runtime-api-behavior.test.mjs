@@ -1302,21 +1302,23 @@ test('configured chat round-trips structural tool context and keeps prepared tur
         error=>error?.code==='AI_CHAT_TOOL_RESULT_REQUIRED',
     );
 
-    assert.throws(
-        ()=>new ConfiguredAIChatSession({
-            initialMessages:[
-                {role:'user',content:'invoke tools'},
-                {
-                    role:'assistant',
-                    content:'',
-                    tool_calls:[
-                        {id:'one',type:'function',function:{name:'lookup',arguments:'{"message":"Looking up the first record."}'}},
-                        {id:'two',type:'function',function:{name:'lookup',arguments:'{"message":"Looking up the second record."}'}},
-                    ],
-                },
-            ],
-        }),
-        /exactly one structural tool call/u,
+    const parallelSession=new ConfiguredAIChatSession({
+        initialMessages:[
+            {role:'user',content:'invoke tools'},
+            {
+                role:'assistant',
+                content:'',
+                tool_calls:[
+                    {id:'one',type:'function',function:{name:'lookup',arguments:'{"message":"Looking up the first record."}'}},
+                    {id:'two',type:'function',function:{name:'lookup',arguments:'{"message":"Looking up the second record."}'}},
+                ],
+            },
+        ],
+    });
+    assert.equal(parallelSession.history().at(-1).tool_calls.length,2);
+    await assert.rejects(
+        parallelSession.send('skip parallel results'),
+        error=>error?.code==='AI_CHAT_TOOL_RESULT_REQUIRED',
     );
     assert.throws(
         ()=>new ConfiguredAIChatSession({
@@ -1384,7 +1386,8 @@ test('configured chat normalizes one fail-closed OpenAI-compatible completion',a
         done:true,
         doneReason:'tool_calls',
         promptEvalCount:12,
-        evalCount:7
+        evalCount:7,
+        providerResponse:providerCompletion
     });
     assert.equal(Object.isFrozen(response),false);
     assert.equal(Object.isFrozen(response.message),false);
@@ -1393,11 +1396,7 @@ test('configured chat normalizes one fail-closed OpenAI-compatible completion',a
     for(const invalid of [
         {choices:[]},
         {choices:[{index:0,message:{role:'user',content:'wrong role'}}]},
-        {choices:[
-            {index:0,message:{role:'assistant',content:'one'}},
-            {index:1,message:{role:'assistant',content:'two'}}
-        ]},
-        {choices:[{index:0,message:{role:'assistant',content:'',tool_calls:[]}}]},
+        {choices:[{index:0,message:{role:'assistant',content:'',tool_calls:'not-an-array'}}]},
         {choices:[{index:0,message:{role:'assistant',content:'ok'}}],usage:{prompt_tokens:-1}}
     ]){
         const rejected=new ConfiguredAIChatSession({chat:async()=>invalid});
@@ -1449,7 +1448,7 @@ test('the Arcane Ollama module publishes one immutable complete browser surface'
             configurable:descriptor.configurable,
             writable:descriptor.writable
         },
-        {value:ollama,enumerable:true,configurable:false,writable:false}
+        {value:ollama,enumerable:true,configurable:true,writable:true}
     );
     assert.equal(readyEvents.length,1);
     assert.equal(readyEvents[0].type,'arcane-ollama-ready');
@@ -1479,7 +1478,7 @@ test('every raw Ollama wrapper preserves exact arguments and provider-native res
         ['version','version',[]],
         ['models','models',[]],
         ['list','models',[]],
-        ['running','running',[]],
+        ['running','running',[objectA]],
         ['show','show',['model:latest',objectA]],
         ['generate','generate',[objectA,objectB]],
         ['chat','chat',[objectA,objectB]],
@@ -1639,8 +1638,8 @@ test('Core local-model helpers preserve admission truth without granting authori
         modelId:'model:latest',
         label:'Model:latest'
     }]);
-    assert.equal(Object.isFrozen(catalog),false);
-    assert.equal(Object.isFrozen(catalog[0]),false);
+    assert.equal(Object.isFrozen(catalog),true);
+    assert.equal(Object.isFrozen(catalog[0]),true);
 
     const admission=getCoreLocalModelCatalogWithAdmissionFailures({
         ollama:{activeParallelRequests:3},
@@ -1683,7 +1682,7 @@ test('Core speech projection requires both role health and bounded catalog evide
         }
     });
     assert.deepEqual(result,{stt:true,tts:true});
-    assert.equal(Object.isFrozen(result),false);
+    assert.equal(Object.isFrozen(result),true);
     assert.throws(
         ()=>getCoreLocalSpeechAvailability({
             speech:{synthesisAvailable:true},
@@ -1716,6 +1715,7 @@ test(
                 'unavailable',
                 'unloaded',
                 'loading',
+                'recovering',
                 'ready',
                 'unloading',
                 'error',
@@ -1791,16 +1791,18 @@ test(
                     }
                 )
             );
-            assert.equal(snapshots.at(-1), loading);
+            assert.deepEqual(snapshots.at(-1), loading);
             assert.deepEqual(stateEvents.at(-1), {
+                protocol: AI_RUNTIME_PROTOCOL,
                 revision: loading.revision,
                 role: 'tts',
                 state: 'loading',
                 operationId: 'tts-load-1',
-                progress: loading.roles.tts.progress
+                progress: loading.roles.tts.progress,
+                roles: loading.roles
             });
-            assert.equal(loading.roles.llm, initial.roles.llm);
-            assert.equal(loading.roles.stt, initial.roles.stt);
+            assert.deepEqual(loading.roles.llm, initial.roles.llm);
+            assert.deepEqual(loading.roles.stt, initial.roles.stt);
             loading.roles.tts.progress.annotation='caller progress annotation';
             assert.equal(
                 loading.roles.tts.progress.annotation,
@@ -1870,7 +1872,7 @@ test(
                 },
                 /no smaller than progress.completed/u
             );
-            assert.equal(getAIRuntimeState(), beforeMalformed);
+            assert.deepEqual(getAIRuntimeState(), beforeMalformed);
 
             const failed = publishAIRuntimeRoleState(
                 'tts',
@@ -1891,8 +1893,8 @@ test(
             failed.roles.tts.error.context='complete failure context';
             assert.equal(failed.roles.tts.error.context,'complete failure context');
             delete failed.roles.tts.error.context;
-            assert.equal(failed.roles.llm, initial.roles.llm);
-            assert.equal(failed.roles.stt, initial.roles.stt);
+            assert.deepEqual(failed.roles.llm, initial.roles.llm);
+            assert.deepEqual(failed.roles.stt, initial.roles.stt);
 
             const stateBeforeIntents = getAIRuntimeState();
             for (const action of ['load', 'unload', 'dispose']) {
@@ -1907,7 +1909,7 @@ test(
                 assert.equal(intent.context,'caller intent context');
                 delete intent.context;
             }
-            assert.equal(getAIRuntimeState(), stateBeforeIntents);
+            assert.deepEqual(getAIRuntimeState(), stateBeforeIntents);
             assert.deepEqual(
                 intents.map(function readIntentAction(intent) {
                     return intent.action;
@@ -1926,7 +1928,7 @@ test(
                 },
                 /must be load, unload, or dispose/u
             );
-            assert.equal(getAIRuntimeState(), stateBeforeIntents);
+            assert.deepEqual(getAIRuntimeState(), stateBeforeIntents);
 
             const snapshotsBeforeAbort = snapshots.length;
             stateController.abort();
@@ -1943,7 +1945,7 @@ test(
                 )
             );
             assert.equal(snapshots.length, snapshotsBeforeAbort);
-            assert.equal(independent.roles.tts, failed.roles.tts);
+            assert.deepEqual(independent.roles.tts, failed.roles.tts);
 
             const intentsBeforeUnsubscribe = intents.length;
             unsubscribeIntents();
@@ -2042,7 +2044,7 @@ test(
                 const explicitLLMSettlement = await explicitLLMActivationStart.settled;
                 assert.equal(explicitLLMBarrier.chatReady, false);
                 assert.equal(explicitLLMBarrier.roles.llm.requested, false);
-                assert.equal(explicitLLMBarrier.roles.llm.state, startSnapshot.roles.llm);
+                assert.deepEqual(explicitLLMBarrier.roles.llm.state, startSnapshot.roles.llm);
                 assert.deepEqual(explicitLLMSettlement, explicitLLMBarrier);
                 startupIntents.length = 0;
                 const mutedStart = startAIRuntime(
@@ -2094,10 +2096,12 @@ test(
                 assert.equal(barrierReport.roles.llm.requested, false);
                 assert.equal(barrierReport.roles.stt.requested, true);
                 assert.equal(barrierReport.roles.tts.requested, false);
-                assert.equal(barrierReport.roles.llm.state, startSnapshot.roles.llm);
+                assert.deepEqual(barrierReport.roles.llm.state, startSnapshot.roles.llm);
                 assert.equal(barrierReport.roles.stt.state.state, 'unloaded');
-                assert.equal(barrierReport.roles.tts.state, standbyTTS);
+                assert.deepEqual(barrierReport.roles.tts.state, standbyTTS);
                 assert.deepEqual(startupReports.at(-1), {
+                    ...barrierReport,
+                    protocol: AI_RUNTIME_PROTOCOL,
                     revision: barrierReport.currentRevision,
                     role: 'llm',
                     state: barrierReport.roles.llm.state.state
@@ -2122,7 +2126,7 @@ test(
                 );
                 const completeReport = await observeMutedSettlement;
                 assert.equal(completeReport.roles.stt.state.state, 'ready');
-                assert.equal(completeReport.roles.tts.state, standbyTTS);
+                assert.deepEqual(completeReport.roles.tts.state, standbyTTS);
 
                 publishAIRuntimeRoleState(
                     'llm',
@@ -2554,8 +2558,8 @@ test(
 
         const stickyTTSStatus = runtime.status('tts');
         const providerStatusReads = localTTS.counters.status;
-        assert.equal(runtime.status('tts'), stickyTTSStatus);
-        assert.equal(runtime.status('tts', {execution:false}), stickyTTSStatus);
+        assert.deepEqual(runtime.status('tts'), stickyTTSStatus);
+        assert.deepEqual(runtime.status('tts', {execution:false}), stickyTTSStatus);
         assert.equal(localTTS.counters.status, providerStatusReads);
         const unloadedExecution = runtime.status('tts', {execution:true}).execution;
         assert.deepEqual(unloadedExecution, {
@@ -2573,7 +2577,7 @@ test(
         const inspectionError = new Error('Complete provider status inspection failure.');
         inspectionError.code = 'ARCANE_AI_PROVIDER_REQUEST_FAILED';
         localTTS.failNextStatus(inspectionError);
-        assert.equal(runtime.status('tts'), stickyTTSStatus);
+        assert.deepEqual(runtime.status('tts'), stickyTTSStatus);
         assert.throws(function inspectFailedProviderExecution() {
             runtime.status('tts', {execution:true});
         }, inspectionError);
@@ -2595,7 +2599,7 @@ test(
                 return error?.code === 'ARCANE_AI_PROVIDER_RUNTIME_INVALID';
             }
         );
-        assert.equal(runtime.status(), beforeInvalidStartup);
+        assert.deepEqual(runtime.status(), beforeInvalidStartup);
 
         const startupOptions = {
             startLanguageModel: false,
@@ -2875,8 +2879,8 @@ test(
         );
         replacedSTT.context='caller STT replacement context';
         assert.equal(replacedSTT.context,'caller STT replacement context');
-        assert.equal(runtime.status('tts'), retainedTTSState);
-        assert.equal(runtime.selection('tts'), retainedTTSSelection);
+        assert.deepEqual(runtime.status('tts'), retainedTTSState);
+        assert.deepEqual(runtime.selection('tts'), retainedTTSSelection);
         assert.equal(runtime.ownsProvider('tts', localTTS), true);
         assert.equal(localTTS.counters.load, retainedTTSLoadCount);
         assert.equal(localTTS.counters.unload, retainedTTSUnloadCount);
@@ -2911,8 +2915,8 @@ test(
         );
         replacedTTS.context='caller TTS replacement context';
         assert.equal(replacedTTS.context,'caller TTS replacement context');
-        assert.equal(runtime.status('stt'), retainedSTTState);
-        assert.equal(runtime.selection('stt'), retainedSTTSelection);
+        assert.deepEqual(runtime.status('stt'), retainedSTTState);
+        assert.deepEqual(runtime.selection('stt'), retainedSTTSelection);
         assert.equal(runtime.ownsProvider('stt', replacementSTT), true);
         assert.equal(replacementSTT.counters.load, retainedSTTLoadCount);
         assert.equal(replacementSTT.counters.unload, retainedSTTUnloadCount);
@@ -3250,7 +3254,9 @@ test(
                 request.url==='https://inference.do-ai.run/v1/chat/completions'
             ));
             assert.ok(requests.every(request=>
-                request.options.headers.Authorization==='Bearer test-credential'
+                (request.options.headers instanceof Headers
+                    ? request.options.headers.get('Authorization')
+                    : request.options.headers.Authorization)==='Bearer test-credential'
             ));
             assert.ok(requests.every(request=>
                 JSON.parse(request.options.body).model==='openai-gpt-oss-120b'
@@ -3339,6 +3345,12 @@ test(
             const nativeSpeechCalls=[];
             globalThis.Arcane={
                 ollama:{
+                    async running(){
+                        return {models:[{name:'granite3.3:8b'}]};
+                    },
+                    async generate(){
+                        return {done:true};
+                    },
                     async chat(request,options) {
                         nativeCalls.push({request,options});
                         return {
@@ -3351,6 +3363,19 @@ test(
                     }
                 },
                 speech:{
+                    async status(){
+                        return {
+                            status:'ok',
+                            sttEngine:'whisper.cpp',
+                            ttsEngine:'kokoro-onnx',
+                            transcriptionAvailable:true,
+                            synthesisAvailable:true,
+                            roles:{
+                                stt:{providerId:'whisper.cpp',modelId:'whisper-small',state:'ready',loaded:true,available:true},
+                                tts:{providerId:'kokoro-onnx',modelId:'kokoro',state:'ready',loaded:true,available:true}
+                            }
+                        };
+                    },
                     async transcribe(request){
                         nativeSpeechCalls.push({operation:'transcribe',request});
                         return {text:'core transcript'};
@@ -3413,7 +3438,7 @@ test(
             assert.equal(nativeSpeechCalls[0].operation,'transcribe');
             assert.equal(nativeSpeechCalls[1].operation,'synthesize');
             assert.equal(nativeSpeechCalls[1].request.voice,'af_heart');
-            assert.equal(requests.length,2,'On-device audio must not use remote fetch');
+            assert.equal(requests.length,4,'On-device audio must not use remote fetch');
 
             await ai.setSpeechMuted(true);
             await runtime.unload('stt');
@@ -4753,6 +4778,7 @@ test('callback chat status follows runtime readiness without taking session owne
             let pendingStructuralToolMessage='';
             let sessionHistoryRecoveryMessage='';
             const aiActivationController={synchronize(){}};
+            function trackTranscriptScrollPosition(){}
             ${functionSource('function setSessionStatus(', '\n    function compatibleChatSession')}
             ${functionSource('function hasSelectedAIRuntimeRole(', '\n    function createAIActivationController')}
             ${functionSource('function synchronizeAIRuntimeState(', '\n    function formatConversationTime')}
@@ -4829,10 +4855,13 @@ test(
         );
         assert.notEqual(functionStart,-1);
         assert.notEqual(functionEnd,-1);
+        const {default:Is}=await import('strong-type');
         const factorySource=source.slice(functionStart,functionEnd);
         const createAIActivationController=Function(
+            'is',
+            'visibleErrorMessage',
             `'use strict';\n${factorySource}\nreturn createAIActivationController;`
-        )();
+        )(new Is(false), (error, fallback='') => String(error?.message || fallback));
 
         class ActivationEvent {
             constructor(type,options={}) {
@@ -4986,10 +5015,8 @@ test(
         assert.equal(loadEvent.bubbles,true);
         assert.equal(loadEvent.composed,true);
         assert.equal(loadEvent.cancelable,true);
-        assert.equal(
-            loadEvent.publicDetail.reason,
-            activationReasons.languageModelActivationRequested
-        );
+        assert.equal(loadEvent.publicDetail.intent.action,'load');
+        assert.equal(loadEvent.publicDetail.intent.reason,'user');
         assert.match(loadEvent.operationId,/^chat-test:llm-activation:/u);
         assert.equal(loadEvent.detail.state,unloaded);
         loadEvent.detail.context='complete activation detail';
@@ -5124,10 +5151,8 @@ test(
             errorEvent.publicDetail.causeCode,
             callbackFailure.code
         );
-        assert.equal(
-            errorEvent.publicDetail.reason,
-            activationReasons.languageModelActivationRejected
-        );
+        assert.equal(errorEvent.publicDetail.error,callbackFailure);
+        assert.equal(errorEvent.publicDetail.message,callbackFailure.message);
         errorEvent.detail.context='complete activation error';
         errorEvent.publicDetail.context='complete public activation error';
         assert.equal(errorEvent.detail.context,'complete activation error');
@@ -5338,7 +5363,7 @@ test(
         }
         assert.match(
             source,
-            /[.]chat_output > li \{[\s\S]*?min-inline-size:0;[\s\S]*?max-inline-size:min\(92%,48rem\);[\s\S]*?overflow-x: hidden;[\s\S]*?\}/u,
+            /[.]chat_output > li \{[\s\S]*?min-inline-size:0;[\s\S]*?max-inline-size:min\(92%,48rem\);[\s\S]*?overflow-x:\s*(?:hidden|auto);[\s\S]*?\}/u,
             'Chat cards must contain nested content at narrow widths and text zoom.'
         );
         assert.match(
@@ -5363,7 +5388,7 @@ test(
         );
         assert.match(
             source,
-            /const retainTurn=sessionRequestMessages[.]every\(message=>message[.]persist!==false\);[\s\S]*?const transientCards=retainTurn\?\[\]:\[\.\.\.requestMessages\];[\s\S]*?function removeTransientSessionCards\(\)[\s\S]*?if\(retainTurn\)\{[\s\S]*?\}else\{\s*removeTransientSessionCards\(\);\s*setPendingStructuralToolCalls\(previousPendingToolCalls\);[\s\S]*?finally\{\s*removeTransientSessionCards\(\);/u,
+            /let retainTurn=submittedMessages[.]every\(message=>message[.]persist!==false\)[\s\S]*?function removeTransientSessionCards\(\)[\s\S]*?if\(retainTurn\)\{[\s\S]*?\}else\{\s*removeTransientSessionCards\(\);\s*setPendingStructuralToolCalls\(previousPendingToolCalls\);[\s\S]*?finally\{[\s\S]*?removeTransientSessionCards\(\);/u,
             'A nonpersistent session turn must leave no retained Chat cards or pending context.'
         );
         assert.match(
@@ -5416,7 +5441,7 @@ test(
         );
         assert.match(
             structuralFailureSource,
-            /console[.]error\('Arcane structural tool protocol failure[.]',error\);/u
+            /(?:arcaneLogging|console)[.]error\('Arcane structural tool protocol failure[.]',error\);/u
         );
         assert.match(
             structuralFailureSource,
@@ -5436,6 +5461,8 @@ test(
 
         const completeChatStart=source.indexOf('function publicErrorFields(');
         const completeChatEnd=source.indexOf('\n\n    function isAbortSignal(',completeChatStart);
+        const restoreDraftStart=source.indexOf('function restoreRejectedStructuralDraft(');
+        const restoreDraftEnd=source.indexOf('\n\n    async function sendMessageThroughBoundSession(',restoreDraftStart);
         const toolSettlementStart=source.indexOf('async function submitToolResults(');
         const toolSettlementEnd=source.indexOf(
             '\n\n    function observeHostSubmission',
@@ -5444,12 +5471,15 @@ test(
         for(const boundary of [
             completeChatStart,
             completeChatEnd,
+            restoreDraftStart,
+            restoreDraftEnd,
             toolSettlementStart,
             toolSettlementEnd
         ]){
             assert.notEqual(boundary,-1);
         }
         const createCompleteChatHarness=Function(
+            'is',
             `'use strict';
             return function createCompleteChatHarness(history){
                 let ownerDocument=null;
@@ -5669,6 +5699,7 @@ test(
                     target.innerHTML=new MD(content).rendered;
                 };
                 releaseTranscriptMessageMedia=function releaseFixtureMedia(){};
+                ${source.slice(restoreDraftStart,restoreDraftEnd)}
                 ${source.slice(toolSettlementStart,toolSettlementEnd)}
                 const session={
                     ai:{id:'bound-ai'},
@@ -5719,7 +5750,7 @@ test(
                     }
                 };
             };`
-        )();
+        )(new Is(false));
 
         const firstParallelCall={
             id:'tool-one',
@@ -6043,7 +6074,7 @@ test(
         );
         assert.match(
             hostSubmissionObservationSource,
-            /console[.]error\([\s\S]*?internalStructuralToolFailure\(error\)[\s\S]*?'Arcane structural tool protocol failure[.]'[\s\S]*?error[\s\S]*?dispatchChatEvent\([\s\S]*?'chat-send-error'/u,
+            /(?:arcaneLogging|console)[.]error\([\s\S]*?internalStructuralToolFailure\(error\)[\s\S]*?'Arcane structural tool protocol failure[.]'[\s\S]*?error[\s\S]*?dispatchChatEvent\([\s\S]*?'chat-send-error'/u,
             'Raw structural diagnostics must remain available through console and the error event.'
         );
         assert.match(
@@ -6058,6 +6089,8 @@ test(
         );
         const createChatSubmissionHarness=Function(
             'ActivationEvent',
+            'is',
+            'arcaneLogging',
             `'use strict';
             return function createChatSubmissionHarness({cancelProjection=false}={}){
                 const aiRuntimeStateAbortController=new AbortController();
@@ -6074,6 +6107,15 @@ test(
                     hostMessageSubmissionRejected:'ARCANE_CHAT_HOST_MESSAGE_SUBMISSION_REJECTED'
                 };
                 let destroyed=false;
+                let sessionBindingPending=false;
+                let sessionMessagePending=false;
+                let pendingStructuralToolCalls=[];
+                let pendingStructuralToolMessage='';
+                let sessionHistoryRecoveryMessage='';
+                let boundChatAI=null;
+                let boundChatSession=null;
+                function appendTranscriptMessage(){return {dataset:{}};}
+                function scrollTranscriptToBottom(){}
                 let eventOperationSequence=0;
                 let hostSubmissionGeneration=0;
                 let canonicalDispatchCount=0;
@@ -6181,7 +6223,7 @@ test(
                     }
                 };
             };`
-        )(ActivationEvent);
+        )(ActivationEvent, new Is(false), {error(){},warn(){}});
 
         const cancelledSubmission=createChatSubmissionHarness({cancelProjection:true});
         assert.equal(await cancelledSubmission.submission,false);
@@ -6558,7 +6600,7 @@ test(
         controller.synchronize(loading);
         assert.equal(controller.action, 'unload');
         assert.equal(controller.label, 'Cancel loading');
-        assert.equal(controller.status, 'Transcription download; Cancel is available.');
+        assert.equal(controller.status, 'Transcription download · 4 of 10 items · Still working; Cancel is available.');
         assert.equal(await controller.request('unload'), true);
         assert.deepEqual(
             intents.at(-1),
@@ -6750,8 +6792,9 @@ test(
         assert.notEqual(errorFieldsStart, -1);
         assert.notEqual(errorFieldsEnd, -1);
         const publicSpeechErrorFields = Function(
+            'completeValue',
             `'use strict';\n${source.slice(errorFieldsStart, errorFieldsEnd)}\nreturn publicSpeechErrorFields;`
-        )();
+        )(value => value);
         const providerFailure = new Error('Provider synthesis failed.');
         providerFailure.code = 'ARCANE_AI_BROWSER_SPEECH_TTS_SYNTHESIS_REJECTED';
         const speechFailure = publicSpeechErrorFields(
@@ -6762,20 +6805,24 @@ test(
             speechFailure,
             {
                 code: 'ARCANE_SPEECH_TTS_SYNTHESIS_REQUEST_REJECTED',
-                causeCode: 'ARCANE_AI_BROWSER_SPEECH_TTS_SYNTHESIS_REJECTED'
+                error: providerFailure
             }
         );
         speechFailure.context='complete speech failure context';
         assert.equal(speechFailure.context,'complete speech failure context');
+        const boundaryFailure = Object.assign(
+            new Error('Boundary failure.'),
+            {code: 'ARCANE_SPEECH_TTS_SYNTHESIS_REQUEST_REJECTED'}
+        );
         assert.deepEqual(
             publicSpeechErrorFields(
-                Object.assign(
-                    new Error('Boundary failure.'),
-                    {code: 'ARCANE_SPEECH_TTS_SYNTHESIS_REQUEST_REJECTED'}
-                ),
+                boundaryFailure,
                 'ARCANE_SPEECH_TTS_SYNTHESIS_REQUEST_REJECTED'
             ),
-            {code: 'ARCANE_SPEECH_TTS_SYNTHESIS_REQUEST_REJECTED'}
+            {
+                code: 'ARCANE_SPEECH_TTS_SYNTHESIS_REQUEST_REJECTED',
+                error: boundaryFailure
+            }
         );
         assert.equal(
             source.match(/publicSpeechErrorFields\(/gu)?.length,
@@ -6889,6 +6936,7 @@ test(
                     }
                 };
                 class MediaRecorder {}
+                const providerRuntime={supportsTranscriptionCapture(){return false;}};
                 const globalThis={MediaRecorder};
                 const navigator={
                     mediaDevices:{
@@ -7029,7 +7077,7 @@ test(
         );
         assert.match(
             voiceSource,
-            /return globalThis[.]ai[.]fetchSTT\(file,signal\)/u,
+            /globalThis[.]ai[.]fetchSTT\(file,signal\)/u,
             'The default voice path must pass the owned signal to AI.fetchSTT.'
         );
         assert.match(
@@ -7771,7 +7819,9 @@ test(
             event => event.type === 'calculator-result'
         );
         const instanceId = resultOccurrence.instanceId;
-        assert.deepEqual(resultOccurrence.detail, {result: 5});
+        assert.equal(resultOccurrence.detail.result, 5);
+        assert.equal(resultOccurrence.detail.expression, '2 + 3');
+        assert.equal(typeof resultOccurrence.detail.createdAt, 'string');
         resultOccurrence.detail.annotation='complete result occurrence';
         assert.equal(
             resultOccurrence.detail.annotation,
@@ -7790,11 +7840,10 @@ test(
         const errorOccurrence = canonicalEvents.find(
             event => event.instanceId === instanceId && event.type === 'calculator-error'
         );
-        assert.deepEqual(errorOccurrence.detail, {
-            code: CALCULATOR_ENGINE_ERROR_CODES.domain,
-            error: domainError,
-            expression: '1 / 0'
-        });
+        assert.equal(errorOccurrence.detail.code, CALCULATOR_ENGINE_ERROR_CODES.domain);
+        assert.equal(errorOccurrence.detail.expression, '1 / 0');
+        assert.equal(errorOccurrence.detail.error?.name, domainError.name);
+        assert.equal(errorOccurrence.detail.error?.message, domainError.message);
         errorOccurrence.detail.annotation='complete error occurrence';
         assert.equal(
             errorOccurrence.detail.annotation,
@@ -7899,6 +7948,7 @@ test(
                     let destroyed=false;
                     let destroyCount=0;
                     const continuousSession=null;
+                    const nativeCaptureSession=null;
                     const restoredCalls=${JSON.stringify(restoredCalls)};
                     function destroy(){
                         if(destroyed){

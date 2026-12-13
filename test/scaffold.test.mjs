@@ -129,7 +129,7 @@ test('explicit multi-app scaffold creates a private external app using the exact
         path.join(appRoot,'modules','arcane.importmap.json'),
         'utf8'
     ));
-    assert.deepEqual(Object.keys(importMap),['imports']);
+    assert.deepEqual(Object.keys(importMap),['imports','scopes']);
     assert.equal(
         importMap.imports['./node_modules/strong-type/index.js'],
         './arcane/dependencies/strong-type/index.js'

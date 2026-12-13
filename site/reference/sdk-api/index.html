@@ -2758,7 +2758,7 @@ The remaining data-only subpaths are eight JSON Schemas and package metadata.</p
 </table>
 </div>
 <h2 id="packaging-and-release-bundles">Packaging and release bundles</h2>
-<h3 id="appbundledescriptorname">APP<em>BUNDLE</em>DESCRIPTOR_NAME</h3>
+<h3 id="app_bundle_descriptor_name">APP<em>BUNDLE</em>DESCRIPTOR_NAME</h3>
 <h4 id="overview">Overview</h4>
 <p>Canonical descriptor filename stored in an external application release bundle.</p>
 <h4 id="value-and-import">Value and import</h4>
@@ -2772,7 +2772,7 @@ The remaining data-only subpaths are eight JSON Schemas and package metadata.</p
 
 console.log(APP_BUNDLE_DESCRIPTOR_NAME);
 </code></pre></div>
-<h3 id="appbundleextension">APP<em>BUNDLE</em>EXTENSION</h3>
+<h3 id="app_bundle_extension">APP<em>BUNDLE</em>EXTENSION</h3>
 <h4 id="overview-1">Overview</h4>
 <p>Required filename extension for deterministic external application release bundles.</p>
 <h4 id="value-and-import-1">Value and import</h4>
@@ -2786,7 +2786,7 @@ console.log(APP_BUNDLE_DESCRIPTOR_NAME);
 
 console.log(APP_BUNDLE_EXTENSION);
 </code></pre></div>
-<h3 id="appbundleformat">APP<em>BUNDLE</em>FORMAT</h3>
+<h3 id="app_bundle_format">APP<em>BUNDLE</em>FORMAT</h3>
 <h4 id="overview-2">Overview</h4>
 <p>Canonical archive encoding used by external application release bundles.</p>
 <h4 id="value-and-import-2">Value and import</h4>
@@ -2800,7 +2800,7 @@ console.log(APP_BUNDLE_EXTENSION);
 
 console.log(APP_BUNDLE_FORMAT);
 </code></pre></div>
-<h3 id="appbundlekind">APP<em>BUNDLE</em>KIND</h3>
+<h3 id="app_bundle_kind">APP<em>BUNDLE</em>KIND</h3>
 <h4 id="overview-3">Overview</h4>
 <p>Stable manifest kind identifying an Arcane application release bundle.</p>
 <h4 id="value-and-import-3">Value and import</h4>
@@ -2814,7 +2814,7 @@ console.log(APP_BUNDLE_FORMAT);
 
 console.log(APP_BUNDLE_KIND);
 </code></pre></div>
-<h3 id="appbundlemanifestname">APP<em>BUNDLE</em>MANIFEST_NAME</h3>
+<h3 id="app_bundle_manifest_name">APP<em>BUNDLE</em>MANIFEST_NAME</h3>
 <h4 id="overview-4">Overview</h4>
 <p>Canonical bundle-envelope manifest filename.</p>
 <h4 id="value-and-import-4">Value and import</h4>
@@ -2828,7 +2828,7 @@ console.log(APP_BUNDLE_KIND);
 
 console.log(APP_BUNDLE_MANIFEST_NAME);
 </code></pre></div>
-<h3 id="appbundlereleasepath">APP<em>BUNDLE</em>RELEASE_PATH</h3>
+<h3 id="app_bundle_release_path">APP<em>BUNDLE</em>RELEASE_PATH</h3>
 <h4 id="overview-5">Overview</h4>
 <p>Canonical path of the packaged release manifest inside a bundle payload.</p>
 <h4 id="value-and-import-5">Value and import</h4>
@@ -2842,7 +2842,7 @@ console.log(APP_BUNDLE_MANIFEST_NAME);
 
 console.log(APP_BUNDLE_RELEASE_PATH);
 </code></pre></div>
-<h3 id="appbundleschemaversion">APP<em>BUNDLE</em>SCHEMA_VERSION</h3>
+<h3 id="app_bundle_schema_version">APP<em>BUNDLE</em>SCHEMA_VERSION</h3>
 <h4 id="overview-6">Overview</h4>
 <p>Current immutable bundle-envelope schema version.</p>
 <h4 id="value-and-import-6">Value and import</h4>
@@ -2856,7 +2856,7 @@ console.log(APP_BUNDLE_RELEASE_PATH);
 
 console.log(APP_BUNDLE_SCHEMA_VERSION);
 </code></pre></div>
-<h3 id="appbundlesupportedsdkversions">APP<em>BUNDLE</em>SUPPORTED<em>SDK</em>VERSIONS</h3>
+<h3 id="app_bundle_supported_sdk_versions">APP<em>BUNDLE</em>SUPPORTED<em>SDK</em>VERSIONS</h3>
 <h4 id="overview-7">Overview</h4>
 <p>Exact SDK generations accepted by this bundle verifier.</p>
 <h4 id="value-and-import-7">Value and import</h4>
@@ -2870,7 +2870,7 @@ console.log(APP_BUNDLE_SCHEMA_VERSION);
 
 console.log(APP_BUNDLE_SUPPORTED_SDK_VERSIONS);
 </code></pre></div>
-<h3 id="appconfigname">APP<em>CONFIG</em>NAME</h3>
+<h3 id="app_config_name">APP<em>CONFIG</em>NAME</h3>
 <h4 id="overview-8">Overview</h4>
 <p>Canonical schema-1 application package configuration filename used by the packager.</p>
 <h4 id="value-and-import-8">Value and import</h4>
@@ -3190,7 +3190,7 @@ const packaged = await packageApp({
 
 console.log(packaged.manifest.app.start, packaged.files);
 </code></pre></div>
-<h3 id="packagerversion">PACKAGER_VERSION</h3>
+<h3 id="packager_version">PACKAGER_VERSION</h3>
 <h4 id="overview-17">Overview</h4>
 <p>Builder identity written into schema-1 application release manifests.</p>
 <h4 id="value-and-import-9">Value and import</h4>
@@ -3234,7 +3234,7 @@ async function usediscoverApps(...arguments_) {
 
 console.log(parseSemver(&#39;1.2.3&#39;));
 </code></pre></div>
-<h3 id="releasemanifestname">RELEASE<em>MANIFEST</em>NAME</h3>
+<h3 id="release_manifest_name">RELEASE<em>MANIFEST</em>NAME</h3>
 <h4 id="overview-20">Overview</h4>
 <p>Canonical packaged application release manifest filename.</p>
 <h4 id="value-and-import-10">Value and import</h4>
@@ -3248,7 +3248,7 @@ console.log(parseSemver(&#39;1.2.3&#39;));
 
 console.log(RELEASE_MANIFEST_NAME);
 </code></pre></div>
-<h3 id="rootconfigname">ROOT<em>CONFIG</em>NAME</h3>
+<h3 id="root_config_name">ROOT<em>CONFIG</em>NAME</h3>
 <h4 id="overview-21">Overview</h4>
 <p>Canonical root packager configuration filename.</p>
 <h4 id="value-and-import-11">Value and import</h4>
@@ -3376,7 +3376,7 @@ async function useverifyAppReleaseBundle(...arguments_) {
 }
 </code></pre></div>
 <h2 id="runtime-and-app-descriptors">Runtime and app descriptors</h2>
-<h3 id="appdescriptorname">APP<em>DESCRIPTOR</em>NAME</h3>
+<h3 id="app_descriptor_name">APP<em>DESCRIPTOR</em>NAME</h3>
 <h4 id="overview-27">Overview</h4>
 <p>Canonical schema-2 application descriptor filename.</p>
 <h4 id="value-and-import-12">Value and import</h4>
@@ -3390,7 +3390,7 @@ async function useverifyAppReleaseBundle(...arguments_) {
 
 console.log(APP_DESCRIPTOR_NAME);
 </code></pre></div>
-<h3 id="appdescriptorschemaversion">APP<em>DESCRIPTOR</em>SCHEMA_VERSION</h3>
+<h3 id="app_descriptor_schema_version">APP<em>DESCRIPTOR</em>SCHEMA_VERSION</h3>
 <h4 id="overview-28">Overview</h4>
 <p>Current authored application descriptor schema version.</p>
 <h4 id="value-and-import-13">Value and import</h4>
@@ -3802,7 +3802,7 @@ remain errors. Explicit adapters retain their own behavior. See the
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import PreferenceStore from &#39;arcane-os/preference-store&#39;;
 const store=new PreferenceStore({schema,adapter});
 </code></pre></div>
-<h3 id="preferencestoreerrorcodes">PREFERENCE<em>STORE</em>ERROR_CODES</h3>
+<h3 id="preference_store_error_codes">PREFERENCE<em>STORE</em>ERROR_CODES</h3>
 <h4 id="overview-40">Overview</h4>
 <p>Frozen stable error-code vocabulary emitted by PreferenceStore.</p>
 <h4 id="signature-and-result-25">Signature and result</h4>
@@ -3814,7 +3814,7 @@ const store=new PreferenceStore({schema,adapter});
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {PREFERENCE_STORE_ERROR_CODES} from &#39;arcane-os/preference-store&#39;;
 console.log(PREFERENCE_STORE_ERROR_CODES.disposed);
 </code></pre></div>
-<h3 id="preferencestoreeventtypes">PREFERENCE<em>STORE</em>EVENT_TYPES</h3>
+<h3 id="preference_store_event_types">PREFERENCE<em>STORE</em>EVENT_TYPES</h3>
 <h4 id="overview-41">Overview</h4>
 <p>Frozen semantic event names published by PreferenceStore.</p>
 <h4 id="signature-and-result-26">Signature and result</h4>
@@ -3903,7 +3903,7 @@ button.addEventListener(&#39;click&#39;,async function speakCompleteSegments(){
   });
 });
 </code></pre></div>
-<h3 id="speechplaybackstateevent">SPEECH<em>PLAYBACK</em>STATE_EVENT</h3>
+<h3 id="speech_playback_state_event">SPEECH<em>PLAYBACK</em>STATE_EVENT</h3>
 <h4 id="overview-45">Overview</h4>
 <p>Canonical semantic event name for SpeechPlayback state transitions.</p>
 <h4 id="signature-and-result-30">Signature and result</h4>
@@ -3915,7 +3915,7 @@ button.addEventListener(&#39;click&#39;,async function speakCompleteSegments(){
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {SPEECH_PLAYBACK_STATE_EVENT} from &#39;arcane-os/speech-playback&#39;;
 console.log(SPEECH_PLAYBACK_STATE_EVENT);
 </code></pre></div>
-<h3 id="speechvoicealiases">SPEECH<em>VOICE</em>ALIASES</h3>
+<h3 id="speech_voice_aliases">SPEECH<em>VOICE</em>ALIASES</h3>
 <h4 id="overview-46">Overview</h4>
 <p>Mutable compatibility membership for the ten shared voice identifiers used by
 existing speech controls. <code>SpeechPlayback</code> does not select a voice from this
@@ -3931,7 +3931,7 @@ set, and membership does not promise support from the selected provider.</p>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {SPEECH_VOICE_ALIASES} from &#39;arcane-os/speech-playback&#39;;
 console.log(SPEECH_VOICE_ALIASES.has(&#39;alloy&#39;)); // true
 </code></pre></div>
-<h3 id="speechvoiceoptions">SPEECH<em>VOICE</em>OPTIONS</h3>
+<h3 id="speech_voice_options">SPEECH<em>VOICE</em>OPTIONS</h3>
 <h4 id="overview-47">Overview</h4>
 <p>Mutable ordered compatibility records for existing speech voice controls.
 Each record has a lowercase <code>value</code> and matching title-case <code>label</code>. Provider
@@ -4136,7 +4136,7 @@ async function usevalidateAppDescriptor(...arguments_) {
 }
 </code></pre></div>
 <h2 id="targets-native-plans-and-providers">Targets, native plans, and providers</h2>
-<h3 id="arcaneintegratedproviderrelativepath">ARCANE<em>INTEGRATED</em>PROVIDER<em>RELATIVE</em>PATH</h3>
+<h3 id="arcane_integrated_provider_relative_path">ARCANE<em>INTEGRATED</em>PROVIDER<em>RELATIVE</em>PATH</h3>
 <h4 id="overview-57">Overview</h4>
 <p>Frozen repository-relative path of Arcane OS&#39;s integrated shared-development provider.</p>
 <h4 id="value-and-import-14">Value and import</h4>
@@ -4150,7 +4150,7 @@ async function usevalidateAppDescriptor(...arguments_) {
 
 console.log(ARCANE_INTEGRATED_PROVIDER_RELATIVE_PATH);
 </code></pre></div>
-<h3 id="arcanenativeproviderpaths">ARCANE<em>NATIVE</em>PROVIDER_PATHS</h3>
+<h3 id="arcane_native_provider_paths">ARCANE<em>NATIVE</em>PROVIDER_PATHS</h3>
 <h4 id="overview-58">Overview</h4>
 <p>Target-to-provider path registry for explicitly selected Arcane OS checkout
 providers. The package-owned portable default resolves directly from the SDK
@@ -4294,7 +4294,7 @@ async function usegetTargetAdapter(...arguments_) {
     return getTargetAdapter(...arguments_);
 }
 </code></pre></div>
-<h3 id="integratedtoolchainprotocol">INTEGRATED<em>TOOLCHAIN</em>PROTOCOL</h3>
+<h3 id="integrated_toolchain_protocol">INTEGRATED<em>TOOLCHAIN</em>PROTOCOL</h3>
 <h4 id="overview-66">Overview</h4>
 <p>Protocol required from the fixed integrated shared-development provider.</p>
 <h4 id="value-and-import-16">Value and import</h4>
@@ -4367,7 +4367,7 @@ async function useloadArcaneNativeProvider(...arguments_) {
     return loadArcaneNativeProvider(...arguments_);
 }
 </code></pre></div>
-<h3 id="nativebuildplanprotocol">NATIVE<em>BUILD</em>PLAN_PROTOCOL</h3>
+<h3 id="native_build_plan_protocol">NATIVE<em>BUILD</em>PLAN_PROTOCOL</h3>
 <h4 id="overview-70">Overview</h4>
 <p>Protocol identifier for native plans with complete selected release inputs.</p>
 <h4 id="value-and-import-17">Value and import</h4>
@@ -4381,7 +4381,7 @@ async function useloadArcaneNativeProvider(...arguments_) {
 
 console.log(NATIVE_BUILD_PLAN_PROTOCOL);
 </code></pre></div>
-<h3 id="nativebuilderprotocol">NATIVE<em>BUILDER</em>PROTOCOL</h3>
+<h3 id="native_builder_protocol">NATIVE<em>BUILDER</em>PROTOCOL</h3>
 <h4 id="overview-71">Overview</h4>
 <p>Protocol identifier required from injected native builders.</p>
 <h4 id="value-and-import-18">Value and import</h4>
@@ -4447,7 +4447,7 @@ async function userunTarget(...arguments_) {
     return runTarget(...arguments_);
 }
 </code></pre></div>
-<h3 id="targetadapterprotocol">TARGET<em>ADAPTER</em>PROTOCOL</h3>
+<h3 id="target_adapter_protocol">TARGET<em>ADAPTER</em>PROTOCOL</h3>
 <h4 id="overview-75">Overview</h4>
 <p>Protocol required from target adapter descriptors and implementations.</p>
 <h4 id="value-and-import-19">Value and import</h4>
@@ -4461,7 +4461,7 @@ async function userunTarget(...arguments_) {
 
 console.log(TARGET_ADAPTER_PROTOCOL);
 </code></pre></div>
-<h3 id="targetids">TARGET_IDS</h3>
+<h3 id="target_ids">TARGET_IDS</h3>
 <h4 id="overview-76">Overview</h4>
 <p>Frozen list of currently exposed target identifiers.</p>
 <h4 id="value-and-import-20">Value and import</h4>
@@ -4524,7 +4524,7 @@ async function useverifyTarget(...arguments_) {
 }
 </code></pre></div>
 <h2 id="identity-and-protocol-constants">Identity and protocol constants</h2>
-<h3 id="arcanemachinebundleversion">ARCANE<em>MACHINE</em>BUNDLE_VERSION</h3>
+<h3 id="arcane_machine_bundle_version">ARCANE<em>MACHINE</em>BUNDLE_VERSION</h3>
 <h4 id="overview-80">Overview</h4>
 <p>Exact Arcane machine-bundle generation paired with this SDK runtime.</p>
 <h4 id="value-and-import-21">Value and import</h4>
@@ -4538,7 +4538,7 @@ async function useverifyTarget(...arguments_) {
 
 console.log(ARCANE_MACHINE_BUNDLE_VERSION);
 </code></pre></div>
-<h3 id="arcaneprotocol">ARCANE_PROTOCOL</h3>
+<h3 id="arcane_protocol">ARCANE_PROTOCOL</h3>
 <h4 id="overview-81">Overview</h4>
 <p>Application-facing Arcane bridge protocol required by this SDK.</p>
 <h4 id="value-and-import-22">Value and import</h4>
@@ -4552,7 +4552,7 @@ console.log(ARCANE_MACHINE_BUNDLE_VERSION);
 
 console.log(ARCANE_PROTOCOL);
 </code></pre></div>
-<h3 id="arcaneupstreamrepository">ARCANE<em>UPSTREAM</em>REPOSITORY</h3>
+<h3 id="arcane_upstream_repository">ARCANE<em>UPSTREAM</em>REPOSITORY</h3>
 <h4 id="overview-82">Overview</h4>
 <p>Canonical upstream Arcane OS repository URL.</p>
 <h4 id="value-and-import-23">Value and import</h4>
@@ -4566,7 +4566,7 @@ console.log(ARCANE_PROTOCOL);
 
 console.log(ARCANE_UPSTREAM_REPOSITORY);
 </code></pre></div>
-<h3 id="clieventprotocol">CLI<em>EVENT</em>PROTOCOL</h3>
+<h3 id="cli_event_protocol">CLI<em>EVENT</em>PROTOCOL</h3>
 <h4 id="overview-83">Overview</h4>
 <p>Version identifier for normalized CLI JSON and NDJSON event envelopes.</p>
 <h4 id="value-and-import-24">Value and import</h4>
@@ -4580,7 +4580,7 @@ console.log(ARCANE_UPSTREAM_REPOSITORY);
 
 console.log(CLI_EVENT_PROTOCOL);
 </code></pre></div>
-<h3 id="cliname">CLI_NAME</h3>
+<h3 id="cli_name">CLI_NAME</h3>
 <h4 id="overview-84">Overview</h4>
 <p>Primary command name presented by the SDK.</p>
 <h4 id="value-and-import-25">Value and import</h4>
@@ -4594,7 +4594,7 @@ console.log(CLI_EVENT_PROTOCOL);
 
 console.log(CLI_NAME);
 </code></pre></div>
-<h3 id="outputmodes">OUTPUT_MODES</h3>
+<h3 id="output_modes">OUTPUT_MODES</h3>
 <h4 id="overview-85">Overview</h4>
 <p>Frozen supported CLI output modes: human, JSON, and NDJSON.</p>
 <h4 id="value-and-import-26">Value and import</h4>
@@ -4608,7 +4608,7 @@ console.log(CLI_NAME);
 
 console.log(OUTPUT_MODES);
 </code></pre></div>
-<h3 id="runtimeroot">RUNTIME_ROOT</h3>
+<h3 id="runtime_root">RUNTIME_ROOT</h3>
 <h4 id="overview-86">Overview</h4>
 <p>Absolute installed SDK runtime directory for the current process.</p>
 <h4 id="value-and-import-27">Value and import</h4>
@@ -4622,7 +4622,7 @@ console.log(OUTPUT_MODES);
 
 console.log(RUNTIME_ROOT);
 </code></pre></div>
-<h3 id="sdkname">SDK_NAME</h3>
+<h3 id="sdk_name">SDK_NAME</h3>
 <h4 id="overview-87">Overview</h4>
 <p>Published npm package name.</p>
 <h4 id="value-and-import-28">Value and import</h4>
@@ -4636,7 +4636,7 @@ console.log(RUNTIME_ROOT);
 
 console.log(SDK_NAME);
 </code></pre></div>
-<h3 id="sdkroot">SDK_ROOT</h3>
+<h3 id="sdk_root">SDK_ROOT</h3>
 <h4 id="overview-88">Overview</h4>
 <p>Absolute installed package root for the current process.</p>
 <h4 id="value-and-import-29">Value and import</h4>
@@ -4650,7 +4650,7 @@ console.log(SDK_NAME);
 
 console.log(SDK_ROOT);
 </code></pre></div>
-<h3 id="sdkversion">SDK_VERSION</h3>
+<h3 id="sdk_version">SDK_VERSION</h3>
 <h4 id="overview-89">Overview</h4>
 <p>Exact SDK package version.</p>
 <h4 id="value-and-import-30">Value and import</h4>
@@ -4684,7 +4684,7 @@ const error = new ArcaneError(
 
 console.log(error.code, error.message);
 </code></pre></div>
-<h3 id="errorcodes">ERROR_CODES</h3>
+<h3 id="error_codes">ERROR_CODES</h3>
 <h4 id="overview-91">Overview</h4>
 <p>Frozen registry of stable SDK error-code strings.</p>
 <p><code>ERROR_CODES.updateCheckFailed</code> is exactly
@@ -6000,7 +6000,7 @@ test(&#39;adds two values&#39;, () =&gt; {
     if (1 + 1 !== 2) throw new Error(&#39;Unexpected result.&#39;);
 });
 </code></pre></div>
-<h3 id="defaulttesttimeoutms">DEFAULT<em>TEST</em>TIMEOUT_MS</h3>
+<h3 id="default_test_timeout_ms">DEFAULT<em>TEST</em>TIMEOUT_MS</h3>
 <h4 id="overview-132">Overview</h4>
 <p>Default timeout applied by the public isolated test API.</p>
 <h4 id="value-and-import-32">Value and import</h4>
@@ -6242,7 +6242,7 @@ response subject only to unavoidable HTTP framing; there is no
 polling, recurrence, interval, background agent, download, install, dependency
 mutation, runtime replacement, or self-update. The only timer is the timeout
 owned and cleared by that one request.</p>
-<h3 id="sdkupdateregistry">SDK<em>UPDATE</em>REGISTRY</h3>
+<h3 id="sdk_update_registry">SDK<em>UPDATE</em>REGISTRY</h3>
 <h4 id="overview-138">Overview</h4>
 <p>Default npm registry root for an explicit SDK update check.</p>
 <h4 id="value">Value</h4>
@@ -6259,7 +6259,7 @@ string. Importing it performs no request and starts no timer.</p>
 const registry = validateUpdateRegistry(SDK_UPDATE_REGISTRY);
 console.log(registry.origin);
 </code></pre></div>
-<h3 id="sdkupdatetimeoutms">SDK<em>UPDATE</em>TIMEOUT_MS</h3>
+<h3 id="sdk_update_timeout_ms">SDK<em>UPDATE</em>TIMEOUT_MS</h3>
 <h4 id="overview-139">Overview</h4>
 <p>Default timeout for the single registry request owned by an explicit update check.</p>
 <h4 id="value-1">Value</h4>
@@ -6425,7 +6425,7 @@ const registry = validateUpdateRegistry(SDK_UPDATE_REGISTRY);
 console.log(registry.href); // https://registry.npmjs.org/
 </code></pre></div>
 <h2 id="central-events-time-travel-and-dom-instrumentation">Central events, time travel, and DOM instrumentation</h2>
-<h3 id="arcaneeventstackprotocol">ARCANE<em>EVENT</em>STACK_PROTOCOL</h3>
+<h3 id="arcane_event_stack_protocol">ARCANE<em>EVENT</em>STACK_PROTOCOL</h3>
 <h4 id="overview-145">Overview</h4>
 <p>The exact discriminator for serialized Arcane event-stack documents and every record they contain. Use it to reject incompatible diagnostic files before review or playback.</p>
 <h4 id="value-and-use">Value and use</h4>
@@ -6441,7 +6441,7 @@ if (document.protocol !== ARCANE_EVENT_STACK_PROTOCOL) {
     throw new Error(&#39;Unsupported event stack.&#39;);
 }
 </code></pre></div>
-<h3 id="defaultdomeventtypes">DEFAULT<em>DOM</em>EVENT_TYPES</h3>
+<h3 id="default_dom_event_types">DEFAULT<em>DOM</em>EVENT_TYPES</h3>
 <h4 id="overview-146">Overview</h4>
 <p>The mutable default list of 44 capture-phase browser interaction names observed by DOM instrumentation. Pass a smaller <code>eventTypes</code> array when a debugger needs only a focused interaction class.</p>
 <h4 id="value-and-use-1">Value and use</h4>
@@ -6455,7 +6455,7 @@ if (document.protocol !== ARCANE_EVENT_STACK_PROTOCOL) {
 
 console.log(DEFAULT_DOM_EVENT_TYPES.includes(&#39;click&#39;));
 </code></pre></div>
-<h3 id="dominteractionevent">DOM<em>INTERACTION</em>EVENT</h3>
+<h3 id="dom_interaction_event">DOM<em>INTERACTION</em>EVENT</h3>
 <h4 id="overview-147">Overview</h4>
 <p>The event name used for complete diagnostics of captured clicks, keys, pointer actions, form activity, and the other configured DOM interactions. Its payload describes the target and path without retaining DOM nodes and preserves readable event details and target values.</p>
 <h4 id="value-and-use-2">Value and use</h4>
@@ -6471,7 +6471,7 @@ arcaneEvents.on(DOM_INTERACTION_EVENT, diagnostic =&gt; {
     console.log(diagnostic.eventType, diagnostic.target?.selector);
 });
 </code></pre></div>
-<h3 id="dommutationevent">DOM<em>MUTATION</em>EVENT</h3>
+<h3 id="dom_mutation_event">DOM<em>MUTATION</em>EVENT</h3>
 <h4 id="overview-148">Overview</h4>
 <p>The event name used for normalized attribute, character-data, and child-list mutation diagnostics. It lets review tools correlate observable DOM changes with the interaction that preceded them.</p>
 <h4 id="value-and-use-3">Value and use</h4>
@@ -6487,7 +6487,7 @@ arcaneEvents.on(DOM_MUTATION_EVENT, mutation =&gt; {
     console.log(mutation.mutationType, mutation.target?.selector);
 });
 </code></pre></div>
-<h3 id="domobservationstartedevent">DOM<em>OBSERVATION</em>STARTED_EVENT</h3>
+<h3 id="dom_observation_started_event">DOM<em>OBSERVATION</em>STARTED_EVENT</h3>
 <h4 id="overview-149">Overview</h4>
 <p>The lifecycle event emitted after the requested DOM listeners and mutation observer start successfully. The payload identifies the root and records the active capture options.</p>
 <h4 id="value-and-use-4">Value and use</h4>
@@ -6503,7 +6503,7 @@ arcaneEvents.once(DOM_OBSERVATION_STARTED_EVENT, state =&gt; {
     console.log(state.eventTypes.length);
 });
 </code></pre></div>
-<h3 id="domobservationstoppedevent">DOM<em>OBSERVATION</em>STOPPED_EVENT</h3>
+<h3 id="dom_observation_stopped_event">DOM<em>OBSERVATION</em>STOPPED_EVENT</h3>
 <h4 id="overview-150">Overview</h4>
 <p>The lifecycle event emitted after normal shutdown of active DOM observation. It supports debugger state and teardown assertions without exposing listener internals.</p>
 <h4 id="value-and-use-5">Value and use</h4>
@@ -6542,7 +6542,7 @@ events.on(&#39;cart.updated&#39;, cart =&gt; console.log(cart.total));
 events.emit(&#39;cart.updated&#39;, {total:42});
 console.log(events.history.at(-1).status);
 </code></pre></div>
-<h3 id="playbackcancelledevent">PLAYBACK<em>CANCELLED</em>EVENT</h3>
+<h3 id="playback_cancelled_event">PLAYBACK<em>CANCELLED</em>EVENT</h3>
 <h4 id="overview-152">Overview</h4>
 <p>The playback lifecycle event emitted when an AbortSignal aborts an active review. Its mutable summary reports the source session, number delivered, current cursor, <code>completed:false</code>, and a complete normalized error snapshot.</p>
 <h4 id="value-and-use-6">Value and use</h4>
@@ -6558,7 +6558,7 @@ arcaneEvents.on(PLAYBACK_CANCELLED_EVENT, result =&gt; {
     console.log(result.delivered, result.completed);
 });
 </code></pre></div>
-<h3 id="playbackcompletedevent">PLAYBACK<em>COMPLETED</em>EVENT</h3>
+<h3 id="playback_completed_event">PLAYBACK<em>COMPLETED</em>EVENT</h3>
 <h4 id="overview-153">Overview</h4>
 <p>The playback lifecycle event emitted after every selected record and <code>onRecord</code> callback completes. The same mutable summary shape is returned from <code>playback()</code>.</p>
 <h4 id="value-and-use-7">Value and use</h4>
@@ -6574,7 +6574,7 @@ arcaneEvents.once(PLAYBACK_COMPLETED_EVENT, result =&gt; {
     console.log(`Reviewed ${result.delivered} records`);
 });
 </code></pre></div>
-<h3 id="playbackfailedevent">PLAYBACK<em>FAILED</em>EVENT</h3>
+<h3 id="playback_failed_event">PLAYBACK<em>FAILED</em>EVENT</h3>
 <h4 id="overview-154">Overview</h4>
 <p>The playback lifecycle event emitted when parsing, timing, event delivery, or the caller&#39;s <code>onRecord</code> callback fails for a non-cancellation reason. The playback promise then rejects with the original error.</p>
 <h4 id="value-and-use-8">Value and use</h4>
@@ -6590,7 +6590,7 @@ arcaneEvents.on(PLAYBACK_FAILED_EVENT, result =&gt; {
     console.error(result.error);
 });
 </code></pre></div>
-<h3 id="playbackrecordevent">PLAYBACK<em>RECORD</em>EVENT</h3>
+<h3 id="playback_record_event">PLAYBACK<em>RECORD</em>EVENT</h3>
 <h4 id="overview-155">Overview</h4>
 <p>The event emitted once per selected stack record in the default <code>review</code> playback mode. Debuggers can render the mutable normalized record without re-emitting the record&#39;s original application event.</p>
 <h4 id="value-and-use-9">Value and use</h4>
@@ -6606,7 +6606,7 @@ arcaneEvents.on(PLAYBACK_RECORD_EVENT, record =&gt; {
     console.log(record.sequence, record.type, record.status);
 });
 </code></pre></div>
-<h3 id="playbackstartedevent">PLAYBACK<em>STARTED</em>EVENT</h3>
+<h3 id="playback_started_event">PLAYBACK<em>STARTED</em>EVENT</h3>
 <h4 id="overview-156">Overview</h4>
 <p>The lifecycle event emitted before the first selected record is delivered. It reports the source session, selected count and range, playback speed, and delivery mode.</p>
 <h4 id="value-and-use-10">Value and use</h4>
@@ -6622,7 +6622,7 @@ arcaneEvents.on(PLAYBACK_STARTED_EVENT, run =&gt; {
     console.log(run.mode, run.count);
 });
 </code></pre></div>
-<h3 id="timetravelseekevent">TIME<em>TRAVEL</em>SEEK_EVENT</h3>
+<h3 id="time_travel_seek_event">TIME<em>TRAVEL</em>SEEK_EVENT</h3>
 <h4 id="overview-157">Overview</h4>
 <p>The event emitted when <code>seek()</code> moves the review cursor. Its payload carries the current session, requested sequence, and the matching retained record—or <code>null</code> for sequence zero or an unretained sequence gap.</p>
 <h4 id="value-and-use-11">Value and use</h4>
@@ -6735,7 +6735,7 @@ source.dispatch(
 unsubscribe.dispose();
 source.dispose();
 </code></pre></div>
-<h3 id="arcaneeventauthoritybrand">ARCANE<em>EVENT</em>AUTHORITY_BRAND</h3>
+<h3 id="arcane_event_authority_brand">ARCANE<em>EVENT</em>AUTHORITY_BRAND</h3>
 <h4 id="overview-159">Overview</h4>
 <p>Global registry symbol used as a protocol marker on an Arcane event authority
 created in a JavaScript realm.</p>
@@ -6751,7 +6751,7 @@ marker, not transport or authenticity.</p>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {ARCANE_EVENT_AUTHORITY_BRAND,arcaneEvents} from &#39;arcane-os/event-manager&#39;;
 console.log(arcaneEvents[ARCANE_EVENT_AUTHORITY_BRAND]);
 </code></pre></div>
-<h3 id="arcaneeventauthoritykind">ARCANE<em>EVENT</em>AUTHORITY_KIND</h3>
+<h3 id="arcane_event_authority_kind">ARCANE<em>EVENT</em>AUTHORITY_KIND</h3>
 <h4 id="overview-160">Overview</h4>
 <p>Stable kind discriminator for the authority descriptor.</p>
 <h4 id="value-and-import-34">Value and import</h4>
@@ -6764,7 +6764,7 @@ console.log(arcaneEvents[ARCANE_EVENT_AUTHORITY_BRAND]);
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {ARCANE_EVENT_AUTHORITY_KIND,arcaneEvents} from &#39;arcane-os/event-manager&#39;;
 console.log(arcaneEvents.descriptor.kind===ARCANE_EVENT_AUTHORITY_KIND);
 </code></pre></div>
-<h3 id="arcaneeventauthorityprotocol">ARCANE<em>EVENT</em>AUTHORITY_PROTOCOL</h3>
+<h3 id="arcane_event_authority_protocol">ARCANE<em>EVENT</em>AUTHORITY_PROTOCOL</h3>
 <h4 id="overview-161">Overview</h4>
 <p>Stable protocol discriminator for compatible per-realm event authorities.</p>
 <h4 id="value-and-import-35">Value and import</h4>
@@ -6779,7 +6779,7 @@ can be defined.</p>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {ARCANE_EVENT_AUTHORITY_PROTOCOL,arcaneEvents} from &#39;arcane-os/event-manager&#39;;
 console.log(arcaneEvents.protocol===ARCANE_EVENT_AUTHORITY_PROTOCOL);
 </code></pre></div>
-<h3 id="arcaneeventerrorcodes">ARCANE<em>EVENT</em>ERROR_CODES</h3>
+<h3 id="arcane_event_error_codes">ARCANE<em>EVENT</em>ERROR_CODES</h3>
 <h4 id="overview-162">Overview</h4>
 <p>Mutable registry of event-authority failure-code names.</p>
 <h4 id="value-and-import-36">Value and import</h4>
@@ -6794,7 +6794,7 @@ registration API. Each current key maps to its identical string value.</p>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {ARCANE_EVENT_ERROR_CODES} from &#39;arcane-os/event-manager&#39;;
 console.log(ARCANE_EVENT_ERROR_CODES.ARCANE_EVENT_SOURCE_DISPOSED);
 </code></pre></div>
-<h3 id="arcaneeventlistenererrorevent">ARCANE<em>EVENT</em>LISTENER<em>ERROR</em>EVENT</h3>
+<h3 id="arcane_event_listener_error_event">ARCANE<em>EVENT</em>LISTENER<em>ERROR</em>EVENT</h3>
 <h4 id="overview-163">Overview</h4>
 <p>Canonical observational event emitted when an event listener throws.</p>
 <h4 id="value-and-import-37">Value and import</h4>
@@ -6811,7 +6811,7 @@ synchronous and nonrecursive.</p>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {ARCANE_EVENT_LISTENER_ERROR_EVENT,arcaneEvents} from &#39;arcane-os/event-manager&#39;;
 const unsubscribe=arcaneEvents.subscribe(ARCANE_EVENT_LISTENER_ERROR_EVENT,console.log);
 </code></pre></div>
-<h3 id="arcaneeventoccurrenceprotocol">ARCANE<em>EVENT</em>OCCURRENCE_PROTOCOL</h3>
+<h3 id="arcane_event_occurrence_protocol">ARCANE<em>EVENT</em>OCCURRENCE_PROTOCOL</h3>
 <h4 id="overview-164">Overview</h4>
 <p>Stable protocol discriminator for canonical occurrences.</p>
 <h4 id="value-and-import-38">Value and import</h4>
@@ -6825,7 +6825,7 @@ with complete normalized public detail and synchronous cancellation state.</p>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {ARCANE_EVENT_OCCURRENCE_PROTOCOL} from &#39;arcane-os/event-manager&#39;;
 console.log(publication.occurrence.protocol===ARCANE_EVENT_OCCURRENCE_PROTOCOL);
 </code></pre></div>
-<h3 id="arcaneeventsourcedisposedevent">ARCANE<em>EVENT</em>SOURCE<em>DISPOSED</em>EVENT</h3>
+<h3 id="arcane_event_source_disposed_event">ARCANE<em>EVENT</em>SOURCE<em>DISPOSED</em>EVENT</h3>
 <h4 id="overview-165">Overview</h4>
 <p>Final noncancelable occurrence published during a source&#39;s first disposal.</p>
 <h4 id="value-and-import-39">Value and import</h4>
@@ -6841,7 +6841,7 @@ reentrant or later disposal publishes nothing and returns <code>false</code>.</p
 source.once(ARCANE_EVENT_SOURCE_DISPOSED_EVENT,console.log);
 source.dispose();
 </code></pre></div>
-<h3 id="arcaneeventsourcekind">ARCANE<em>EVENT</em>SOURCE_KIND</h3>
+<h3 id="arcane_event_source_kind">ARCANE<em>EVENT</em>SOURCE_KIND</h3>
 <h4 id="overview-166">Overview</h4>
 <p>Stable kind discriminator for source descriptors.</p>
 <h4 id="value-and-import-40">Value and import</h4>
@@ -6854,7 +6854,7 @@ source.dispose();
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {ARCANE_EVENT_SOURCE_KIND} from &#39;arcane-os/event-manager&#39;;
 console.log(source.descriptor.kind===ARCANE_EVENT_SOURCE_KIND);
 </code></pre></div>
-<h3 id="arcaneeventsourceprotocol">ARCANE<em>EVENT</em>SOURCE_PROTOCOL</h3>
+<h3 id="arcane_event_source_protocol">ARCANE<em>EVENT</em>SOURCE_PROTOCOL</h3>
 <h4 id="overview-167">Overview</h4>
 <p>Stable protocol discriminator for source handles and descriptors.</p>
 <h4 id="value-and-import-41">Value and import</h4>
@@ -7015,7 +7015,7 @@ console.log(stack.sessionId, stack.events.length);
 separate owners for renderer RPC, native dispatch and stdio framing. Start with
 the complete <a href="../core-client/">Core browser client</a> and
 <a href="../core-runtime/">native Core runtime</a> guides for lifecycle and composition.</p>
-<h3 id="coreprotocol">CORE_PROTOCOL</h3>
+<h3 id="core_protocol">CORE_PROTOCOL</h3>
 <h4 id="overview-176">Overview</h4>
 <p>Protocol identifier shared by Core requests, responses, events and controls.
 The identifier describes the wire contract; it does not grant a method,
@@ -7038,7 +7038,7 @@ const request = {
     parameters: {name: &#39;Lunar cheddar&#39;}
 };
 </code></pre></div>
-<h3 id="corereadyevents">CORE<em>READY</em>EVENTS</h3>
+<h3 id="core_ready_events">CORE<em>READY</em>EVENTS</h3>
 <h4 id="overview-177">Overview</h4>
 <p>Names the two events the browser client retains as durable completions:
 <code>transport.ready</code> and <code>core.ready</code>. Transport connection and dispatcher
@@ -7056,7 +7056,7 @@ readiness.</p>
 
 console.log(CORE_READY_EVENTS.includes(&#39;core.ready&#39;)); // true
 </code></pre></div>
-<h3 id="coreframecontracts">CORE<em>FRAME</em>CONTRACTS</h3>
+<h3 id="core_frame_contracts">CORE<em>FRAME</em>CONTRACTS</h3>
 <h4 id="overview-178">Overview</h4>
 <p>Describes the public fields for request, response, event, single-request
 cancellation, all-request cancellation and <code>runtime.replay</code> control frames.
@@ -7073,7 +7073,7 @@ success, failure or optional fields without starting a transport.</p>
 
 console.log(CORE_FRAME_CONTRACTS.response.failure); // [&#39;error&#39;]
 </code></pre></div>
-<h3 id="coremethodcontracts">CORE<em>METHOD</em>CONTRACTS</h3>
+<h3 id="core_method_contracts">CORE<em>METHOD</em>CONTRACTS</h3>
 <h4 id="overview-179">Overview</h4>
 <p>Describes existing Core method input and output shapes plus semantic distinctions
 that callers must preserve. The active host and its registered services remain
@@ -7400,7 +7400,7 @@ MCP result containers. Requests run independently; protocol output writes are
 ordered. Normal EOF and <code>close()</code> drain accepted work. Cancellation is
 cooperative, and transport failures remain observable through <code>closed</code>.
 See <a href="../mcp-stdio/">options, handlers, methods, errors and supported profile</a>.</p>
-<h3 id="mcpprotocolversion">MCP<em>PROTOCOL</em>VERSION</h3>
+<h3 id="mcp_protocol_version">MCP<em>PROTOCOL</em>VERSION</h3>
 <p>Import from <code>arcane-os/mcp/stdio</code>. The supported initialization profile is
 exactly <code>&#39;2025-11-25&#39;</code>. This does not claim later profiles or every optional
 capability. See <a href="../mcp-stdio/#mcp_protocol_version">protocol support</a>.</p>
@@ -8575,18 +8575,18 @@ production and platform execution evidence remain separate.</p>
 <h3 id="createnativekokororuntime-default-export">createNativeKokoroRuntime default export</h3>
 <p>The default export from <code>arcane-os/local-ai/kokoro</code> is the same
 <code>createNativeKokoroRuntime</code> factory with identical inputs, results and lifetime.</p>
-<h3 id="kokoromodel">KOKORO_MODEL</h3>
+<h3 id="kokoro_model">KOKORO_MODEL</h3>
 <p>Named string export from <code>arcane-os/local-ai/kokoro</code>, with value
 <code>onnx-community/Kokoro-82M-v1.0-ONNX</code>. It identifies this frontend&#39;s model family
 for matching graph, tokenizer and voice resource selection.</p>
-<h3 id="kokororevision">KOKORO_REVISION</h3>
+<h3 id="kokoro_revision">KOKORO_REVISION</h3>
 <p>Named string export from <code>arcane-os/local-ai/kokoro</code>, with value
 <code>1939ad2a8e416c0acfeecc08a694d14ef25f2231</code>. Resource preparation uses this
 upstream revision with <code>KOKORO_MODEL</code>.</p>
-<h3 id="kokorosamplerate">KOKORO<em>SAMPLE</em>RATE</h3>
+<h3 id="kokoro_sample_rate">KOKORO<em>SAMPLE</em>RATE</h3>
 <p>Named number export from <code>arcane-os/local-ai/kokoro</code>, with value <code>24000</code>.
 It describes the engine&#39;s mono PCM synthesis rate in samples per second.</p>
-<h3 id="kokorovoices">KOKORO_VOICES</h3>
+<h3 id="kokoro_voices">KOKORO_VOICES</h3>
 <p>Named array export from <code>arcane-os/local-ai/kokoro</code> containing all 28 supported
 US/GB voice identifiers. The engine uses <code>af_heart</code> when the caller omits
 <code>voice</code>; an explicit unsupported selection reports an error. Use this complete
@@ -8653,7 +8653,7 @@ callback rules and cancellation/reset outcomes.</p>
 <h3 id="createnemotronruntime-default-export">createNemotronRuntime default export</h3>
 <p>The default export from <code>arcane-os/local-ai/nemotron</code> is the same
 <code>createNemotronRuntime</code> function, with identical inputs, results and lifetime.</p>
-<h3 id="nemospeechmodels"><code>NEMO_SPEECH_MODELS</code></h3>
+<h3 id="nemo_speech_models"><code>NEMO_SPEECH_MODELS</code></h3>
 <p>Import this catalog from <code>arcane-os/local-ai/nemotron</code>. <code>stt</code> describes the
 selected Nemotron ASR and diarization GGUF companions; <code>tts</code> describes Magpie,
 NanoCodec and the matching ten tokenizer/configuration members. Each selection
@@ -9490,7 +9490,7 @@ const host = startCoreHost({
 });
 await host.closed;
 </code></pre></div>
-<h3 id="browserwasmruntimeauthority">BROWSER<em>WASM</em>RUNTIME_AUTHORITY</h3>
+<h3 id="browser_wasm_runtime_authority">BROWSER<em>WASM</em>RUNTIME_AUTHORITY</h3>
 <h4 id="overview-211">Overview</h4>
 <p>Mutable metadata for the browser-only runtime behind
 <code>arcane-os/ai/browser-wasm</code>. It records protocol
@@ -9749,7 +9749,7 @@ the caller selects and supplies its own profile.</p>
 const deviceClass = getBrowserDeviceClass();
 console.log(deviceClass); // mobile or desktop
 </code></pre></div>
-<h3 id="pwastateevent">PWA<em>STATE</em>EVENT</h3>
+<h3 id="pwa_state_event">PWA<em>STATE</em>EVENT</h3>
 <h4 id="overview-217">Overview</h4>
 <p>The event name <code>arcane.pwa.state</code> identifies PWA registration, native worker
 lifecycle and page-local update availability published through the existing Arcane event owner.</p>
@@ -9790,7 +9790,7 @@ pwa.ready.catch(function reportRegistrationError(error) {
 current-state replay, disposal, offline resource ownership and update behavior.
 The generated bootstrap registers automatically; a manual caller owns a separate
 entry point and must observe its <code>ready</code> rejection.</p>
-<h3 id="pwainstallstateevent">PWA<em>INSTALL</em>STATE_EVENT</h3>
+<h3 id="pwa_install_state_event">PWA<em>INSTALL</em>STATE_EVENT</h3>
 <h4 id="overview-219">Overview</h4>
 <p>The exact event name <code>arcane.pwa.install.state</code> identifies native installation
 availability, choice and shared update-prompt state through the existing Arcane event owner. It is
@@ -10239,7 +10239,7 @@ default catalog, CDN loader, native bridge, or cloud fallback. The providers
 implement <code>arcane-ai-provider/2</code>; the managed <code>arcane/AIProviderRuntime</code> and
 <code>arcane/AIRuntimeState</code> projection modules can normalize their independent
 role lifecycle and observation, but are not exports of this package subpath.</p>
-<h3 id="browserspeechartifactgraphprotocol">BROWSER<em>SPEECH</em>ARTIFACT<em>GRAPH</em>PROTOCOL</h3>
+<h3 id="browser_speech_artifact_graph_protocol">BROWSER<em>SPEECH</em>ARTIFACT<em>GRAPH</em>PROTOCOL</h3>
 <h4 id="overview-228">Overview</h4>
 <p>Stable protocol identifier for an SDK-created browser speech materialization
 graph. The current <code>authenticated</code> discriminator identifies one complete
@@ -10262,7 +10262,7 @@ Worker capabilities.</p>
 
 console.log(BROWSER_SPEECH_ARTIFACT_GRAPH_PROTOCOL);
 </code></pre></div>
-<h3 id="browserspeechartifactprotocol">BROWSER<em>SPEECH</em>ARTIFACT_PROTOCOL</h3>
+<h3 id="browser_speech_artifact_protocol">BROWSER<em>SPEECH</em>ARTIFACT_PROTOCOL</h3>
 <h4 id="overview-229">Overview</h4>
 <p>Stable protocol identifier for the optional SDK-created browser speech artifact
 store. It identifies the store contract, not a model authority or capability
@@ -10825,7 +10825,7 @@ async function synthesizeAfterUserChoice() {
 <p>The <code>arcane-os/mail</code> subpath is the dependency-free portable Mail boundary.
 Node credentials, Resend commands, and the loopback gateway remain toolchain
 and CLI responsibilities rather than browser-package exports.</p>
-<h3 id="mailoutboxidempotencywindowms">MAIL<em>OUTBOX</em>IDEMPOTENCY<em>WINDOW</em>MS</h3>
+<h3 id="mail_outbox_idempotency_window_ms">MAIL<em>OUTBOX</em>IDEMPOTENCY<em>WINDOW</em>MS</h3>
 <h4 id="overview-239">Overview</h4>
 <p>Duration for same-key retry before ambiguous delivery requires reconciliation.</p>
 <h4 id="value-and-import-51">Value and import</h4>
@@ -10836,7 +10836,7 @@ and CLI responsibilities rather than browser-package exports.</p>
 <h4 id="example-225">Example</h4>
 <div class="code-block reference-code"><div class="code-bar"><span>js</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-js">import {MAIL_OUTBOX_IDEMPOTENCY_WINDOW_MS} from &#39;arcane-os/mail&#39;;
 </code></pre></div>
-<h3 id="mailoutboxprotocol">MAIL<em>OUTBOX</em>PROTOCOL</h3>
+<h3 id="mail_outbox_protocol">MAIL<em>OUTBOX</em>PROTOCOL</h3>
 <h4 id="overview-240">Overview</h4>
 <p>Stable protocol identifier written to durable Mail outbox records.</p>
 <h4 id="value-and-import-52">Value and import</h4>
@@ -10847,7 +10847,7 @@ and CLI responsibilities rather than browser-package exports.</p>
 <h4 id="example-226">Example</h4>
 <div class="code-block reference-code"><div class="code-bar"><span>js</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-js">import {MAIL_OUTBOX_PROTOCOL} from &#39;arcane-os/mail&#39;;
 </code></pre></div>
-<h3 id="mailoutboxstates">MAIL<em>OUTBOX</em>STATES</h3>
+<h3 id="mail_outbox_states">MAIL<em>OUTBOX</em>STATES</h3>
 <h4 id="overview-241">Overview</h4>
 <p>Mutable ordered vocabulary for durable Mail outbox lifecycle states.</p>
 <h4 id="value-and-import-53">Value and import</h4>
@@ -10859,7 +10859,7 @@ failed, and reconciliation</em>required.</p>
 <h4 id="example-227">Example</h4>
 <div class="code-block reference-code"><div class="code-bar"><span>js</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-js">import {MAIL_OUTBOX_STATES} from &#39;arcane-os/mail&#39;;
 </code></pre></div>
-<h3 id="mailoutboxtable">MAIL<em>OUTBOX</em>TABLE</h3>
+<h3 id="mail_outbox_table">MAIL<em>OUTBOX</em>TABLE</h3>
 <h4 id="overview-242">Overview</h4>
 <p>Default DBOPFS-compatible table name for durable Mail outbox records.</p>
 <h4 id="value-and-import-54">Value and import</h4>
@@ -11315,6 +11315,109 @@ supplied value as its cause. The helper returns the error; it does not throw it.
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {normalizeAIRequestAbort} from &#39;arcane-os/ai/twin-cloud&#39;;
 
 const cancelled = normalizeAIRequestAbort(new DOMException(&#39;Cancelled&#39;, &#39;AbortError&#39;));
+</code></pre></div>
+<h3 id="nemo_speech_models-1">NEMO<em>SPEECH</em>MODELS</h3>
+<h4 id="overview-263">Overview</h4>
+<p>Describes the selected complete NVIDIA NeMo-Speech.cpp 0.2.0 model companions
+for Nemotron ASR/diarization (<code>stt</code>) and Magpie + NanoCodec (<code>tts</code>).</p>
+<h4 id="availability-and-normalization-239">Availability and normalization</h4>
+<p><strong>Node; importing this catalog performs no I/O.</strong> <code>stt</code> selects ASR and
+diarization; <code>tts</code> selects Magpie, NanoCodec, and ten tokenizer/configuration
+members. Each record exposes <code>modelId</code>, <code>providerId</code>, <code>name</code>, <code>members</code>,
+<code>resourcePaths</code>, and optional archives without starting acquisition, runtime
+installation, device choice, or inference at import.</p>
+<h4 id="example-248">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {NEMO_SPEECH_MODELS} from &#39;arcane-os/local-ai/nemotron&#39;;
+
+console.log(Object.keys(NEMO_SPEECH_MODELS));
+</code></pre></div>
+<h3 id="createexecutiondevicecatalog">createExecutionDeviceCatalog()</h3>
+<h4 id="overview-264">Overview</h4>
+<p>Owns lazy physical-device discovery and saved device-ID resolution independently
+of models and inference.</p>
+<h4 id="availability-and-normalization-240">Availability and normalization</h4>
+<p><strong>Node; Windows discovery is implemented, while other platforms return an
+unavailable inventory without changing existing AI behavior.</strong> Returns async
+<code>devices({refresh=false, signal}={})</code>, async
+<code>resolveTarget({executionTarget=null, refresh=false, signal}={})</code>, and
+<code>dispose()</code>. Construction performs no discovery I/O; concurrent observations
+coalesce and respect <code>AbortSignal</code>. See <a href="../execution-devices/">execution devices</a>.</p>
+<h4 id="example-249">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {createExecutionDeviceCatalog} from &#39;arcane-os/local-ai/execution-devices&#39;;
+
+const catalog = createExecutionDeviceCatalog();
+const inventory = await catalog.devices();
+console.log(inventory.state, inventory.devices.length);
+await catalog.dispose();
+</code></pre></div>
+<h3 id="createexecutiondeviceservice">createExecutionDeviceService()</h3>
+<h4 id="overview-265">Overview</h4>
+<p>Registers physical-device discovery as an independent Core service (<code>localai.devices</code>
+and <code>localai.resolveTarget</code>) with catalog lifetime ownership.</p>
+<h4 id="availability-and-normalization-241">Availability and normalization</h4>
+<p><strong>Node Core; available independently of selected or loaded model runtimes.</strong>
+Forwards the Core request <code>signal</code> to the catalog and returns its complete
+result. Registration performs no discovery or model work; <code>dispose()</code> owns
+disposal of the supplied or default catalog.</p>
+<h4 id="example-250">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {createExecutionDeviceService} from &#39;arcane-os/core/execution-devices&#39;;
+
+const service = createExecutionDeviceService();
+console.log(typeof service.dispose);
+await service.dispose();
+</code></pre></div>
+<h3 id="ws-default-export">WS default export</h3>
+<h4 id="overview-266">Overview</h4>
+<p>Default export from <code>arcane-os/websocket-client</code> exposing the same <code>WS</code> constructor as the named <code>WS</code> export.</p>
+<h4 id="availability-and-normalization-242">Availability and normalization</h4>
+<p><strong>Node and browser hosts with native WebSocket.</strong> Shares exact constructor identity and per-module connection pooling with named <code>WS</code>.</p>
+<h4 id="example-251">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import WS from &#39;arcane-os/websocket-client&#39;;
+
+const socket = new WS(&#39;wss://example.invalid/events&#39;);
+console.log(socket.uri);
+</code></pre></div>
+<h3 id="normalizeappdocuments">normalizeAppDocuments()</h3>
+<h4 id="overview-267">Overview</h4>
+<p>Validates and normalizes optional application-relative HTML document selector paths used in <code>arcane-app.json</code> and compatibility package manifests.</p>
+<h4 id="availability-and-normalization-243">Availability and normalization</h4>
+<p><strong>Node.</strong> Returns <code>undefined</code> when <code>value</code> is <code>undefined</code>; otherwise validates an array of application-relative HTML paths and throws on malformed entries.</p>
+<h4 id="example-252">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {normalizeAppDocuments} from &#39;arcane-os/packager&#39;;
+
+console.log(normalizeAppDocuments([&#39;index.html&#39;, &#39;settings/index.html&#39;]));
+</code></pre></div>
+<h3 id="installnativediagnostics">installNativeDiagnostics()</h3>
+<h4 id="overview-268">Overview</h4>
+<p>Installs the once-per-document native diagnostics error and <code>unhandledrejection</code> observer on <code>global</code> for native WebView hosts.</p>
+<h4 id="availability-and-normalization-244">Availability and normalization</h4>
+<p><strong>Browser and native WebView renderers with the native <code>arcaneDiagnostics</code> host bridge.</strong> Idempotent per global; preserves complete diagnostic fields through ordered ingress delivery.</p>
+<h4 id="example-253">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {installNativeDiagnostics} from &#39;arcane-os/core/native-diagnostics&#39;;
+
+const owner = installNativeDiagnostics(globalThis);
+console.log(owner.documentId);
+</code></pre></div>
+<h3 id="reportnativeerror">reportNativeError()</h3>
+<h4 id="overview-269">Overview</h4>
+<p>Reports an application-caught error to the active document&#39;s native diagnostics ledger installed by <code>installNativeDiagnostics()</code>.</p>
+<h4 id="availability-and-normalization-245">Availability and normalization</h4>
+<p><strong>Browser and native WebView renderers after <code>installNativeDiagnostics()</code>.</strong> Rejects honestly if native diagnostics is not installed; snapshots error metadata synchronously before bridge delivery.</p>
+<h4 id="example-254">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {reportNativeError} from &#39;arcane-os/core/native-diagnostics&#39;;
+
+await reportNativeError(new Error(&#39;Document export failed&#39;), {context: &#39;export&#39;});
+</code></pre></div>
+<h3 id="createnativediagnosticssource">createNativeDiagnosticsSource()</h3>
+<h4 id="overview-270">Overview</h4>
+<p>Generates the complete document-start classic injection script from <code>browser-runtime/core/native-diagnostics.mjs</code> for native WebView hosts.</p>
+<h4 id="availability-and-normalization-246">Availability and normalization</h4>
+<p><strong>Node; generated script executes in top-level native WebView documents.</strong> Projects the canonical browser diagnostics observer without duplicating source logic.</p>
+<h4 id="example-255">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {createNativeDiagnosticsSource} from &#39;arcane-os/core/native-diagnostics-source&#39;;
+
+const scriptSource = await createNativeDiagnosticsSource();
+console.log(scriptSource.includes(&#39;installNativeDiagnostics&#39;));
 </code></pre></div>
 <h3 id="data-export-subpaths">Data export subpaths</h3>
 <p>The package also exposes eight JSON Schemas (including <code>arcane-os/schemas/event-stack.json</code>) and its package manifest. These are data contracts, not callable JavaScript members. See <a href="../../architecture/">schema contracts</a> and the files under <code>schemas/</code>.</p>

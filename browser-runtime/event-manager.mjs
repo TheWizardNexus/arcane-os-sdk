@@ -1137,7 +1137,7 @@ function eventDataOptions(value,allowed,code){
         throw eventAuthorityError(code,undefined,TypeError);
     }
     const prototype=Object.getPrototypeOf(value);
-    if(prototype!==Object.prototype&&prototype!==null){
+    if(prototype!==null&&prototype!==Object.prototype&&Object.getPrototypeOf(prototype)!==null){
         throw eventAuthorityError(code,undefined,TypeError);
     }
     const result=Object.create(null);

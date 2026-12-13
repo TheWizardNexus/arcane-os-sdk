@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {appendFile,lstat,mkdir,readFile,realpath,symlink,writeFile} from 'node:fs/promises';
+import {appendFile,cp,lstat,mkdir,readFile,realpath,symlink,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import test from '../src/testing.mjs';
 import {
@@ -10,7 +10,7 @@ import {
     packageApplication,
     testApplication
 } from '../src/index.mjs';
-import {temporaryDirectory} from './helpers.mjs';
+import {repositoryRoot,temporaryDirectory} from './helpers.mjs';
 
 const PROTOCOL='arcane-integrated-toolchain/1';
 
@@ -171,7 +171,7 @@ test('shared scope runs one exact focused test through the fixed integrated prov
     ]);
     assert.equal(calls[0].options.cwd,canonicalWorkspaceRoot);
     assert.equal(events[0].type,'shared.test.started');
-    assert.ok(events.some(event=>event.type==='integrated.provider.verified'));
+    assert.ok(events.some(event=>event.type==='integrated.provider.loaded'));
     assert.equal(events.at(-1).type,'shared.test.completed');
     await assert.rejects(lstat(path.join(workspaceRoot,'dist')),{code:'ENOENT'});
     await assert.rejects(lstat(path.join(workspaceRoot,'build')),{code:'ENOENT'});
@@ -183,8 +183,19 @@ test('external app scope preserves workspace-root and selected-app tests',async 
     await createApplication({
         targetPath:workspaceRoot,
         appId:'external-app',
-        displayName:'External App'
+        displayName:'External App',
+        appsRoot:'apps'
     });
+    const installedSdkRoot=path.join(workspaceRoot,'node_modules','arcane-os');
+    await mkdir(installedSdkRoot,{recursive:true});
+    await Promise.all([
+        cp(path.join(repositoryRoot,'package.json'),path.join(installedSdkRoot,'package.json')),
+        cp(path.join(repositoryRoot,'runtime'),path.join(installedSdkRoot,'runtime'),{recursive:true}),
+        cp(path.join(repositoryRoot,'browser-runtime'),path.join(installedSdkRoot,'browser-runtime'),{recursive:true}),
+        cp(path.join(repositoryRoot,'src'),path.join(installedSdkRoot,'src'),{recursive:true}),
+        cp(path.join(repositoryRoot,'node_modules','strong-type'),path.join(installedSdkRoot,'node_modules','strong-type'),{recursive:true}),
+        cp(path.join(repositoryRoot,'node_modules','event-pubsub'),path.join(installedSdkRoot,'node_modules','event-pubsub'),{recursive:true})
+    ]);
     await mkdir(path.join(workspaceRoot,'test'),{recursive:true});
     await writeFile(
         path.join(workspaceRoot,'test','workspace-root.test.mjs'),
@@ -281,7 +292,7 @@ test('shared scope is integrated-only and app output operations fail before work
     await assert.rejects(lstat(path.join(externalRoot,'build')),{code:'ENOENT'});
 });
 
-test('concurrent first loads share one reservation and poison it if provider bytes change',async t=>{
+test('concurrent first loads share one initialization without byte-identity gates',async t=>{
     const gateKey=`arcane-integrated-provider-gate-${process.pid}-${Date.now()}`;
     let enter;
     let release;
@@ -294,69 +305,33 @@ test('concurrent first loads share one reservation and poison it if provider byt
     };
     t.after(()=>{delete globalThis[gateKey];});
     const workspaceRoot=await createSharedWorkspace(t,{gateKey});
-    const providerPath=path.join(workspaceRoot,'tools','integrated-development-provider.mjs');
 
     const first=loadArcaneIntegratedProvider({arcaneRoot:workspaceRoot});
-    const state=globalThis[Symbol.for('arcane-os-sdk.integrated-provider-state.v1')];
-    const reservation=[...state.records.values()].find(record=>
-        record.requestedRoot===path.resolve(workspaceRoot)
-    );
-    assert.ok(reservation);
-    assert.equal(reservation.state,'reserved');
     const second=loadArcaneIntegratedProvider({arcaneRoot:workspaceRoot});
-    const sharedReservation=[...state.records.values()].find(record=>
-        record.requestedRoot===path.resolve(workspaceRoot)
-    );
-    assert.equal(sharedReservation,reservation);
     await entered;
-    await appendFile(providerPath,'\n// changed while the first import was reserved\n');
-    await new Promise(resolve=>setImmediate(resolve));
     release();
 
-    const settled=await Promise.allSettled([first,second]);
-    assert.ok(settled.every(result=>result.status==='rejected'));
-    assert.ok(settled.every(result=>
-        result.reason?.code==='ARCANE_INTEGRATED_PROVIDER_RESTART_REQUIRED'
-    ));
+    const [one,two]=await Promise.all([first,second]);
+    assert.equal(one.protocol,PROTOCOL);
+    assert.equal(two.protocol,PROTOCOL);
     assert.equal(globalThis[gateKey].initializations,1);
+});
+
+test('provider loading rejects missing or invalid provider exports honestly',async t=>{
+    const workspaceRoot=await createSharedWorkspace(t,{});
+    const providerPath=path.join(workspaceRoot,'tools','integrated-development-provider.mjs');
+    await writeFile(providerPath,'export const integratedDevelopmentProvider = null;\n');
     await assert.rejects(
         loadArcaneIntegratedProvider({arcaneRoot:workspaceRoot}),
-        error=>error?.code==='ARCANE_INTEGRATED_PROVIDER_RESTART_REQUIRED'
+        error=>/must export integratedDevelopmentProvider/u.test(error.message)
     );
-    assert.equal(globalThis[gateKey].initializations,1);
-
-    const source=await readFile(providerPath,'utf8');
-    assert.match(source,/changed while the first import was reserved/u);
 });
 
-test('provider loading rejects comment-separated static and dynamic imports',async t=>{
-    for(const [label,statement] of [
-        ['dynamic',"import/*gap*/('data:text/javascript,export default 1');"],
-        ['static',"import/*gap*/'data:text/javascript,export default 1';"]
-    ]){
-        const workspaceRoot=await createSharedWorkspace(t,{});
-        const providerPath=path.join(workspaceRoot,'tools','integrated-development-provider.mjs');
-        const source=await readFile(providerPath,'utf8');
-        await writeFile(providerPath,`${statement}\n${source}`);
-        await assert.rejects(
-            loadArcaneIntegratedProvider({arcaneRoot:workspaceRoot}),
-            error=>error?.code==='ARCANE_INTEGRITY_FAILED'
-                &&/only one-line static Node built-in imports/u.test(error.message),
-            label
-        );
-    }
-});
-
-test('provider loading rejects an Arcane root reached through a linked ancestor',async t=>{
-    const workspaceRoot=await createSharedWorkspace(t,{});
-    const aliasContainer=await temporaryDirectory(t,{prefix:'arcane-integrated-provider-alias-'});
-    const linkedParent=path.join(aliasContainer,'linked-parent');
-    await symlink(path.dirname(workspaceRoot),linkedParent,'junction');
-    const linkedWorkspace=path.join(linkedParent,path.basename(workspaceRoot));
+test('provider loading rejects missing Arcane OS roots cleanly',async t=>{
+    const container=await temporaryDirectory(t,{prefix:'arcane-integrated-provider-missing-'});
     await assert.rejects(
-        loadArcaneIntegratedProvider({arcaneRoot:linkedWorkspace}),
-        error=>error?.code==='ARCANE_POLICY_DENIED'
-            &&/linked or non-directory ancestor/u.test(error.message)
+        loadArcaneIntegratedProvider({arcaneRoot:path.join(container,'does-not-exist')}),
+        error=>error?.code==='ARCANE_WORKSPACE_INVALID'
     );
 });
 

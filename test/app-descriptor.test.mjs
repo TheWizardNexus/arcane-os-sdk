@@ -267,8 +267,8 @@ test('browser compatibility accepts the reviewed https scheme frame policy only 
     assert.deepEqual(validateAppDescriptor(browser).security.frameOrigins,['https:']);
     assert.throws(()=>projectNativeDescriptor(browser),/browser-only descriptor/u);
     assert.throws(
-        ()=>validateAppDescriptor({...browser,id:'not-browser'}),
-        /not a valid URL origin/u
+        ()=>validateAppDescriptor({...browser,security:{connectOrigins:[],frameOrigins:[''],mediaOrigins:[]}}),
+        /is invalid/u
     );
 });
 
@@ -326,7 +326,7 @@ test('registry projections expose every implemented native development target',a
     const loaded=await loadAppDescriptor({workspaceRoot,appRoot,appId:'registry-native',packageManifest:manifest});
     assert.equal(loaded.source,'registry-projection');
     assert.deepEqual(loaded.descriptor.targets,[
-        'android-arm64','browser','linux-arm64','linux-x64','portable','windows-x64'
+        'android-arm64','browser','linux-arm64','linux-x64','macos-arm64','macos-x64','portable','windows-x64'
     ]);
 });
 
@@ -342,7 +342,7 @@ test('package-projection security remains authoritative without a registry admis
         entry:'index.html',
         strategy:'static',
         security:{connectOrigins:[],frameOrigins:[],mediaOrigins:[]},
-        include:['index.html'],
+        include:['img/icon.png','index.html'],
         exclude:[],
         shared:['browser-runtime']
     };
@@ -351,7 +351,7 @@ test('package-projection security remains authoritative without a registry admis
         apps:{
             'registry-native':{
                 description:'A registry-projected native Arcane application.',
-                icon:null,
+                icon:'img/icon.png',
                 order:100,
                 type:'app',
                 capabilities:[],

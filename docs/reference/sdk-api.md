@@ -12623,6 +12623,173 @@ import {normalizeAIRequestAbort} from 'arcane-os/ai/twin-cloud';
 const cancelled = normalizeAIRequestAbort(new DOMException('Cancelled', 'AbortError'));
 ```
 
+## NEMO_SPEECH_MODELS
+
+### Overview
+
+Describes the selected complete NVIDIA NeMo-Speech.cpp 0.2.0 model companions
+for Nemotron ASR/diarization (`stt`) and Magpie + NanoCodec (`tts`).
+
+### Availability and normalization
+
+**Node; importing this catalog performs no I/O.** `stt` selects ASR and
+diarization; `tts` selects Magpie, NanoCodec, and ten tokenizer/configuration
+members. Each record exposes `modelId`, `providerId`, `name`, `members`,
+`resourcePaths`, and optional archives without starting acquisition, runtime
+installation, device choice, or inference at import.
+
+### Example
+
+```javascript
+import {NEMO_SPEECH_MODELS} from 'arcane-os/local-ai/nemotron';
+
+console.log(Object.keys(NEMO_SPEECH_MODELS));
+```
+
+## createExecutionDeviceCatalog()
+
+### Overview
+
+Owns lazy physical-device discovery and saved device-ID resolution independently
+of models and inference.
+
+### Availability and normalization
+
+**Node; Windows discovery is implemented, while other platforms return an
+unavailable inventory without changing existing AI behavior.** Returns async
+`devices({refresh=false, signal}={})`, async
+`resolveTarget({executionTarget=null, refresh=false, signal}={})`, and
+`dispose()`. Construction performs no discovery I/O; concurrent observations
+coalesce and respect `AbortSignal`. See [execution devices](execution-devices.md).
+
+### Example
+
+```javascript
+import {createExecutionDeviceCatalog} from 'arcane-os/local-ai/execution-devices';
+
+const catalog = createExecutionDeviceCatalog();
+const inventory = await catalog.devices();
+console.log(inventory.state, inventory.devices.length);
+await catalog.dispose();
+```
+
+## createExecutionDeviceService()
+
+### Overview
+
+Registers physical-device discovery as an independent Core service (`localai.devices`
+and `localai.resolveTarget`) with catalog lifetime ownership.
+
+### Availability and normalization
+
+**Node Core; available independently of selected or loaded model runtimes.**
+Forwards the Core request `signal` to the catalog and returns its complete
+result. Registration performs no discovery or model work; `dispose()` owns
+disposal of the supplied or default catalog.
+
+### Example
+
+```javascript
+import {createExecutionDeviceService} from 'arcane-os/core/execution-devices';
+
+const service = createExecutionDeviceService();
+console.log(typeof service.dispose);
+await service.dispose();
+```
+
+## WS default export
+
+### Overview
+
+Default export from `arcane-os/websocket-client` exposing the same `WS` constructor as the named `WS` export.
+
+### Availability and normalization
+
+**Node and browser hosts with native WebSocket.** Shares exact constructor identity and per-module connection pooling with named `WS`.
+
+### Example
+
+```javascript
+import WS from 'arcane-os/websocket-client';
+
+const socket = new WS('wss://example.invalid/events');
+console.log(socket.uri);
+```
+
+## normalizeAppDocuments()
+
+### Overview
+
+Validates and normalizes optional application-relative HTML document selector paths used in `arcane-app.json` and compatibility package manifests.
+
+### Availability and normalization
+
+**Node.** Returns `undefined` when `value` is `undefined`; otherwise validates an array of application-relative HTML paths and throws on malformed entries.
+
+### Example
+
+```javascript
+import {normalizeAppDocuments} from 'arcane-os/packager';
+
+console.log(normalizeAppDocuments(['index.html', 'settings/index.html']));
+```
+
+## installNativeDiagnostics()
+
+### Overview
+
+Installs the once-per-document native diagnostics error and `unhandledrejection` observer on `global` for native WebView hosts.
+
+### Availability and normalization
+
+**Browser and native WebView renderers with the native `arcaneDiagnostics` host bridge.** Idempotent per global; preserves complete diagnostic fields through ordered ingress delivery.
+
+### Example
+
+```javascript
+import {installNativeDiagnostics} from 'arcane-os/core/native-diagnostics';
+
+const owner = installNativeDiagnostics(globalThis);
+console.log(owner.documentId);
+```
+
+## reportNativeError()
+
+### Overview
+
+Reports an application-caught error to the active document's native diagnostics ledger installed by `installNativeDiagnostics()`.
+
+### Availability and normalization
+
+**Browser and native WebView renderers after `installNativeDiagnostics()`.** Rejects honestly if native diagnostics is not installed; snapshots error metadata synchronously before bridge delivery.
+
+### Example
+
+```javascript
+import {reportNativeError} from 'arcane-os/core/native-diagnostics';
+
+await reportNativeError(new Error('Document export failed'), {context: 'export'});
+```
+
+## createNativeDiagnosticsSource()
+
+### Overview
+
+Generates the complete document-start classic injection script from `browser-runtime/core/native-diagnostics.mjs` for native WebView hosts.
+
+### Availability and normalization
+
+**Node; generated script executes in top-level native WebView documents.** Projects the canonical browser diagnostics observer without duplicating source logic.
+
+### Example
+
+```javascript
+import {createNativeDiagnosticsSource} from 'arcane-os/core/native-diagnostics-source';
+
+const scriptSource = await createNativeDiagnosticsSource();
+console.log(scriptSource.includes('installNativeDiagnostics'));
+```
+
 ## Data export subpaths
 
 The package also exposes eight JSON Schemas (including `arcane-os/schemas/event-stack.json`) and its package manifest. These are data contracts, not callable JavaScript members. See [schema contracts](../architecture.md) and the files under `schemas/`.

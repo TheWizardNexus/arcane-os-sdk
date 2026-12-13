@@ -587,6 +587,7 @@
       "name": "modal.html",
       "purpose": "Generic modal with ~150ms opacity enter/exit transitions, population, open/close, actions, and sequential task execution.",
       "methods": [
+        "configure()",
         "populate()",
         "open()",
         "close()",

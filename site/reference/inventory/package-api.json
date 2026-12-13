@@ -6,7 +6,7 @@
     "minimumVersion": "22.23.2 for Node entrypoints",
     "moduleSystem": "ESM"
   },
-  "memberCount": 328,
+  "memberCount": 334,
   "runtimeSubpathPatterns": {
     "arcane-os/modules/*": "./runtime/arcane/modules/*",
     "arcane-os/entities/*": "./runtime/arcane/entities/*"
@@ -5075,6 +5075,90 @@
       "availability": "Node readable/writable streams and local IPC",
       "protocol": "arcane/1 Content-Length stdio to the selected shared Core endpoint",
       "normalization": "Returns {endpoint,closed,close}; EOF or cancellation disconnects this client without shutting down shared services. Terminal stream errors settle pending writes and reject closed. Native launch opts in through sharedHost:{endpoint,logFile}; omitted sharedHost preserves ordinary stdio ownership"
+    },
+    {
+      "id": "websocket-client:default",
+      "name": "default",
+      "displayName": "WS default export",
+      "kind": "class",
+      "signature": "new WS(uri,protocols?)",
+      "entrypoints": ["arcane-os/websocket-client"],
+      "primaryImport": "arcane-os/websocket-client",
+      "group": "Shared WebSocket clients",
+      "summary": "Default export re-exporting the published ws-share WS constructor.",
+      "availability": "Node and browser hosts with native WebSocket",
+      "protocol": "Native WebSocket per-socket events plus event-pubsub lifecycle records",
+      "normalization": "Same constructor identity and pooling contract as named WS"
+    },
+    {
+      "id": "browser-speech:removeBrowserSpeechModelCache",
+      "name": "removeBrowserSpeechModelCache",
+      "displayName": "removeBrowserSpeechModelCache()",
+      "kind": "function",
+      "signature": "removeBrowserSpeechModelCache({ repository, cacheStorage=globalThis.caches, signal }={})",
+      "entrypoints": ["arcane-os/ai/browser-speech"],
+      "primaryImport": "arcane-os/ai/browser-speech",
+      "group": "Browser speech providers",
+      "summary": "Removes browser Cache Storage entries matching a caller-selected speech model repository.",
+      "availability": "Browser with Cache Storage or an explicit cacheStorage implementation",
+      "protocol": "arcane-ai-browser-speech-artifacts/1 cache cleanup",
+      "normalization": "Returns {repository, removed}; requires nonempty repository text, preserves unrelated cache entries, and respects AbortSignal"
+    },
+    {
+      "id": "packager:normalizeAppDocuments",
+      "name": "normalizeAppDocuments",
+      "displayName": "normalizeAppDocuments()",
+      "kind": "function",
+      "signature": "normalizeAppDocuments(value, label='documents')",
+      "entrypoints": ["arcane-os/packager"],
+      "primaryImport": "arcane-os/packager",
+      "group": "Packager",
+      "summary": "Validates and normalizes optional application-relative HTML document selector paths.",
+      "availability": "Node",
+      "protocol": "Arcane app descriptor and package manifest document selectors",
+      "normalization": "Returns undefined when omitted; validates an array of application-relative HTML paths and rejects non-array or malformed entries"
+    },
+    {
+      "id": "core-native-diagnostics:installNativeDiagnostics",
+      "name": "installNativeDiagnostics",
+      "displayName": "installNativeDiagnostics()",
+      "kind": "function",
+      "signature": "installNativeDiagnostics(global=globalThis)",
+      "entrypoints": ["arcane-os/core/native-diagnostics"],
+      "primaryImport": "arcane-os/core/native-diagnostics",
+      "group": "Native diagnostics",
+      "summary": "Installs the once-per-document native diagnostics error and unhandledrejection observer.",
+      "availability": "Browser and native WebView renderers with native arcaneDiagnostics bridge",
+      "protocol": "arcane.native-diagnostics/1",
+      "normalization": "Idempotent per global; preserves complete error values in ordered ingress delivery and exposes {documentId, ready, report}"
+    },
+    {
+      "id": "core-native-diagnostics:reportNativeError",
+      "name": "reportNativeError",
+      "displayName": "reportNativeError()",
+      "kind": "function",
+      "signature": "reportNativeError(error, options={})",
+      "entrypoints": ["arcane-os/core/native-diagnostics"],
+      "primaryImport": "arcane-os/core/native-diagnostics",
+      "group": "Native diagnostics",
+      "summary": "Reports an application-caught error to the document's installed native diagnostics ledger.",
+      "availability": "Browser and native WebView renderers after installNativeDiagnostics()",
+      "protocol": "arcane.native-diagnostics/1",
+      "normalization": "Rejects honestly when native diagnostics is not installed; snapshots error data synchronously before ordered bridge delivery"
+    },
+    {
+      "id": "core-native-diagnostics-source:createNativeDiagnosticsSource",
+      "name": "createNativeDiagnosticsSource",
+      "displayName": "createNativeDiagnosticsSource()",
+      "kind": "function",
+      "signature": "createNativeDiagnosticsSource()",
+      "entrypoints": ["arcane-os/core/native-diagnostics-source"],
+      "primaryImport": "arcane-os/core/native-diagnostics-source",
+      "group": "Native diagnostics",
+      "summary": "Projects the canonical native diagnostics observer into a document-start classic script for native hosts.",
+      "availability": "Node; generated script runs in top-level native WebView documents",
+      "protocol": "arcane.native-diagnostics/1 classic-script injection",
+      "normalization": "Returns complete IIFE JavaScript source derived directly from browser-runtime/core/native-diagnostics.mjs"
     }
   ]
 }

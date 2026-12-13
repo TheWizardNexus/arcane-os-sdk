@@ -3,7 +3,7 @@ import {mkdtemp,mkdir,readFile,rm,writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import test from 'node:test';
+import test from '../src/testing.mjs';
 import {createNativeTargetAdapter} from '../src/targets/index.mjs';
 import {assertIntegratedNativeToolchain, buildApplication} from '../src/toolchain.mjs';
 import {projectPackageManifest} from '../src/app-descriptor.mjs';
@@ -115,10 +115,17 @@ test('native plan passes complete release content through direct structural valu
     await Promise.all([mkdir(toolchainRoot),mkdir(releaseRoot),mkdir(outputRoot)]);
     const complete='complete native application content with trailing space \n';
     await writeFile(path.join(releaseRoot,'index.html'),complete);
-    const appDescriptor=JSON.parse(await readFile(
-        path.join(repositoryRoot,'examples','hello-world','apps','hello-world','arcane-app.json'),
-        'utf8'
-    ));
+    const appDescriptor={
+        schemaVersion:2,id:'hello-world',displayName:'Hello World',
+        description:'Minimal Arcane application descriptor fixture.',
+        version:'1.0.0',publisher:{id:'arcane',name:'Arcane'},
+        package:{entry:'index.html',strategy:'static',include:['index.html'],exclude:[],shared:['browser-runtime']},
+        permissions:{capabilities:[],methods:[]},
+        security:{connectOrigins:[],frameOrigins:[],mediaOrigins:[]},
+        native:{type:'app',icon:null,order:100,bundledApps:[]},
+        requirements:{arcaneProtocol:'arcane/1',features:[]},
+        targets:['browser']
+    };
     let captured;
     const provider={
         protocol:NATIVE_BUILDER_PROTOCOL,
@@ -168,10 +175,17 @@ test('native release reader rejects traversal and non-selected files',async t=>{
     const releaseRoot=path.join(root,'release');
     await Promise.all([mkdir(toolchainRoot),mkdir(releaseRoot)]);
     await writeFile(path.join(releaseRoot,'index.html'),'complete\n');
-    const descriptor=JSON.parse(await readFile(
-        path.join(repositoryRoot,'examples','hello-world','apps','hello-world','arcane-app.json'),
-        'utf8'
-    ));
+    const descriptor={
+        schemaVersion:2,id:'hello-world',displayName:'Hello World',
+        description:'Minimal Arcane application descriptor fixture.',
+        version:'1.0.0',publisher:{id:'arcane',name:'Arcane'},
+        package:{entry:'index.html',strategy:'static',include:['index.html'],exclude:[],shared:['browser-runtime']},
+        permissions:{capabilities:[],methods:[]},
+        security:{connectOrigins:[],frameOrigins:[],mediaOrigins:[]},
+        native:{type:'app',icon:null,order:100,bundledApps:[]},
+        requirements:{arcaneProtocol:'arcane/1',features:[]},
+        targets:['browser']
+    };
     const provider={
         protocol:NATIVE_BUILDER_PROTOCOL,
         describe(){},doctor(){},prepare(){},build(){},verify(){},run(){}

@@ -110,6 +110,7 @@ const createSpeechFixture = Function(
     let pendingTTSIntent = null;
     let pendingUnmute = false;
     let transcriptionOperationId = null;
+    let transcriptionRuntimeOperationId = null;
     let eventOperationSequence = 0;
     let silenceTimer = null;
     const silenceDuration = 0;
@@ -483,7 +484,7 @@ test('draft presentation emits live snapshots without duplicate status words and
     next.fail(failure);
     await setImmediate();
     assert.deepEqual(fixture.errors, [failure]);
-    assert.match(fixture.status.textContent, /^Transcription failed: Try again\./u);
+    assert.match(fixture.status.textContent, /^Transcription failed: (?:Try again|Speech transcription failed)\./u);
     assert.equal(eventsOf(fixture, 'speech-transcription-complete')[0].detail.text, 'Visible words');
 });
 

@@ -19,7 +19,7 @@ import {
 } from './helpers.mjs';
 
 async function createWorkspace(options) {
-    const result = await scaffoldWorkspace(options);
+    const result = await scaffoldWorkspace({appsRoot: 'apps', ...options});
     await writeSyntheticTlsFiles(options.targetPath);
     return result;
 }
@@ -174,7 +174,7 @@ test(
         const parent = await temporaryDirectory(context, {prefix: 'arcane-mime-source-'});
         const workspaceRoot = path.join(parent, 'workspace');
         const appId = 'mime-app';
-        await scaffoldWorkspace({targetPath: workspaceRoot, appId});
+        await scaffoldWorkspace({appsRoot: 'apps', targetPath: workspaceRoot, appId});
         const sourceRoot = await createSdkRuntimeSource(parent);
         // Synthetic transport fixtures: no document rendering or media decoding.
         const fixtures = [
@@ -883,7 +883,7 @@ test(
         const parent = await temporaryDirectory(context, {prefix: 'arcane-http-source-'});
         const workspaceRoot = path.join(parent, 'workspace');
         const appId = 'http-source';
-        await scaffoldWorkspace({targetPath: workspaceRoot, appId});
+        await scaffoldWorkspace({appsRoot: 'apps', targetPath: workspaceRoot, appId});
         const sdkRuntimeSourceRoot = await createSdkRuntimeSource(parent);
         const controller = new AbortController();
         const events = [];
@@ -963,7 +963,7 @@ test(
         const parent = await temporaryDirectory(context, {prefix: 'arcane-http-start-failure-'});
         const workspaceRoot = path.join(parent, 'workspace');
         const appId = 'http-start-failure';
-        await scaffoldWorkspace({targetPath: workspaceRoot, appId});
+        await scaffoldWorkspace({appsRoot: 'apps', targetPath: workspaceRoot, appId});
         const sdkRuntimeSourceRoot = await createSdkRuntimeSource(parent);
         const port = await availablePort();
         const callbackFailure = new Error('HTTP startup event failed.');

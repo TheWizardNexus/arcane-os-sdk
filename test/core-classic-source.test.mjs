@@ -15,7 +15,7 @@ test('classic host replay is explicit and requests current runtime state once', 
         });
         const source = await createCoreClassicSource({eventOwnerModuleURL: '/sdk/event-manager.mjs', replayRuntimeState});
         vm.runInContext(source, context);
-        const client = context[Symbol.for('arcane-os.core.client')];
+        const client = vm.runInContext("globalThis[Symbol.for('arcane-os.core.client')]", context);
         t.after(() => client.close());
         assert.deepEqual(frames, replayRuntimeState
             ? [{protocol: 'arcane/1', type: 'control', control: 'runtime.replay'}] : []);
@@ -29,7 +29,7 @@ test('classic projection installs synchronous shapes and reuses the shared event
     const context=vm.createContext({arcaneEvents,console,setTimeout,clearTimeout});
     const source=await createCoreClassicSource({eventOwnerModuleURL:'/arcane/sdk/event-manager.mjs'});
     vm.runInContext(source,context);
-    const client=context[Symbol.for('arcane-os.core.client')];
+    const client=vm.runInContext("globalThis[Symbol.for('arcane-os.core.client')]",context);
     t.after(()=>client.close());
     const facade=context.Arcane;
     assert.equal(facade.protocol,'arcane/1');
@@ -57,7 +57,7 @@ test('classic projection carries the requesting-window state facade',async funct
     });
     const source=await createCoreClassicSource({eventOwnerModuleURL:'/sdk/event-manager.mjs'});
     vm.runInContext(source,context);
-    t.after(function closeWindowClient(){context[Symbol.for('arcane-os.core.client')].close();});
+    t.after(function closeWindowClient(){vm.runInContext("globalThis[Symbol.for('arcane-os.core.client')]",context).close();});
     for(const state of [null,'normal','maximized','fullscreen']){
         const pending=state===null?context.Arcane.window.state():context.Arcane.window.setState({state});
         const request=frames.at(-1);
@@ -97,7 +97,7 @@ test('classic WebKit document lifetime is opt-in and preserves the ordinary repl
             {eventOwnerModuleURL: '/sdk/event-manager.mjs', replayRuntimeState: true, webKitDocumentLifecycle}
         );
         vm.runInContext(source, context);
-        const client = context[Symbol.for('arcane-os.core.client')];
+        const client = vm.runInContext("globalThis[Symbol.for('arcane-os.core.client')]", context);
         t.after(function closeClient() { client.close(); });
         const first = await announced;
         if (webKitDocumentLifecycle) {

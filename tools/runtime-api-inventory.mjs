@@ -20,6 +20,7 @@ const missingStrongTypePath=path.join(
 );
 const runtimePackageImports=new Map([
     ['arcane-os/event-manager',path.join(repositoryRoot,'src','event-manager.mjs')],
+    ['arcane-os/logging',path.join(repositoryRoot,'browser-runtime','logging.mjs')],
     ['arcane-os/websocket-client',path.join(repositoryRoot,'browser-runtime','websocket-client.mjs')],
     ['arcane-os/core/client',path.join(repositoryRoot,'browser-runtime','core','client.mjs')],
     ['arcane-os/core/contracts',path.join(repositoryRoot,'browser-runtime','core','contracts.mjs')],

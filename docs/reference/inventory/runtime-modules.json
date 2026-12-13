@@ -10,7 +10,7 @@
   },
   "artifactCount": 95,
   "javascriptArtifactCount": 93,
-  "esmExportCount": 377,
+  "esmExportCount": 389,
   "artifacts": [
     {
       "file": "runtime/arcane/modules/AI.js",

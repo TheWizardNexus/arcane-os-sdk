@@ -9443,6 +9443,9 @@ class AI {
 installAIUserReadyRegistration();
 
 function installAIUserReadyRegistration(){
+    if(typeof window==='undefined'||!window){
+        return null;
+    }
     if(window.user?.ready){
         instantiateAI();
         return null;

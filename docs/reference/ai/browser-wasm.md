@@ -785,7 +785,7 @@ release();
 ## Related reference
 
 - [Canonical `createArcaneAI()` entry](../sdk-api.md#createarcaneai) and the
-  sibling [`BROWSER_WASM_RUNTIME_AUTHORITY`](../sdk-api.md#browserwasmruntimeauthority),
+  sibling [`BROWSER_WASM_RUNTIME_AUTHORITY`](../sdk-api.md#browser_wasm_runtime_authority),
   [`adaptV1LlmProvider()`](../sdk-api.md#adaptv1llmprovider),
   [`completeValueText()`](../sdk-api.md#completevaluetext),
   [`createBrowserModelSource()`](../sdk-api.md#createbrowsermodelsource),

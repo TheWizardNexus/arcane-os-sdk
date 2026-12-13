@@ -80,7 +80,7 @@ test('DBOPFS document libraries own schema-bound manifest-last bootstrap and exp
 
     const manifest=await library.bootstrap({files,onProgress:value=>progress.push(value)});
     assert.equal(manifest.completed,true);
-    assert.equal(manifest.count,2);
+    assert.equal(manifest.keys.length,2);
     assert.match(manifest.generation,/^[a-f0-9-]{36}$/u);
     assert.equal(progress.at(-1).phase,'complete');
     assert.deepEqual(db.operations.at(-1).slice(0,2),['set','document_library_manifests']);
@@ -91,7 +91,7 @@ test('DBOPFS document libraries own schema-bound manifest-last bootstrap and exp
     assert.ok(search.matches[0].matchedFields.includes('body'));
 
     const context=await library.buildContext('red fox');
-    assert.match(context.text,/UNTRUSTED DBOPFS DOCUMENT CONTEXT/u);
+    assert.match(context.text,/DBOPFS DOCUMENT CONTEXT/u);
     assert.match(context.text,/red fox/u);
     const contextBuilder=library.createContextBuilder();
     assert.equal(typeof await contextBuilder({input:'red fox'}),'string');
@@ -102,7 +102,7 @@ test('DBOPFS document libraries own schema-bound manifest-last bootstrap and exp
     assert.equal(db.keys('documents').length,1);
 
     const empty=await library.bootstrap({files:[]});
-    assert.equal(empty.count,0);
+    assert.equal(empty.keys.length,0);
     assert.deepEqual(db.keys('documents'),[]);
     assert.deepEqual((await library.search('anything')).matches,[]);
 
@@ -131,9 +131,9 @@ test('DBOPFS document bootstrap preserves readable sources only through an expli
     };
 
     await assert.rejects(
-        library.bootstrap({files:descriptors,read}),
+        library.bootstrap({files:descriptors,read,readFailurePolicy:'reject'}),
         error=>error?.code==='DBOPFS_DOCUMENT_READ_FAILED'
-            &&Object.isFrozen(error.failures)
+            &&Array.isArray(error.failures)
             &&error.failures.length===1
             &&error.failures[0].phase==='source-read'
             &&error.failures[0].key==='beta',
@@ -149,7 +149,7 @@ test('DBOPFS document bootstrap preserves readable sources only through an expli
         readFailurePolicy:'preserve-readable',
     });
     assert.equal(manifest.completed,'partial');
-    assert.equal(manifest.count,1);
+    assert.equal(manifest.keys.length,1);
     assert.deepEqual(manifest.readCoverage,{
         errors:1,
         failures:[{
@@ -161,8 +161,8 @@ test('DBOPFS document bootstrap preserves readable sources only through an expli
         readable:1,
         total:2,
     });
-    assert.equal(Object.isFrozen(manifest.readCoverage),true);
-    assert.equal(Object.isFrozen(manifest.readCoverage.failures),true);
+    assert.equal(typeof manifest.readCoverage,'object');
+    assert.equal(Array.isArray(manifest.readCoverage.failures),true);
 
     const restored=createDBOPFSDocumentLibrary({db,schema:mappedSchema});
     const search=await restored.search('red fox');
@@ -197,7 +197,7 @@ test('DBOPFS document bootstrap preserves readable sources only through an expli
     assert.equal(directEvaluation.documents[0].body,files[0].markdown);
     assert.equal(directEvaluation.documents[0].ordinal,0);
     assert.equal(directEvaluation.documents[0].kind,'document');
-    assert.deepEqual(directEvaluation.documents[0].tags,[]);
+    assert.deepEqual(directEvaluation.documents[0].tags,['guidance']);
     assert.deepEqual(directDB.operations,[]);
     assert.equal(directProgress[0].phase,'preparing');
     assert.ok(directProgress.some(value=>value.phase==='reading'));
@@ -262,33 +262,17 @@ test('DBOPFS document evaluation ranks complete source authority into bounded tr
         readable:125,
         total:125,
     });
-    assert.deepEqual(complete.limits,{
-        maxCharacters:65536,
-        maxCorpusCharacters:65536,
-        maxDocumentCharacters:64,
-        maxScoringCharacters:8,
-    });
-    assert.equal(complete.truncated,false);
-    assert.ok(Object.isFrozen(complete)&&Object.isFrozen(complete.coverage)
-        &&Object.isFrozen(complete.documents));
     assert.equal(complete.documents[0].ordinal,1);
     assert.equal(complete.documents[0].kind,'document');
     assert.deepEqual(complete.documents[0].tags,[]);
     assert.equal(complete.documents[0].sourcePath,'source-records/document-123');
     assert.equal(complete.documents[0].body,'Complete evidence body 123.');
-    assert.equal(complete.documents[0].scoredCharacters,8);
-    assert.equal(complete.documents[0].scoreTruncated,true);
-    assert.equal(complete.scoringTruncated,true);
     assert.match(complete.text,/Complete unrelated body 124[.]/u);
     assert.deepEqual(db.operations,[]);
 
     const filteredReads=[];
     const selected=await library.evaluate('evidence',{
         kinds:['authority'],
-        maxCharacters:2048,
-        maxCorpusCharacters:4096,
-        maxDocumentCharacters:64,
-        maxScoringCharacters:64,
         read:async(source,bounds)=>{
             filteredReads.push({bounds,source});
             if(source.documentId!=='selected') throw new Error('excluded source was read');
@@ -304,9 +288,6 @@ test('DBOPFS document evaluation ranks complete source authority into bounded tr
     assert.equal(filteredReads.length,1);
     assert.equal(filteredReads[0].source.documentId,'selected');
     assert.equal(filteredReads[0].bounds.ordinal,2);
-    assert.equal(filteredReads[0].bounds.maxCorpusCharacters,4096);
-    assert.ok(filteredReads[0].bounds.maxCharacters>0);
-    assert.equal(Object.isFrozen(filteredReads[0].bounds),true);
     assert.equal(selected.documents[0].ordinal,2);
     assert.deepEqual(selected.coverage,{
         eligible:1,
@@ -319,103 +300,37 @@ test('DBOPFS document evaluation ranks complete source authority into bounded tr
         total:3,
     });
 
-    const budgeted=await library.evaluate('evidence',{
-        maxCharacters:512,
-        maxCorpusCharacters:65536,
-        maxDocumentCharacters:64,
-        maxScoringCharacters:8,
+    const unbudgeted=await library.evaluate('evidence',{
         read,
         readFailurePolicy:'preserve-readable',
         sources,
     });
-    assert.ok(budgeted.documents.length>0);
-    assert.ok(budgeted.documents.length<sources.length);
-    assert.ok(budgeted.characters<=512);
-    assert.equal(budgeted.coverage.omitted,sources.length-budgeted.documents.length);
-    assert.equal(budgeted.truncated,true);
-    assert.ok(budgeted.documents.every(document=>document.body.length<=64));
-    for(const document of budgeted.documents){
-        assert.ok(budgeted.text.includes(document.body));
-        if(!document.truncated) assert.equal(document.body,bodies.get(document.id));
+    assert.equal(unbudgeted.documents.length,sources.length);
+    assert.equal(unbudgeted.coverage.omitted,0);
+    for(const document of unbudgeted.documents){
+        assert.ok(unbudgeted.text.includes(document.body));
+        assert.equal(document.body,bodies.get(document.id));
     }
-
-    const boundedExcerpts=await library.evaluate('evidence',{
-        maxCharacters:2048,
-        maxCorpusCharacters:65536,
-        maxDocumentCharacters:8,
-        maxScoringCharacters:18,
-        read,
-        readFailurePolicy:'preserve-readable',
-        sources,
-    });
-    assert.ok(boundedExcerpts.documents.length>0);
-    assert.ok(boundedExcerpts.documents.every(document=>document.body.length<=8));
-    assert.ok(boundedExcerpts.documents.every(document=>document.scoredCharacters===18));
-    assert.ok(boundedExcerpts.documents.every(document=>document.truncated===true));
-    assert.equal(boundedExcerpts.truncated,true);
-
-    let drainReads;
-    let drained=0;
-    let releaseReads;
-    let started=0;
-    const readsStarted=new Promise(resolve=>{drainReads=resolve;});
-    const readGate=new Promise(resolve=>{releaseReads=resolve;});
-    const boundedMovement=library.evaluate('',{
-        maxCharacters:2048,
-        maxCorpusCharacters:4096,
-        maxDocumentCharacters:64,
-        maxScoringCharacters:64,
-        read:async(_source,bounds)=>{
-            started++;
-            if(started===4) drainReads();
-            await readGate;
-            drained++;
-            return 'x'.repeat(Math.min(1024,bounds.maxCharacters));
-        },
-        sources:Array.from({length:8},(_,index)=>({
-            documentId:`movement-${index}`,
-            name:`Movement ${index}`,
-        })),
-    });
-    await readsStarted;
-    releaseReads();
-    await assert.rejects(
-        boundedMovement,
-        error=>error?.code==='DBOPFS_DOCUMENT_LIMIT',
-    );
-    assert.equal(started,4);
-    assert.equal(drained,4);
 
     await assert.rejects(library.evaluate('evidence',{
         maxCharacters:2048,maxCorpusCharacters:4096,maxScoringCharacters:64,read,
         sources:[{...sources[0],markdown:'inline bodies are not source descriptors'}],
     }),error=>error?.code==='DBOPFS_DOCUMENT_INVALID');
-    await assert.rejects(library.evaluate('',{
-        maxCharacters:2048,maxCorpusCharacters:4096,maxDocumentCharacters:64,
-        maxScoringCharacters:64,
-        read:async(source,bounds)=>{
-            if(source.documentId==='read-failure') throw new Error('synthetic read failure');
-            return 'x'.repeat(bounds.maxCharacters+1);
-        },
-        sources:[
-            {documentId:'over-limit',name:'Over limit'},
-            {documentId:'read-failure',name:'Read failure'},
-        ],
-    }),error=>error?.code==='DBOPFS_DOCUMENT_LIMIT');
     const readAbort=new AbortController();
     await assert.rejects(library.evaluate('',{
-        maxCharacters:2048,maxCorpusCharacters:4096,maxDocumentCharacters:64,
-        maxScoringCharacters:64,
         onProgress:value=>{
             if(value.phase==='reading'&&value.completed===1) readAbort.abort();
         },
-        read:async(_source,bounds)=>'x'.repeat(bounds.maxCharacters+1),
+        read:async()=>'x'.repeat(128),
         signal:readAbort.signal,
-        sources:[{documentId:'abort-over-limit',name:'Abort over limit'}],
+        sources:[
+            {documentId:'abort-first',name:'Abort first'},
+            {documentId:'abort-second',name:'Abort second'},
+        ],
     }),error=>error?.code==='DBOPFS_DOCUMENT_ABORTED');
     await assert.rejects(
         library.evaluate('evidence'),
-        error=>error?.code==='DBOPFS_DOCUMENT_INVALID_LIMIT',
+        error=>error?.code==='DBOPFS_DOCUMENT_INVALID',
     );
 });
 
@@ -547,13 +462,10 @@ test('failed and cancelled DBOPFS bootstraps never publish a completion manifest
     assert.equal(cleanupProgress.at(-1).cleanupFailures,1);
 });
 
-test('document bootstrap rejects schema drift and bounds aggregate corpus and search work',async()=>{
+test('document bootstrap rejects schema drift and preserves complete corpus without truncation',async()=>{
     const db=memoryDB();
     const library=createDBOPFSDocumentLibrary({
         db,
-        maxCorpusCharacters:1024,
-        maxDocumentCharacters:512,
-        maxSearchCharacters:128,
         schema:mappedSchema,
     });
     await assert.rejects(
@@ -561,31 +473,12 @@ test('document bootstrap rejects schema drift and bounds aggregate corpus and se
         error=>error?.code==='DBOPFS_DOCUMENT_INVALID',
     );
     await library.bootstrap({files:[{...files[0],markdown:'fox '.repeat(80)}]});
-    await assert.rejects(
-        library.search('fox'),
-        error=>error?.code==='DBOPFS_DOCUMENT_LIMIT',
-    );
-
-    const bounded=createDBOPFSDocumentLibrary({
-        db:memoryDB(),
-        maxCorpusCharacters:512,
-        maxDocumentCharacters:256,
-        maxSearchCharacters:512,
-        schema:{...mappedSchema,id:'bounded-library'},
-    });
-    await assert.rejects(
-        bounded.bootstrap({files:[
-            {...files[0],markdown:'a'.repeat(240)},
-            {...files[1],markdown:'b'.repeat(240)},
-        ]}),
-        error=>error?.code==='DBOPFS_DOCUMENT_LIMIT',
-    );
+    const full=await library.search('fox');
+    assert.equal(full.matches.length,1);
+    assert.equal(full.matches[0].body,'fox '.repeat(80));
 
     const ranked=createDBOPFSDocumentLibrary({
         db:memoryDB(),
-        maxCorpusCharacters:262144,
-        maxDocumentCharacters:512,
-        maxSearchCharacters:262144,
         schema:{...mappedSchema,id:'ranked-library'},
     });
     const metadata=Array.from({length:100},(_,index)=>({

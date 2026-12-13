@@ -136,7 +136,7 @@ async function createSymlinkOrSkip(t,target,link,type){
         return true;
     }catch(error){
         if(['EPERM','EACCES','ENOTSUP'].includes(error?.code)){
-            t.skip(`symbolic links unavailable: ${String(error?.code)}`);
+            t.skip?.(`symbolic links unavailable: ${String(error?.code)}`);
             return false;
         }
         throw error;

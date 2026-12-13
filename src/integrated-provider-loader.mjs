@@ -53,8 +53,31 @@ async function selectedProvider(arcaneRoot){
     return {toolchainRoot,providerPath};
 }
 
-async function importedProvider(providerPath){
-    const namespace=await import(pathToFileURL(providerPath).href);
+async function importedProvider(providerPath,signal){
+    throwIfAborted(signal);
+    const importTask=import(pathToFileURL(providerPath).href);
+    let namespace;
+    if(signal){
+        let onAbort;
+        const aborted=new Promise((_,reject)=>{
+            onAbort=()=>{
+                try{throwIfAborted(signal);}
+                catch(error){reject(error);}
+            };
+            if(signal.aborted)onAbort();
+            else signal.addEventListener('abort',onAbort,{once:true});
+        });
+        try{
+            namespace=await Promise.race([importTask,aborted]);
+        }catch(error){
+            void importTask.catch(()=>{});
+            throw error;
+        }finally{
+            signal.removeEventListener('abort',onAbort);
+        }
+    }else{
+        namespace=await importTask;
+    }
     const provider=namespace?.integratedDevelopmentProvider;
     if(!provider||!is.object(provider)
         ||!is.function(provider.describe)
@@ -80,7 +103,7 @@ export async function loadArcaneIntegratedProvider({
         message:'Loading the selected Arcane integrated development provider.'
     });
     const selected=await selectedProvider(arcaneRoot);
-    const provider=await importedProvider(selected.providerPath);
+    const provider=await importedProvider(selected.providerPath,signal);
     throwIfAborted(signal);
     await emit(onEvent,{
         type:'integrated.provider.loaded',

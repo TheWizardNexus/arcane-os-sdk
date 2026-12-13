@@ -130,7 +130,13 @@ function encodeDiagnosticValues(error, options) {
         }
         const descriptors = Object.getOwnPropertyDescriptors(value);
         node.properties = Reflect.ownKeys(descriptors).map(function describeProperty(key) {
-            return {key: encode(key), ...encodeDescriptor(descriptors[key])};
+            const descriptor = descriptors[key];
+            if (key === 'stack' && (value instanceof Error || (typeof Error.isError === 'function' && Error.isError(value)))
+                && typeof descriptor.get === 'function' && descriptor.get.name === ''
+                && Function.prototype.toString.call(descriptor.get) === 'function () { [native code] }') {
+                return {key: encode(key), enumerable: descriptor.enumerable, configurable: descriptor.configurable, writable: true, value: encode(descriptor.get.call(value))};
+            }
+            return {key: encode(key), ...encodeDescriptor(descriptor)};
         });
         const prototype = Object.getPrototypeOf(value);
         const names = prototypeNames(prototype);

@@ -1228,8 +1228,11 @@ async function startOwnedDevServer({
             }
         );
     }
-    function rememberPwaArtifacts(state, artifacts, generatedAt = new Date()) {
+    function rememberPwaArtifacts(state, artifacts, generatedAt = new Date(), {includeInventory = true} = {}) {
         for (const file of artifacts.files) {
+            if (!includeInventory && (file.path === 'arcane-sw.js' || file.path === 'arcane-offline.json')) {
+                continue;
+            }
             const previous = state.metadata.get(file.path);
             const previousTime = previous?.lastModified
                 ? Date.parse(previous.lastModified.toUTCString()) : previous?.ambiguousThrough;
@@ -1290,7 +1293,7 @@ async function startOwnedDevServer({
             }
             await state.inventoryTask;
         }
-        const artifacts = state.artifacts ?? rememberPwaArtifacts(state, developmentPwaArtifacts(selectedRoutes));
+        const artifacts = state.artifacts ?? rememberPwaArtifacts(state, developmentPwaArtifacts(selectedRoutes), new Date(), {includeInventory: false});
         const file = artifacts.files.find(
             function requestedPwaFile(file) {
                 return `/${file.path}` === targetPath;

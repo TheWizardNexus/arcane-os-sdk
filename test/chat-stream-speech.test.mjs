@@ -42,6 +42,8 @@ test(
                 const events = {dispose: function disposeEvents() {}};
                 const sttActivationController = null;
                 const transcriptionEnabled = true;
+                let transcriptionActive = false;
+                let nativeCaptureSession = null;
                 const microphonePermissionStatus = null;
                 const microphonePermissionListener = null;
                 let sttRole = {state: 'unavailable'};

@@ -211,12 +211,12 @@ test('descriptor schema and runtime agree on native icon and capability semantic
             expected:false
         },
         {
-            name:'unsafe vector icon',
+            name:'native vector icon',
             value:descriptor({
                 native:{type:'app',icon:'img/icon.svg',order:100,bundledApps:[]},
                 package:{...descriptor().package,include:['img/icon.svg','index.html','manifest.json','modules']}
             }),
-            expected:false
+            expected:true
         },
         {
             name:'browser null icon',
@@ -232,7 +232,7 @@ test('descriptor schema and runtime agree on native icon and capability semantic
             value:descriptor({
                 security:{connectOrigins:[],frameOrigins:['https://example.com'],mediaOrigins:[]}
             }),
-            expected:false
+            expected:true
         },
         {
             name:'frame origin with embed capability',
@@ -243,11 +243,11 @@ test('descriptor schema and runtime agree on native icon and capability semantic
             expected:true
         },
         {
-            name:'external open and embed conflict',
+            name:'external open and embed together',
             value:descriptor({
                 permissions:{capabilities:['external.open','web.embed'],methods:[]}
             }),
-            expected:false
+            expected:true
         },
         {
             name:'external open alone',
@@ -271,7 +271,7 @@ test('descriptor schema and runtime agree on native icon and capability semantic
                 permissions:{capabilities:['web.embed'],methods:[]},
                 security:{connectOrigins:[],frameOrigins:['https:'],mediaOrigins:[]}
             }),
-            expected:false
+            expected:true
         }
     ];
 

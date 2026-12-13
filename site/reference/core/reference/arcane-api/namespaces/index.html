@@ -16,7 +16,7 @@
     <header class="doc-hero section-shell"><nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../../../">Docs</a><span aria-hidden="true">/</span><a href="../../../../">Reference</a><span aria-hidden="true">/</span><a href="../../../">Core</a><span aria-hidden="true">/</span><a href="../">Focused member guides</a><span aria-hidden="true">/</span><span aria-current="page">Arcane API namespace guides</span></nav><p class="eyebrow">Capability first · transport second</p><h1 id="arcane-api-namespace-guides">Arcane API namespace guides</h1><p class="doc-lead">These namespace guides explain how related Arcane API members work together. The individual method guides provide the exact parameters, resolved values, errors, and focused examples for each call.</p><div class="doc-meta"><span>SDK 0.100.0</span><span>Runtime 0.8.12</span><span>Protocol arcane/1</span></div></header>
     <div class="docs-layout section-shell">
       <aside class="docs-sidebar reference-sidebar" aria-label="Reference navigation"><section><h2>Start here</h2><nav aria-label="Start here reference navigation"><a href="../../../../overview/">Overview</a><a href="../../../../sdk-api/">SDK JavaScript API</a><a href="../../../../cli/">CLI</a><a href="../../../../event-manager/">EventManager</a><a href="../../../../availability-and-normalization/">Availability</a><a href="../../../../protocols/">Protocols</a><a href="../../../../file-browser-output/">Browser folder without a host</a><a href="../../../../behavioral-testing/">Behavioral testing</a></nav></section><section><h2>Runtime</h2><nav aria-label="Runtime reference navigation"><a href="../../../../ai/">Normalized AI</a><a href="../../../../ai/twin-cloud/">TWiN Cloud quick start</a><a href="../../../../ai/browser-wasm/">Browser-WASM AI</a><a href="../../../../ai/browser-decisions/">Browser typed decisions</a><a href="../../../../ai/browser-speech/">Browser speech</a><a href="../../../../websocket-client/">Shared WebSocket clients</a><a href="../../../../runtime-modules/">Modules</a><a href="../../../../runtime-entities/">Entities</a><a href="../../../../runtime-components/">Components</a><a href="../../../../arcane-ollama/">Ollama provider API (advanced)</a></nav></section><section><h2>Core</h2><nav aria-label="Core reference navigation"><a href="../../../">Core map</a><a href="../../../../core-client/">Core browser client</a><a href="../../../../core-runtime/">Native Core runtime</a><a href="../../../../core-development/">Development Core services</a><a href="../../../../core-shared-host/">Shared Core host</a><a href="../../../../native-app-control/">Native app control</a><a href="../../../../codex-app-server/">Codex App Server</a><a href="../../../../mcp-stdio/">MCP STDIO server</a><a href="../../../../local-ai/">Local AI through Core</a><a href="../../../../model-observation/">Existing model observation</a><a href="../../../../document-acquisition/">Native document acquisition</a><a href="../../../../execution-devices/">Physical execution devices</a><a href="../../../../native-decisions/">Native typed decisions</a><a href="../../../../local-image-flux/">FLUX.2 Klein 4B</a><a href="../../../../local-image-sdxl/">SDXL Base 1.0</a><a href="../../../../native-speech/">Native speech service</a><a href="../../../../native-nemotron/">Native Nemotron</a><a href="../../../../native-magpie/">Native Magpie</a><a href="../../../../local-whisper/">Native Whisper</a><a href="../../../../guides/native-whisper-openvino/">Intel NPU Whisper</a><a href="../../../../core-repositories/">Native repository workspaces</a><a href="../../../../core-native-packaging/">Portable Core packaging</a><a href="../../../arcane-api/">Arcane API</a><a href="../../../capabilities/">Capabilities and admission</a><a href="../ai-and-ollama/#arcaneaichat">Arcane.ai.chat()</a><a href="../../../arcane-events/">Events</a><a href="../../../arcane-ai-contracts/">AI contracts</a><a href="../../../arcane-entities/">Entity exports</a><a href="../../../ollama-module/">Ollama internals (advanced)</a><a href="../">Focused member guides</a></nav></section><section><h2>Data</h2><nav aria-label="Data reference navigation"><a href="../../../../inventory/">Machine inventories</a></nav></section></aside>
-      <article class="prose reference-prose" data-reference-source="docs/reference/core/reference/arcane-api/namespaces.md"><details class="reference-toc-compact"><summary>On this page</summary><nav aria-label="On this page"><a href="#arcaneevents">Arcane.events</a><a href="#arcaneterminal">Arcane.terminal</a><a href="#arcaneprotocol">Arcane.protocol</a><a href="#arcaneerror">Arcane.Error</a><a href="#arcaneruntime">Arcane.runtime</a><a href="#arcaneai">Arcane.ai</a><a href="#arcaneenvironment">Arcane.environment</a><a href="#arcanemail">Arcane.mail</a><a href="#arcanespeech">Arcane.speech</a><a href="#arcanelocalai">Arcane.localAI</a><a href="#arcaneollama">Arcane.ollama</a><a href="#arcaneapp">Arcane.app</a><a href="#arcaneapplications">Arcane.applications</a><a href="#arcaneexternal">Arcane.external</a><a href="#arcanerepository">Arcane.repository</a><a href="#arcanecapabilities">Arcane.capabilities</a><a href="#arcaneplatform">Arcane.platform</a><a href="#arcanepermissions">Arcane.permissions</a><a href="#arcaneversion">Arcane.version</a><a href="#arcanemachine">Arcane.machine</a><a href="#arcaneuser">Arcane.user</a><a href="#arcanerequirements">Arcane.requirements</a><a href="#arcaneinstallation">Arcane.installation</a><a href="#arcaneusers">Arcane.users</a><a href="#arcanesystem">Arcane.system</a><a href="#arcanenetwork">Arcane.network</a><a href="#arcanefirewall">Arcane.firewall</a><a href="#arcanefilesystem">Arcane.filesystem</a><a href="#arcanestorage">Arcane.storage</a><a href="#arcanepreferences">Arcane.preferences</a><a href="#arcanewindow">Arcane.window</a><a href="#arcaneappearance">Arcane.appearance</a><a href="#arcanesession">Arcane.session</a><a href="#arcaneprovisioning">Arcane.provisioning</a><a href="#arcanediagnostics">Arcane.diagnostics</a><a href="#arcanedevelopment">Arcane.development</a></nav></details><p>These namespace guides explain how related Arcane API members work together.
+      <article class="prose reference-prose" data-reference-source="docs/reference/core/reference/arcane-api/namespaces.md"><details class="reference-toc-compact"><summary>On this page</summary><nav aria-label="On this page"><a href="#arcaneevents">Arcane.events</a><a href="#arcaneterminal">Arcane.terminal</a><a href="#arcaneprotocol">Arcane.protocol</a><a href="#arcaneerror">Arcane.Error</a><a href="#arcaneruntime">Arcane.runtime</a><a href="#arcaneai">Arcane.ai</a><a href="#arcaneenvironment">Arcane.environment</a><a href="#arcanemail">Arcane.mail</a><a href="#arcanespeech">Arcane.speech</a><a href="#arcanelocalai">Arcane.localAI</a><a href="#arcaneollama">Arcane.ollama</a><a href="#arcaneapp">Arcane.app</a><a href="#arcaneapplications">Arcane.applications</a><a href="#arcaneexternal">Arcane.external</a><a href="#arcanerepository">Arcane.repository</a><a href="#arcanecapabilities">Arcane.capabilities</a><a href="#arcaneplatform">Arcane.platform</a><a href="#arcanepermissions">Arcane.permissions</a><a href="#arcaneversion">Arcane.version</a><a href="#arcanemachine">Arcane.machine</a><a href="#arcaneuser">Arcane.user</a><a href="#arcanerequirements">Arcane.requirements</a><a href="#arcaneinstallation">Arcane.installation</a><a href="#arcaneusers">Arcane.users</a><a href="#arcanesystem">Arcane.system</a><a href="#arcanenetwork">Arcane.network</a><a href="#arcanefirewall">Arcane.firewall</a><a href="#arcanefilesystem">Arcane.filesystem</a><a href="#arcanestorage">Arcane.storage</a><a href="#arcanepreferences">Arcane.preferences</a><a href="#arcanewindow">Arcane.window</a><a href="#arcanenotifications">Arcane.notifications</a><a href="#arcaneappearance">Arcane.appearance</a><a href="#arcanesession">Arcane.session</a><a href="#arcaneprovisioning">Arcane.provisioning</a><a href="#arcanediagnostics">Arcane.diagnostics</a><a href="#arcanedevelopment">Arcane.development</a></nav></details><p>These namespace guides explain how related Arcane API members work together.
 The individual method guides provide the exact parameters, resolved values,
 errors, and focused examples for each call.</p>
 <h2 id="arcaneevents">Arcane.events</h2>
@@ -923,18 +923,47 @@ const canReadPreferences = access.methods.includes(&#39;preferences.list&#39;);
 console.log(&#39;Preference inventory admitted:&#39;, canReadPreferences);
 </code></pre></div>
 <h2 id="arcanewindow">Arcane.window</h2>
-<p>The SDK client exposes <code>Arcane.window.setTheme(presentation, {signal}?)</code> for
-the window hosting the calling document. The optional <code>backgroundColor</code> and
-<code>textColor</code> accept numeric RGBA records or <code>null</code> for platform-default reset.
-The host reports each applied or unsupported field independently. Rendering
-and browser theme changes continue without waiting for this request.</p>
-<p>Shared ThemeBootstrap forwards the app&#39;s computed semantic colors through
-this method when a native host is present. It does not change OS-user
-appearance. See the <a href="../../../../core-client/#current-window-theme">current-window contract</a>
-for complete usage, accepted channel values, cancellation and current adapter
-availability. A facade method alone does not establish host support.</p>
-<h2 id="arcaneappearance">Arcane.appearance</h2>
 <h3 id="overview-30">Overview</h3>
+<p><code>Arcane.window</code> controls host window presentation for the calling document through
+<code>Arcane.window.setTheme(presentation, {signal}?)</code>. The optional <code>backgroundColor</code>
+and <code>textColor</code> fields accept numeric RGBA records or <code>null</code> for a
+platform-default reset, and the host reports each applied or unsupported field
+independently.</p>
+<h3 id="availability-and-behavior">Availability and behavior</h3>
+<p>Shared <code>ThemeBootstrap</code> forwards the app&#39;s computed semantic colors through this
+namespace when a native host is present, without waiting on the request before
+rendering. It does not change OS-user appearance. See the
+<a href="../../../../core-client/#current-window-theme">current-window contract</a> for
+accepted channel values, cancellation, and adapter availability; a facade method
+alone does not establish host support.</p>
+<h3 id="example-30">Example</h3>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">if (typeof globalThis.Arcane?.window?.setTheme === &#39;function&#39;) {
+    const result = await globalThis.Arcane.window.setTheme({
+        backgroundColor: {red: 18, green: 20, blue: 28, alpha: 1},
+        textColor: {red: 244, green: 246, blue: 255, alpha: 1}
+    });
+    console.log(result.supported, result.applied);
+}
+</code></pre></div>
+<h2 id="arcanenotifications">Arcane.notifications</h2>
+<h3 id="overview-31">Overview</h3>
+<p><code>Arcane.notifications</code> manages native app-scoped desktop notifications and their
+retained host-lifetime records through <code>status()</code>, <code>show()</code>, <code>state()</code>, and
+<code>close()</code>.</p>
+<h3 id="lifecycle-and-availability">Lifecycle and availability</h3>
+<p>Subscribe to <code>notifications.state</code> via <code>Arcane.events.on</code> before reading initial
+records with <code>state()</code> and merge updates by <code>revision</code>. Native submission is
+distinct from visual display or human receipt. See the
+<a href="../../../../core-client/#native-desktop-notifications">notification contract</a> for
+complete payload fields, permission semantics, and error codes.</p>
+<h3 id="example-31">Example</h3>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">if (typeof globalThis.Arcane?.notifications?.status === &#39;function&#39;) {
+    const status = await globalThis.Arcane.notifications.status();
+    console.log(status.supported, status.available);
+}
+</code></pre></div>
+<h2 id="arcaneappearance">Arcane.appearance</h2>
+<h3 id="overview-32">Overview</h3>
 <p><code>Arcane.appearance</code> reads and applies the native appearance contract. Host
 appearance changes can also arrive as the future-only <code>appearance.changed</code>
 event; application code should use the returned and event payload fields rather
@@ -943,14 +972,14 @@ than infer theme state from operating-system internals.</p>
 <p>Current-state reads require <code>appearance.read</code>; applying values requires
 <code>appearance.write</code>. The host validates the bounded appearance object. A method
 result or event is presentation state and must never grant authority.</p>
-<h3 id="example-30">Example</h3>
+<h3 id="example-32">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">const access = await globalThis.Arcane.capabilities.list();
 const canReadAppearance = access.methods.includes(&#39;appearance.current&#39;);
 
 console.log(&#39;Native appearance read admitted:&#39;, canReadAppearance);
 </code></pre></div>
 <h2 id="arcanesession">Arcane.session</h2>
-<h3 id="overview-31">Overview</h3>
+<h3 id="overview-33">Overview</h3>
 <p><code>Arcane.session</code> owns the current operating-system session lifecycle. Its logout
 request is not an Arcane-only application exit and can end the user&#39;s host
 session, so it belongs behind a clear, separate confirmation journey.</p>
@@ -958,14 +987,14 @@ session, so it belongs behind a clear, separate confirmation journey.</p>
 <p><code>session.logout</code> requires <code>session.control</code>, the Shell app type, and an
 exclusive mutation boundary. Feature detection is safe; this guide deliberately
 does not invoke logout in its example.</p>
-<h3 id="example-31">Example</h3>
+<h3 id="example-33">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">const access = await globalThis.Arcane.capabilities.list();
 const canRequestLogout = access.methods.includes(&#39;session.logout&#39;);
 
 console.log(&#39;Operating-system logout admitted:&#39;, canRequestLogout);
 </code></pre></div>
 <h2 id="arcaneprovisioning">Arcane.provisioning</h2>
-<h3 id="overview-32">Overview</h3>
+<h3 id="overview-34">Overview</h3>
 <p><code>Arcane.provisioning</code> creates a non-applying plan for one username or an array of
 usernames. Planning separates validation and review from privileged user,
 requirement, and installation mutations.</p>
@@ -973,14 +1002,14 @@ requirement, and installation mutations.</p>
 <p><code>provisioning.plan</code> requires <code>provisioning.manage</code> and the <code>provisioner</code> app
 type. A returned plan is evidence for review, not proof that any account or
 machine change occurred.</p>
-<h3 id="example-32">Example</h3>
+<h3 id="example-34">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">const access = await globalThis.Arcane.capabilities.list();
 const canPlanProvisioning = access.methods.includes(&#39;provisioning.plan&#39;);
 
 console.log(&#39;Provisioning plan admitted:&#39;, canPlanProvisioning);
 </code></pre></div>
 <h2 id="arcanediagnostics">Arcane.diagnostics</h2>
-<h3 id="overview-33">Overview</h3>
+<h3 id="overview-35">Overview</h3>
 <p><code>Arcane.diagnostics</code> reads a bounded recent-error summary and retrieves one
 structured diagnostic by id. Diagnostic ids are opaque correlation values; they
 are not filesystem paths or authorization tokens.</p>
@@ -988,14 +1017,14 @@ are not filesystem paths or authorization tokens.</p>
 <p>Both methods require <code>diagnostics.read</code>. Diagnostic records can contain
 technical context, so applications should minimize display and retention and
 must not assume the capability permits exposing them to another user or service.</p>
-<h3 id="example-33">Example</h3>
+<h3 id="example-35">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">const access = await globalThis.Arcane.capabilities.list();
 const canReadDiagnostics = access.methods.includes(&#39;diagnostics.recent&#39;);
 
 console.log(&#39;Recent diagnostics admitted:&#39;, canReadDiagnostics);
 </code></pre></div>
 <h2 id="arcanedevelopment">Arcane.development</h2>
-<h3 id="overview-34">Overview</h3>
+<h3 id="overview-36">Overview</h3>
 <p><code>Arcane.development</code> supports approved-workspace inspection, bounded source
 context, allowlisted setup tasks, and installation of the supported Node.js
 development runtime. It is a development tool surface, not arbitrary command
@@ -1005,14 +1034,14 @@ execution.</p>
 require <code>development.manage</code> and the <code>developer</code> app id. Setup is exclusive;
 Node installation is additionally privileged. Roots and task ids remain subject
 to native allowlists and path validation.</p>
-<h3 id="example-34">Example</h3>
+<h3 id="example-36">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">const access = await globalThis.Arcane.capabilities.list();
 const canInspectWorkspace = access.methods.includes(&#39;development.inspect&#39;);
 
 console.log(&#39;Development workspace inspection admitted:&#39;, canInspectWorkspace);
 </code></pre></div>
 </article>
-      <aside class="on-this-page reference-toc" aria-label="On this page"><p>On this page</p><nav aria-label="On this page"><a href="#arcaneevents">Arcane.events</a><a href="#arcaneterminal">Arcane.terminal</a><a href="#arcaneprotocol">Arcane.protocol</a><a href="#arcaneerror">Arcane.Error</a><a href="#arcaneruntime">Arcane.runtime</a><a href="#arcaneai">Arcane.ai</a><a href="#arcaneenvironment">Arcane.environment</a><a href="#arcanemail">Arcane.mail</a><a href="#arcanespeech">Arcane.speech</a><a href="#arcanelocalai">Arcane.localAI</a><a href="#arcaneollama">Arcane.ollama</a><a href="#arcaneapp">Arcane.app</a><a href="#arcaneapplications">Arcane.applications</a><a href="#arcaneexternal">Arcane.external</a><a href="#arcanerepository">Arcane.repository</a><a href="#arcanecapabilities">Arcane.capabilities</a><a href="#arcaneplatform">Arcane.platform</a><a href="#arcanepermissions">Arcane.permissions</a><a href="#arcaneversion">Arcane.version</a><a href="#arcanemachine">Arcane.machine</a><a href="#arcaneuser">Arcane.user</a><a href="#arcanerequirements">Arcane.requirements</a><a href="#arcaneinstallation">Arcane.installation</a><a href="#arcaneusers">Arcane.users</a><a href="#arcanesystem">Arcane.system</a><a href="#arcanenetwork">Arcane.network</a><a href="#arcanefirewall">Arcane.firewall</a><a href="#arcanefilesystem">Arcane.filesystem</a><a href="#arcanestorage">Arcane.storage</a><a href="#arcanepreferences">Arcane.preferences</a><a href="#arcanewindow">Arcane.window</a><a href="#arcaneappearance">Arcane.appearance</a><a href="#arcanesession">Arcane.session</a><a href="#arcaneprovisioning">Arcane.provisioning</a><a href="#arcanediagnostics">Arcane.diagnostics</a><a href="#arcanedevelopment">Arcane.development</a></nav></aside>
+      <aside class="on-this-page reference-toc" aria-label="On this page"><p>On this page</p><nav aria-label="On this page"><a href="#arcaneevents">Arcane.events</a><a href="#arcaneterminal">Arcane.terminal</a><a href="#arcaneprotocol">Arcane.protocol</a><a href="#arcaneerror">Arcane.Error</a><a href="#arcaneruntime">Arcane.runtime</a><a href="#arcaneai">Arcane.ai</a><a href="#arcaneenvironment">Arcane.environment</a><a href="#arcanemail">Arcane.mail</a><a href="#arcanespeech">Arcane.speech</a><a href="#arcanelocalai">Arcane.localAI</a><a href="#arcaneollama">Arcane.ollama</a><a href="#arcaneapp">Arcane.app</a><a href="#arcaneapplications">Arcane.applications</a><a href="#arcaneexternal">Arcane.external</a><a href="#arcanerepository">Arcane.repository</a><a href="#arcanecapabilities">Arcane.capabilities</a><a href="#arcaneplatform">Arcane.platform</a><a href="#arcanepermissions">Arcane.permissions</a><a href="#arcaneversion">Arcane.version</a><a href="#arcanemachine">Arcane.machine</a><a href="#arcaneuser">Arcane.user</a><a href="#arcanerequirements">Arcane.requirements</a><a href="#arcaneinstallation">Arcane.installation</a><a href="#arcaneusers">Arcane.users</a><a href="#arcanesystem">Arcane.system</a><a href="#arcanenetwork">Arcane.network</a><a href="#arcanefirewall">Arcane.firewall</a><a href="#arcanefilesystem">Arcane.filesystem</a><a href="#arcanestorage">Arcane.storage</a><a href="#arcanepreferences">Arcane.preferences</a><a href="#arcanewindow">Arcane.window</a><a href="#arcanenotifications">Arcane.notifications</a><a href="#arcaneappearance">Arcane.appearance</a><a href="#arcanesession">Arcane.session</a><a href="#arcaneprovisioning">Arcane.provisioning</a><a href="#arcanediagnostics">Arcane.diagnostics</a><a href="#arcanedevelopment">Arcane.development</a></nav></aside>
     </div>
   </main>
   <footer class="site-footer section-shell"><a class="brand footer-brand" href="../../../../../" aria-label="Arcane OS SDK documentation home"><img src="../../../../../assets/arcane-sigil-512.png" alt="" width="40" height="40"><span><strong>Arcane OS SDK</strong><small>The Wizard Nexus</small></span></a><p>Reference describes SDK 0.100.0, Core reference 0.8.12, and protocol arcane/1. Check npm for the current registry channel.</p><nav aria-label="Footer navigation"><a href="../../../../../architecture/">Architecture</a><a href="../../../../../compatibility/">Compatibility</a><span>AGPL-3.0-only · commercial terms available</span></nav></footer>

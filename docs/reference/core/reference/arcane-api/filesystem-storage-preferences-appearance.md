@@ -608,3 +608,115 @@ document.querySelector('#use-dark-appearance')?.addEventListener(
     }
 );
 ```
+
+## Arcane.window.setTheme()
+
+### Overview
+
+Applies supported `backgroundColor` and `textColor` values to the native host
+window hosting the calling document, preserving any omitted field.
+
+### Options and result
+
+Pass `{backgroundColor?, textColor?}` where each supplied color is either a
+numeric `{red, green, blue, alpha}` record or `null` to reset to the platform
+default, with optional `{signal}` for request cancellation. Resolves to
+`{platform, supported, applied, unsupported}` without mutating OS-user
+appearance.
+
+### Example
+
+```js
+const result = await Arcane.window.setTheme({
+    backgroundColor: {red: 24, green: 27, blue: 38, alpha: 1},
+    textColor: {red: 244, green: 246, blue: 255, alpha: 1}
+});
+console.log(result.applied, result.unsupported);
+```
+
+## Arcane.notifications.status()
+
+### Overview
+
+Reports native desktop notification support and current host permission state
+without mutating preferences or prompting the user.
+
+### Options and result
+
+Accepts standard `{signal, timeoutMs, onRequest}` request options and resolves
+to `{supported, available, permissionDisabled, reason?, error?}`. An unavailable
+Core namespace is normalized while retaining its complete original error.
+
+### Example
+
+```js
+const status = await Arcane.notifications.status();
+if (status.supported && status.available) {
+    console.log('Native notifications available.');
+}
+```
+
+## Arcane.notifications.show()
+
+### Overview
+
+Submits a native app-scoped desktop notification with exact `id`, `title`,
+`body`, and opaque JSON-compatible `data`.
+
+### Contract and errors
+
+Accepts `(request, options?)` where `request` is `{id, title, body, data}` and
+`options` carries standard request options. Resolves to a retained
+`NotificationRecord`. Native submission is distinct from visual display or human
+receipt; reusing an existing `id` rejects with the retained record.
+
+### Example
+
+```js
+const record = await Arcane.notifications.show({
+    id: 'sync-complete-1',
+    title: 'Sync complete',
+    body: 'All local records are up to date.',
+    data: {view: 'inbox'}
+});
+console.log(record.state, record.revision);
+```
+
+## Arcane.notifications.state()
+
+### Overview
+
+Returns complete retained `NotificationRecord` entries for the current host
+lifetime, optionally filtered by `id`.
+
+### Synchronization contract
+
+Pass an optional `{id?}` selection (default `{}`) and standard request options.
+Resolves to `{revision, notifications}`. Subscribe to `notifications.state`
+events first and merge snapshots by `revision` to avoid missing transitions.
+
+### Example
+
+```js
+const snapshot = await Arcane.notifications.state();
+console.log(snapshot.revision, snapshot.notifications.length);
+```
+
+## Arcane.notifications.close()
+
+### Overview
+
+Removes an active app-owned native desktop notification by `id` while retaining
+its terminal record for the host lifetime.
+
+### Contract and behavior
+
+Pass `{id}` and optional standard request options. Resolves to the updated
+`NotificationRecord` without implicitly resending or replacing the notice.
+
+### Example
+
+```js
+const closed = await Arcane.notifications.close({id: 'sync-complete-1'});
+console.log(closed.state);
+```

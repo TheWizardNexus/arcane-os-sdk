@@ -3,7 +3,7 @@ import {mkdtemp,mkdir,rm,writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import test from 'node:test';
+import test from '../src/testing.mjs';
 import {
     ARCANE_NATIVE_PROVIDER_PATHS,
     loadArcaneNativeProvider

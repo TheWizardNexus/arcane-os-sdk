@@ -392,7 +392,8 @@ for (const moduleFormat of ['import-map', 'native']) {
                     else assert.equal(content.toString('utf8'), file.endsWith('LICENSE') ? licenseContent : moduleContent);
                     assert.ok(release.files.includes(relative), relative);
                     assert.ok(release.manifest.files.includes(relative), relative);
-                    if (offline) assert.ok(offline.assets.includes(`./${relative}`), relative);
+                    const encodedRelative = relative.split('/').map(encodeURIComponent).join('/');
+                    if (offline) assert.ok(offline.assets.includes(`./${encodedRelative}`), relative);
                 }
                 assert.equal(events[0].type, 'workspace.decisions.started');
                 assert.deepEqual(events.map(function completedFiles(event) { return event.completed; }), [0, 1, 2, 3, 4, 5]);

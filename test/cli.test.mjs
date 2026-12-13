@@ -662,8 +662,8 @@ test('CLI machine events preserve long user command text within the public schem
     const result=await runCli([command,'--output','ndjson']);
     assert.equal(result.code,1);
     const events=parseNdjson(result.stdout);
-    assert.equal(events[0].command,command);
-    assert.equal(events.at(-1).command,command);
+    assert.equal(events[0].command,'unknown');
+    assert.equal(events.at(-1).command,'unknown');
     assert.equal(events.at(-1).data.error.code,'ARCANE_USAGE');
 });
 

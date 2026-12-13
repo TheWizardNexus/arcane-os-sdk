@@ -16,7 +16,7 @@
     <header class="doc-hero section-shell"><nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../">Docs</a><span aria-hidden="true">/</span><a href="../">Reference</a><span aria-hidden="true">/</span><span aria-current="page">EventManager and time-travel diagnostics</span></nav><p class="eyebrow">Capability first · transport second</p><h1 id="eventmanager-and-time-travel-diagnostics">EventManager and time-travel diagnostics</h1><p class="doc-lead">arcaneEvents gives Arcane SDK publishers one canonical synchronous event authority per JavaScript realm. EventManager remains the constructor for an isolated strict pub/sub bus and optional complete diagnostic timeline. Use source handles for SDK semantic events; use isolated managers for local diagnostics, DOM capture, export, and review.</p><div class="doc-meta"><span>SDK 0.100.0</span><span>Runtime 0.8.12</span><span>Protocol arcane/1</span></div></header>
     <div class="docs-layout section-shell">
       <aside class="docs-sidebar reference-sidebar" aria-label="Reference navigation"><section><h2>Start here</h2><nav aria-label="Start here reference navigation"><a href="../overview/">Overview</a><a href="../sdk-api/">SDK JavaScript API</a><a href="../cli/">CLI</a><a href="./" aria-current="page">EventManager</a><a href="../availability-and-normalization/">Availability</a><a href="../protocols/">Protocols</a><a href="../file-browser-output/">Browser folder without a host</a><a href="../behavioral-testing/">Behavioral testing</a></nav></section><section><h2>Runtime</h2><nav aria-label="Runtime reference navigation"><a href="../ai/">Normalized AI</a><a href="../ai/twin-cloud/">TWiN Cloud quick start</a><a href="../ai/browser-wasm/">Browser-WASM AI</a><a href="../ai/browser-decisions/">Browser typed decisions</a><a href="../ai/browser-speech/">Browser speech</a><a href="../websocket-client/">Shared WebSocket clients</a><a href="../runtime-modules/">Modules</a><a href="../runtime-entities/">Entities</a><a href="../runtime-components/">Components</a><a href="../arcane-ollama/">Ollama provider API (advanced)</a></nav></section><section><h2>Core</h2><nav aria-label="Core reference navigation"><a href="../core/">Core map</a><a href="../core-client/">Core browser client</a><a href="../core-runtime/">Native Core runtime</a><a href="../core-development/">Development Core services</a><a href="../core-shared-host/">Shared Core host</a><a href="../native-app-control/">Native app control</a><a href="../codex-app-server/">Codex App Server</a><a href="../mcp-stdio/">MCP STDIO server</a><a href="../local-ai/">Local AI through Core</a><a href="../model-observation/">Existing model observation</a><a href="../document-acquisition/">Native document acquisition</a><a href="../execution-devices/">Physical execution devices</a><a href="../native-decisions/">Native typed decisions</a><a href="../local-image-flux/">FLUX.2 Klein 4B</a><a href="../local-image-sdxl/">SDXL Base 1.0</a><a href="../native-speech/">Native speech service</a><a href="../native-nemotron/">Native Nemotron</a><a href="../native-magpie/">Native Magpie</a><a href="../local-whisper/">Native Whisper</a><a href="../guides/native-whisper-openvino/">Intel NPU Whisper</a><a href="../core-repositories/">Native repository workspaces</a><a href="../core-native-packaging/">Portable Core packaging</a><a href="../core/arcane-api/">Arcane API</a><a href="../core/capabilities/">Capabilities and admission</a><a href="../core/reference/arcane-api/ai-and-ollama/#arcaneaichat">Arcane.ai.chat()</a><a href="../core/arcane-events/">Events</a><a href="../core/arcane-ai-contracts/">AI contracts</a><a href="../core/arcane-entities/">Entity exports</a><a href="../core/ollama-module/">Ollama internals (advanced)</a><a href="../core/reference/arcane-api/">Focused member guides</a></nav></section><section><h2>Data</h2><nav aria-label="Data reference navigation"><a href="../inventory/">Machine inventories</a></nav></section></aside>
-      <article class="prose reference-prose" data-reference-source="docs/reference/event-manager.md"><details class="reference-toc-compact"><summary>On this page</summary><nav aria-label="On this page"><a href="#quick-start">Quick start</a><a href="#availability-and-normalization">Availability and normalization</a><a href="#export-summary">Export summary</a><a href="#eventmanager">EventManager</a><a href="#createeventmanager">createEventManager()</a><a href="#arcaneevents">arcaneEvents</a><a href="#createarcaneeventsource">createArcaneEventSource()</a><a href="#projectarcanedomevent">projectArcaneDOMEvent()</a><a href="#isarcaneeventoccurrence">isArcaneEventOccurrence()</a><a href="#arcaneeventauthoritybrand">ARCANEEVENTAUTHORITYBRAND</a><a href="#arcaneeventauthoritykind">ARCANEEVENTAUTHORITYKIND</a><a href="#arcaneeventauthorityprotocol">ARCANEEVENTAUTHORITYPROTOCOL</a><a href="#arcaneeventerrorcodes">ARCANEEVENTERRORCODES</a><a href="#arcaneeventlistenererrorevent">ARCANEEVENTLISTENERERROREVENT</a><a href="#arcaneeventoccurrenceprotocol">ARCANEEVENTOCCURRENCEPROTOCOL</a><a href="#arcaneeventsourcedisposedevent">ARCANEEVENTSOURCEDISPOSEDEVENT</a><a href="#arcaneeventsourcekind">ARCANEEVENTSOURCEKIND</a><a href="#arcaneeventsourceprotocol">ARCANEEVENTSOURCEPROTOCOL</a><a href="#parseeventstack">parseEventStack()</a><a href="#createdominstrumentation">createDOMInstrumentation()</a><a href="#domselector">domSelector()</a><a href="#describedomtarget">describeDOMTarget()</a><a href="#defaultdomeventtypes">DEFAULTDOMEVENTTYPES</a><a href="#arcaneeventstackprotocol">ARCANEEVENTSTACKPROTOCOL</a><a href="#timetravelseekevent">TIMETRAVELSEEKEVENT</a><a href="#playbackstartedevent">PLAYBACKSTARTEDEVENT</a><a href="#playbackrecordevent">PLAYBACKRECORDEVENT</a><a href="#playbackcompletedevent">PLAYBACKCOMPLETEDEVENT</a><a href="#playbackcancelledevent">PLAYBACKCANCELLEDEVENT</a><a href="#playbackfailedevent">PLAYBACKFAILEDEVENT</a><a href="#dominteractionevent">DOMINTERACTIONEVENT</a><a href="#dommutationevent">DOMMUTATIONEVENT</a><a href="#domobservationstartedevent">DOMOBSERVATIONSTARTEDEVENT</a><a href="#domobservationstoppedevent">DOMOBSERVATIONSTOPPEDEVENT</a><a href="#event-stack-document-and-record-shapes">Event-stack document and record shapes</a><a href="#errors-and-recovery">Errors and recovery</a><a href="#behavioral-tests">Behavioral tests</a></nav></details><p><code>arcaneEvents</code> gives Arcane SDK publishers one canonical synchronous event
+      <article class="prose reference-prose" data-reference-source="docs/reference/event-manager.md"><details class="reference-toc-compact"><summary>On this page</summary><nav aria-label="On this page"><a href="#quick-start">Quick start</a><a href="#availability-and-normalization">Availability and normalization</a><a href="#export-summary">Export summary</a><a href="#eventmanager">EventManager</a><a href="#createeventmanager">createEventManager()</a><a href="#arcaneevents">arcaneEvents</a><a href="#createarcaneeventsource">createArcaneEventSource()</a><a href="#projectarcanedomevent">projectArcaneDOMEvent()</a><a href="#isarcaneeventoccurrence">isArcaneEventOccurrence()</a><a href="#arcane_event_authority_brand">ARCANE_EVENT_AUTHORITY_BRAND</a><a href="#arcane_event_authority_kind">ARCANE_EVENT_AUTHORITY_KIND</a><a href="#arcane_event_authority_protocol">ARCANE_EVENT_AUTHORITY_PROTOCOL</a><a href="#arcane_event_error_codes">ARCANE_EVENT_ERROR_CODES</a><a href="#arcane_event_listener_error_event">ARCANE_EVENT_LISTENER_ERROR_EVENT</a><a href="#arcane_event_occurrence_protocol">ARCANE_EVENT_OCCURRENCE_PROTOCOL</a><a href="#arcane_event_source_disposed_event">ARCANE_EVENT_SOURCE_DISPOSED_EVENT</a><a href="#arcane_event_source_kind">ARCANE_EVENT_SOURCE_KIND</a><a href="#arcane_event_source_protocol">ARCANE_EVENT_SOURCE_PROTOCOL</a><a href="#parseeventstack">parseEventStack()</a><a href="#createdominstrumentation">createDOMInstrumentation()</a><a href="#domselector">domSelector()</a><a href="#describedomtarget">describeDOMTarget()</a><a href="#default_dom_event_types">DEFAULT_DOM_EVENT_TYPES</a><a href="#arcane_event_stack_protocol">ARCANE_EVENT_STACK_PROTOCOL</a><a href="#time_travel_seek_event">TIME_TRAVEL_SEEK_EVENT</a><a href="#playback_started_event">PLAYBACK_STARTED_EVENT</a><a href="#playback_record_event">PLAYBACK_RECORD_EVENT</a><a href="#playback_completed_event">PLAYBACK_COMPLETED_EVENT</a><a href="#playback_cancelled_event">PLAYBACK_CANCELLED_EVENT</a><a href="#playback_failed_event">PLAYBACK_FAILED_EVENT</a><a href="#dom_interaction_event">DOM_INTERACTION_EVENT</a><a href="#dom_mutation_event">DOM_MUTATION_EVENT</a><a href="#dom_observation_started_event">DOM_OBSERVATION_STARTED_EVENT</a><a href="#dom_observation_stopped_event">DOM_OBSERVATION_STOPPED_EVENT</a><a href="#event-stack-document-and-record-shapes">Event-stack document and record shapes</a><a href="#errors-and-recovery">Errors and recovery</a><a href="#behavioral-tests">Behavioral tests</a></nav></details><p><code>arcaneEvents</code> gives Arcane SDK publishers one canonical synchronous event
 authority per JavaScript realm. <code>EventManager</code> remains the constructor for an
 isolated strict pub/sub bus and optional complete diagnostic timeline. Use source
 handles for SDK semantic events; use isolated managers for local diagnostics,
@@ -407,7 +407,7 @@ immediately when recording is enabled. Returns the controller.</p>
 <p>Clears history, sequence, cursor, and active-dispatch state. By default it creates a new
 session identifier; pass <code>newSession:false</code> to retain the existing identifier.
 History cannot be cleared during synchronous dispatch or playback.</p>
-<h4 id="geteventstackfromsequence1-tosequencenumbermaxsafeinteger-typenull"><code>getEventStack({fromSequence=1, toSequence=Number.MAX_SAFE_INTEGER, type=null}={})</code></h4>
+<h4 id="geteventstackfromsequence1-tosequencenumbermax_safe_integer-typenull"><code>getEventStack({fromSequence=1, toSequence=Number.MAX_SAFE_INTEGER, type=null}={})</code></h4>
 <p>Returns a new mutable array of current record objects within the inclusive sequence range, optionally
 restricted to one exact event type.</p>
 <h4 id="exportstackspace2"><code>exportStack({space=2}={})</code></h4>
@@ -579,7 +579,7 @@ EventTarget-shaped view whose <code>detail</code> is the locally held source det
 cancellation state is shared with the occurrence. Function listeners also
 receive that owner as <code>this</code>. The public
 occurrence contains:</p>
-<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">const result = {
+<div class="code-block reference-code"><div class="code-bar"><span>Code</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-text">{
     protocol:&#39;arcane-event-occurrence/1&#39;,
     occurrenceId:&#39;arcane-event-&lt;base36&gt;&#39;,
     type,
@@ -590,7 +590,7 @@ occurrence contains:</p>
     cancelable,
     get defaultPrevented(),
     preventDefault()
-};
+}
 </code></pre></div>
 <p>The mutable result is <code>{occurrence,accepted:!occurrence.defaultPrevented}</code>.
 Cancellation does not roll back domain work automatically. All active listeners
@@ -700,7 +700,7 @@ is synchronous and identity-based, with no parsing, cloning, or transport.</p>
 
 console.log(isArcaneEventOccurrence(publication.occurrence));
 </code></pre></div>
-<h2 id="arcaneeventauthoritybrand"><code>ARCANE_EVENT_AUTHORITY_BRAND</code></h2>
+<h2 id="arcane_event_authority_brand"><code>ARCANE_EVENT_AUTHORITY_BRAND</code></h2>
 <h3 id="overview-6">Overview</h3>
 <p>Global registry symbol used as a protocol marker on a created authority.</p>
 <h3 id="value-and-import">Value and import</h3>
@@ -715,7 +715,7 @@ marker, not transport or authenticity.</p>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {ARCANE_EVENT_AUTHORITY_BRAND,arcaneEvents} from &#39;arcane-os/event-manager&#39;;
 console.log(arcaneEvents[ARCANE_EVENT_AUTHORITY_BRAND]);
 </code></pre></div>
-<h2 id="arcaneeventauthoritykind"><code>ARCANE_EVENT_AUTHORITY_KIND</code></h2>
+<h2 id="arcane_event_authority_kind"><code>ARCANE_EVENT_AUTHORITY_KIND</code></h2>
 <h3 id="overview-7">Overview</h3>
 <p>Stable kind discriminator for the authority descriptor.</p>
 <h3 id="value-and-import-1">Value and import</h3>
@@ -728,7 +728,7 @@ console.log(arcaneEvents[ARCANE_EVENT_AUTHORITY_BRAND]);
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {ARCANE_EVENT_AUTHORITY_KIND,arcaneEvents} from &#39;arcane-os/event-manager&#39;;
 console.log(arcaneEvents.descriptor.kind===ARCANE_EVENT_AUTHORITY_KIND);
 </code></pre></div>
-<h2 id="arcaneeventauthorityprotocol"><code>ARCANE_EVENT_AUTHORITY_PROTOCOL</code></h2>
+<h2 id="arcane_event_authority_protocol"><code>ARCANE_EVENT_AUTHORITY_PROTOCOL</code></h2>
 <h3 id="overview-8">Overview</h3>
 <p>Stable protocol discriminator for compatible per-realm authorities.</p>
 <h3 id="value-and-import-2">Value and import</h3>
@@ -744,7 +744,7 @@ can be defined; otherwise installation fails with
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {ARCANE_EVENT_AUTHORITY_PROTOCOL,arcaneEvents} from &#39;arcane-os/event-manager&#39;;
 console.log(arcaneEvents.protocol===ARCANE_EVENT_AUTHORITY_PROTOCOL);
 </code></pre></div>
-<h2 id="arcaneeventerrorcodes"><code>ARCANE_EVENT_ERROR_CODES</code></h2>
+<h2 id="arcane_event_error_codes"><code>ARCANE_EVENT_ERROR_CODES</code></h2>
 <h3 id="overview-9">Overview</h3>
 <p>Mutable registry of event-authority failure-code names.</p>
 <h3 id="value-and-import-3">Value and import</h3>
@@ -759,7 +759,7 @@ registration surface. Every current key maps to its identical string value.</p>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {ARCANE_EVENT_ERROR_CODES} from &#39;arcane-os/event-manager&#39;;
 console.log(ARCANE_EVENT_ERROR_CODES.ARCANE_EVENT_SOURCE_DISPOSED);
 </code></pre></div>
-<h2 id="arcaneeventlistenererrorevent"><code>ARCANE_EVENT_LISTENER_ERROR_EVENT</code></h2>
+<h2 id="arcane_event_listener_error_event"><code>ARCANE_EVENT_LISTENER_ERROR_EVENT</code></h2>
 <h3 id="overview-10">Overview</h3>
 <p>Canonical observational event emitted when an event listener throws.</p>
 <h3 id="value-and-import-4">Value and import</h3>
@@ -776,7 +776,7 @@ synchronous and nonrecursive.</p>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {ARCANE_EVENT_LISTENER_ERROR_EVENT,arcaneEvents} from &#39;arcane-os/event-manager&#39;;
 const unsubscribe=arcaneEvents.subscribe(ARCANE_EVENT_LISTENER_ERROR_EVENT,console.log);
 </code></pre></div>
-<h2 id="arcaneeventoccurrenceprotocol"><code>ARCANE_EVENT_OCCURRENCE_PROTOCOL</code></h2>
+<h2 id="arcane_event_occurrence_protocol"><code>ARCANE_EVENT_OCCURRENCE_PROTOCOL</code></h2>
 <h3 id="overview-11">Overview</h3>
 <p>Stable protocol discriminator for canonical occurrences.</p>
 <h3 id="value-and-import-5">Value and import</h3>
@@ -790,7 +790,7 @@ with complete normalized public detail and synchronous cancellation state.</p>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {ARCANE_EVENT_OCCURRENCE_PROTOCOL} from &#39;arcane-os/event-manager&#39;;
 console.log(publication.occurrence.protocol===ARCANE_EVENT_OCCURRENCE_PROTOCOL);
 </code></pre></div>
-<h2 id="arcaneeventsourcedisposedevent"><code>ARCANE_EVENT_SOURCE_DISPOSED_EVENT</code></h2>
+<h2 id="arcane_event_source_disposed_event"><code>ARCANE_EVENT_SOURCE_DISPOSED_EVENT</code></h2>
 <h3 id="overview-12">Overview</h3>
 <p>Final noncancelable occurrence published during a source&#39;s first disposal.</p>
 <h3 id="value-and-import-6">Value and import</h3>
@@ -806,7 +806,7 @@ reentrant or later disposal publishes nothing and returns <code>false</code>.</p
 source.once(ARCANE_EVENT_SOURCE_DISPOSED_EVENT,console.log);
 source.dispose();
 </code></pre></div>
-<h2 id="arcaneeventsourcekind"><code>ARCANE_EVENT_SOURCE_KIND</code></h2>
+<h2 id="arcane_event_source_kind"><code>ARCANE_EVENT_SOURCE_KIND</code></h2>
 <h3 id="overview-13">Overview</h3>
 <p>Stable kind discriminator for source descriptors.</p>
 <h3 id="value-and-import-7">Value and import</h3>
@@ -819,7 +819,7 @@ source.dispose();
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {ARCANE_EVENT_SOURCE_KIND} from &#39;arcane-os/event-manager&#39;;
 console.log(source.descriptor.kind===ARCANE_EVENT_SOURCE_KIND);
 </code></pre></div>
-<h2 id="arcaneeventsourceprotocol"><code>ARCANE_EVENT_SOURCE_PROTOCOL</code></h2>
+<h2 id="arcane_event_source_protocol"><code>ARCANE_EVENT_SOURCE_PROTOCOL</code></h2>
 <h3 id="overview-14">Overview</h3>
 <p>Stable protocol discriminator for source handles and descriptors.</p>
 <h3 id="value-and-import-8">Value and import</h3>
@@ -931,7 +931,7 @@ include their complete text content.</p>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {describeDOMTarget} from &#39;arcane-os/event-manager&#39;;
 console.info(describeDOMTarget(document.activeElement,document));
 </code></pre></div>
-<h2 id="defaultdomeventtypes"><code>DEFAULT_DOM_EVENT_TYPES</code></h2>
+<h2 id="default_dom_event_types"><code>DEFAULT_DOM_EVENT_TYPES</code></h2>
 <h3 id="overview-19">Overview</h3>
 <p>A mutable array of 44 keyboard, composition, pointer, mouse, touch, form, focus,
 clipboard, drag, selection, scroll, and wheel event names used by default DOM
@@ -945,7 +945,7 @@ instrumentation.</p>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {DEFAULT_DOM_EVENT_TYPES} from &#39;arcane-os/event-manager&#39;;
 const eventTypes=DEFAULT_DOM_EVENT_TYPES.filter(type=&gt;type!==&#39;pointermove&#39;);
 </code></pre></div>
-<h2 id="arcaneeventstackprotocol"><code>ARCANE_EVENT_STACK_PROTOCOL</code></h2>
+<h2 id="arcane_event_stack_protocol"><code>ARCANE_EVENT_STACK_PROTOCOL</code></h2>
 <h3 id="overview-20">Overview</h3>
 <p>Identifies the versioned event-stack JSON contract.</p>
 <h3 id="value-2">Value</h3>
@@ -956,7 +956,7 @@ const eventTypes=DEFAULT_DOM_EVENT_TYPES.filter(type=&gt;type!==&#39;pointermove
 <h3 id="example-20">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">if(document.protocol!==ARCANE_EVENT_STACK_PROTOCOL)throw new Error(&#39;Unsupported stack&#39;);
 </code></pre></div>
-<h2 id="timetravelseekevent"><code>TIME_TRAVEL_SEEK_EVENT</code></h2>
+<h2 id="time_travel_seek_event"><code>TIME_TRAVEL_SEEK_EVENT</code></h2>
 <h3 id="overview-21">Overview</h3>
 <p>Names the cursor event. Its payload is <code>{sessionId,sequence,record}</code>. The event is
 delivered synchronously but is not added to the diagnostic history.</p>
@@ -969,7 +969,7 @@ delivered synchronously but is not added to the diagnostic history.</p>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">events.on(TIME_TRAVEL_SEEK_EVENT,({sequence})=&gt;timeline.select(sequence));
 events.seek(0);
 </code></pre></div>
-<h2 id="playbackstartedevent"><code>PLAYBACK_STARTED_EVENT</code></h2>
+<h2 id="playback_started_event"><code>PLAYBACK_STARTED_EVENT</code></h2>
 <h3 id="overview-22">Overview</h3>
 <p>Names the lifecycle event emitted with
 <code>{sessionId,count,fromSequence,toSequence,speed,mode}</code> before playback delivery.</p>
@@ -981,7 +981,7 @@ events.seek(0);
 <h3 id="example-22">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">events.on(PLAYBACK_STARTED_EVENT,({count})=&gt;console.info(`Reviewing ${count}`));
 </code></pre></div>
-<h2 id="playbackrecordevent"><code>PLAYBACK_RECORD_EVENT</code></h2>
+<h2 id="playback_record_event"><code>PLAYBACK_RECORD_EVENT</code></h2>
 <h3 id="overview-23">Overview</h3>
 <p>Names the per-record event used by <code>mode:&#39;review&#39;</code> playback. Its only payload is
 the mutable normalized record.</p>
@@ -994,7 +994,7 @@ the mutable normalized record.</p>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">events.on(PLAYBACK_RECORD_EVENT,record=&gt;timeline.append(record));
 await events.playback({mode:&#39;review&#39;});
 </code></pre></div>
-<h2 id="playbackcompletedevent"><code>PLAYBACK_COMPLETED_EVENT</code></h2>
+<h2 id="playback_completed_event"><code>PLAYBACK_COMPLETED_EVENT</code></h2>
 <h3 id="overview-24">Overview</h3>
 <p>Names the successful terminal event. Payload:
 <code>{sessionId,delivered,cursor,completed:true}</code>.</p>
@@ -1006,7 +1006,7 @@ await events.playback({mode:&#39;review&#39;});
 <h3 id="example-24">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">events.once(PLAYBACK_COMPLETED_EVENT,result=&gt;console.info(result.delivered));
 </code></pre></div>
-<h2 id="playbackcancelledevent"><code>PLAYBACK_CANCELLED_EVENT</code></h2>
+<h2 id="playback_cancelled_event"><code>PLAYBACK_CANCELLED_EVENT</code></h2>
 <h3 id="overview-25">Overview</h3>
 <p>Names the cancelled terminal event. Payload:
 <code>{sessionId,delivered,cursor,completed:false,error}</code>. Playback still rejects with
@@ -1020,7 +1020,7 @@ the original cancellation reason.</p>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">events.once(PLAYBACK_CANCELLED_EVENT,({delivered})=&gt;console.info(delivered));
 controller.abort(&#39;review closed&#39;);
 </code></pre></div>
-<h2 id="playbackfailedevent"><code>PLAYBACK_FAILED_EVENT</code></h2>
+<h2 id="playback_failed_event"><code>PLAYBACK_FAILED_EVENT</code></h2>
 <h3 id="overview-26">Overview</h3>
 <p>Names the failed terminal event. It uses the same failed result shape as
 cancelled playback, and the original failure rejects <code>playback()</code>.</p>
@@ -1032,7 +1032,7 @@ cancelled playback, and the original failure rejects <code>playback()</code>.</p
 <h3 id="example-26">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">events.once(PLAYBACK_FAILED_EVENT,({error})=&gt;console.error(error.message));
 </code></pre></div>
-<h2 id="dominteractionevent"><code>DOM_INTERACTION_EVENT</code></h2>
+<h2 id="dom_interaction_event"><code>DOM_INTERACTION_EVENT</code></h2>
 <h3 id="overview-27">Overview</h3>
 <p>Identifies captured DOM interactions. Payload includes the DOM event type,
 normalized target and composed path, event flags, readable event details, and a
@@ -1045,7 +1045,7 @@ captured target value when one is available.</p>
 <h3 id="example-27">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">const clicks=events.getEventStack({type:DOM_INTERACTION_EVENT});
 </code></pre></div>
-<h2 id="dommutationevent"><code>DOM_MUTATION_EVENT</code></h2>
+<h2 id="dom_mutation_event"><code>DOM_MUTATION_EVENT</code></h2>
 <h3 id="overview-28">Overview</h3>
 <p>Identifies normalized attribute, character-data, and child-list mutations. A
 mutation captured immediately after an interaction may carry that interaction&#39;s
@@ -1060,7 +1060,7 @@ record id as its causation id.</p>
     console.info(record.payload[0].mutationType);
 }
 </code></pre></div>
-<h2 id="domobservationstartedevent"><code>DOM_OBSERVATION_STARTED_EVENT</code></h2>
+<h2 id="dom_observation_started_event"><code>DOM_OBSERVATION_STARTED_EVENT</code></h2>
 <h3 id="overview-29">Overview</h3>
 <p>Identifies successful DOM capture startup. Payload is
 <code>{root,eventTypes,captureMutations,observeOpenShadowRoots}</code>.</p>
@@ -1072,7 +1072,7 @@ record id as its causation id.</p>
 <h3 id="example-29">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">events.once(DOM_OBSERVATION_STARTED_EVENT,details=&gt;console.info(details.eventTypes.length));
 </code></pre></div>
-<h2 id="domobservationstoppedevent"><code>DOM_OBSERVATION_STOPPED_EVENT</code></h2>
+<h2 id="dom_observation_stopped_event"><code>DOM_OBSERVATION_STOPPED_EVENT</code></h2>
 <h3 id="overview-30">Overview</h3>
 <p>Identifies normal DOM capture shutdown. Payload is <code>{root}</code>.</p>
 <h3 id="value-12">Value</h3>
@@ -1315,7 +1315,7 @@ open-shadow observation, complete content, lifecycle, and cleanup;</li>
 <div class="code-block reference-code"><div class="code-bar"><span>shell</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-shell">npm run check
 </code></pre></div>
 </article>
-      <aside class="on-this-page reference-toc" aria-label="On this page"><p>On this page</p><nav aria-label="On this page"><a href="#quick-start">Quick start</a><a href="#availability-and-normalization">Availability and normalization</a><a href="#export-summary">Export summary</a><a href="#eventmanager">EventManager</a><a href="#createeventmanager">createEventManager()</a><a href="#arcaneevents">arcaneEvents</a><a href="#createarcaneeventsource">createArcaneEventSource()</a><a href="#projectarcanedomevent">projectArcaneDOMEvent()</a><a href="#isarcaneeventoccurrence">isArcaneEventOccurrence()</a><a href="#arcaneeventauthoritybrand">ARCANEEVENTAUTHORITYBRAND</a><a href="#arcaneeventauthoritykind">ARCANEEVENTAUTHORITYKIND</a><a href="#arcaneeventauthorityprotocol">ARCANEEVENTAUTHORITYPROTOCOL</a><a href="#arcaneeventerrorcodes">ARCANEEVENTERRORCODES</a><a href="#arcaneeventlistenererrorevent">ARCANEEVENTLISTENERERROREVENT</a><a href="#arcaneeventoccurrenceprotocol">ARCANEEVENTOCCURRENCEPROTOCOL</a><a href="#arcaneeventsourcedisposedevent">ARCANEEVENTSOURCEDISPOSEDEVENT</a><a href="#arcaneeventsourcekind">ARCANEEVENTSOURCEKIND</a><a href="#arcaneeventsourceprotocol">ARCANEEVENTSOURCEPROTOCOL</a><a href="#parseeventstack">parseEventStack()</a><a href="#createdominstrumentation">createDOMInstrumentation()</a><a href="#domselector">domSelector()</a><a href="#describedomtarget">describeDOMTarget()</a><a href="#defaultdomeventtypes">DEFAULTDOMEVENTTYPES</a><a href="#arcaneeventstackprotocol">ARCANEEVENTSTACKPROTOCOL</a><a href="#timetravelseekevent">TIMETRAVELSEEKEVENT</a><a href="#playbackstartedevent">PLAYBACKSTARTEDEVENT</a><a href="#playbackrecordevent">PLAYBACKRECORDEVENT</a><a href="#playbackcompletedevent">PLAYBACKCOMPLETEDEVENT</a><a href="#playbackcancelledevent">PLAYBACKCANCELLEDEVENT</a><a href="#playbackfailedevent">PLAYBACKFAILEDEVENT</a><a href="#dominteractionevent">DOMINTERACTIONEVENT</a><a href="#dommutationevent">DOMMUTATIONEVENT</a><a href="#domobservationstartedevent">DOMOBSERVATIONSTARTEDEVENT</a><a href="#domobservationstoppedevent">DOMOBSERVATIONSTOPPEDEVENT</a><a href="#event-stack-document-and-record-shapes">Event-stack document and record shapes</a><a href="#errors-and-recovery">Errors and recovery</a><a href="#behavioral-tests">Behavioral tests</a></nav></aside>
+      <aside class="on-this-page reference-toc" aria-label="On this page"><p>On this page</p><nav aria-label="On this page"><a href="#quick-start">Quick start</a><a href="#availability-and-normalization">Availability and normalization</a><a href="#export-summary">Export summary</a><a href="#eventmanager">EventManager</a><a href="#createeventmanager">createEventManager()</a><a href="#arcaneevents">arcaneEvents</a><a href="#createarcaneeventsource">createArcaneEventSource()</a><a href="#projectarcanedomevent">projectArcaneDOMEvent()</a><a href="#isarcaneeventoccurrence">isArcaneEventOccurrence()</a><a href="#arcane_event_authority_brand">ARCANE_EVENT_AUTHORITY_BRAND</a><a href="#arcane_event_authority_kind">ARCANE_EVENT_AUTHORITY_KIND</a><a href="#arcane_event_authority_protocol">ARCANE_EVENT_AUTHORITY_PROTOCOL</a><a href="#arcane_event_error_codes">ARCANE_EVENT_ERROR_CODES</a><a href="#arcane_event_listener_error_event">ARCANE_EVENT_LISTENER_ERROR_EVENT</a><a href="#arcane_event_occurrence_protocol">ARCANE_EVENT_OCCURRENCE_PROTOCOL</a><a href="#arcane_event_source_disposed_event">ARCANE_EVENT_SOURCE_DISPOSED_EVENT</a><a href="#arcane_event_source_kind">ARCANE_EVENT_SOURCE_KIND</a><a href="#arcane_event_source_protocol">ARCANE_EVENT_SOURCE_PROTOCOL</a><a href="#parseeventstack">parseEventStack()</a><a href="#createdominstrumentation">createDOMInstrumentation()</a><a href="#domselector">domSelector()</a><a href="#describedomtarget">describeDOMTarget()</a><a href="#default_dom_event_types">DEFAULT_DOM_EVENT_TYPES</a><a href="#arcane_event_stack_protocol">ARCANE_EVENT_STACK_PROTOCOL</a><a href="#time_travel_seek_event">TIME_TRAVEL_SEEK_EVENT</a><a href="#playback_started_event">PLAYBACK_STARTED_EVENT</a><a href="#playback_record_event">PLAYBACK_RECORD_EVENT</a><a href="#playback_completed_event">PLAYBACK_COMPLETED_EVENT</a><a href="#playback_cancelled_event">PLAYBACK_CANCELLED_EVENT</a><a href="#playback_failed_event">PLAYBACK_FAILED_EVENT</a><a href="#dom_interaction_event">DOM_INTERACTION_EVENT</a><a href="#dom_mutation_event">DOM_MUTATION_EVENT</a><a href="#dom_observation_started_event">DOM_OBSERVATION_STARTED_EVENT</a><a href="#dom_observation_stopped_event">DOM_OBSERVATION_STOPPED_EVENT</a><a href="#event-stack-document-and-record-shapes">Event-stack document and record shapes</a><a href="#errors-and-recovery">Errors and recovery</a><a href="#behavioral-tests">Behavioral tests</a></nav></aside>
     </div>
   </main>
   <footer class="site-footer section-shell"><a class="brand footer-brand" href="../../" aria-label="Arcane OS SDK documentation home"><img src="../../assets/arcane-sigil-512.png" alt="" width="40" height="40"><span><strong>Arcane OS SDK</strong><small>The Wizard Nexus</small></span></a><p>Reference describes SDK 0.100.0, Core reference 0.8.12, and protocol arcane/1. Check npm for the current registry channel.</p><nav aria-label="Footer navigation"><a href="../../architecture/">Architecture</a><a href="../../compatibility/">Compatibility</a><span>AGPL-3.0-only · commercial terms available</span></nav></footer>

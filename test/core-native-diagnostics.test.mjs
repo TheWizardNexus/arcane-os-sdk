@@ -404,10 +404,10 @@ test('the classic projection installs the canonical helper once without a module
     assert.equal(/^export /mu.test(source), false);
     assert.equal(source.includes('node:'), false);
     vm.runInContext(source, context);
-    const owner = context[ownerKey];
+    const owner = vm.runInContext("globalThis[Symbol.for('arcane-os.native-diagnostics')]", context);
     await owner.ready;
     vm.runInContext(source, context);
-    assert.equal(context[ownerKey], owner);
+    assert.equal(vm.runInContext("globalThis[Symbol.for('arcane-os.native-diagnostics')]", context), owner);
     assert.equal(owner.documentId, 'classic-app-control-document');
     assert.equal(fixture.frames.length, 1);
     assert.deepEqual(fixture.listeners.map(function eventName(listener) { return listener.type; }), ['error', 'unhandledrejection']);

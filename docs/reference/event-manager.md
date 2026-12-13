@@ -441,7 +441,7 @@ cancellation state is shared with the occurrence. Function listeners also
 receive that owner as `this`. The public
 occurrence contains:
 
-```javascript
+```text
 {
     protocol:'arcane-event-occurrence/1',
     occurrenceId:'arcane-event-<base36>',

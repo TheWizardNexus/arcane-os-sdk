@@ -1040,17 +1040,59 @@ console.log('Preference inventory admitted:', canReadPreferences);
 
 ## Arcane.window
 
-The SDK client exposes `Arcane.window.setTheme(presentation, {signal}?)` for
-the window hosting the calling document. The optional `backgroundColor` and
-`textColor` accept numeric RGBA records or `null` for platform-default reset.
-The host reports each applied or unsupported field independently. Rendering
-and browser theme changes continue without waiting for this request.
+### Overview
 
-Shared ThemeBootstrap forwards the app's computed semantic colors through
-this method when a native host is present. It does not change OS-user
-appearance. See the [current-window contract](../../../core-client.md#current-window-theme)
-for complete usage, accepted channel values, cancellation and current adapter
-availability. A facade method alone does not establish host support.
+`Arcane.window` controls host window presentation for the calling document through
+`Arcane.window.setTheme(presentation, {signal}?)`. The optional `backgroundColor`
+and `textColor` fields accept numeric RGBA records or `null` for a
+platform-default reset, and the host reports each applied or unsupported field
+independently.
+
+### Availability and behavior
+
+Shared `ThemeBootstrap` forwards the app's computed semantic colors through this
+namespace when a native host is present, without waiting on the request before
+rendering. It does not change OS-user appearance. See the
+[current-window contract](../../../core-client.md#current-window-theme) for
+accepted channel values, cancellation, and adapter availability; a facade method
+alone does not establish host support.
+
+### Example
+
+```javascript
+if (typeof globalThis.Arcane?.window?.setTheme === 'function') {
+    const result = await globalThis.Arcane.window.setTheme({
+        backgroundColor: {red: 18, green: 20, blue: 28, alpha: 1},
+        textColor: {red: 244, green: 246, blue: 255, alpha: 1}
+    });
+    console.log(result.supported, result.applied);
+}
+```
+
+## Arcane.notifications
+
+### Overview
+
+`Arcane.notifications` manages native app-scoped desktop notifications and their
+retained host-lifetime records through `status()`, `show()`, `state()`, and
+`close()`.
+
+### Lifecycle and availability
+
+Subscribe to `notifications.state` via `Arcane.events.on` before reading initial
+records with `state()` and merge updates by `revision`. Native submission is
+distinct from visual display or human receipt. See the
+[notification contract](../../../core-client.md#native-desktop-notifications) for
+complete payload fields, permission semantics, and error codes.
+
+### Example
+
+```javascript
+if (typeof globalThis.Arcane?.notifications?.status === 'function') {
+    const status = await globalThis.Arcane.notifications.status();
+    console.log(status.supported, status.available);
+}
+```
 
 ## Arcane.appearance
 

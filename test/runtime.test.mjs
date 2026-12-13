@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,readFile,readdir,rm,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import test from 'node:test';
+import test from '../src/testing.mjs';
 import {
     getSdkRoot,
     listRuntimeFiles,
@@ -56,12 +56,13 @@ test('runtime APIs expose complete structural file inventories and content',asyn
     assert.equal(typeof getSdkRoot(),'string');
     assert.equal(typeof getSdkBrowserRuntimeRoot(),'string');
     assert.deepEqual(await listRuntimeFiles({runtimeRoot:selected.runtimeRoot}),[
+        'ARCANE_RUNTIME_RELEASE.json',
         'arcane/modules/Complete.js',
         'strong-type/index.mjs'
     ]);
     assert.deepEqual(await listSdkBrowserRuntimeFiles({
         browserRuntimeRoot:selected.browserRuntimeRoot
-    }),['ai/complete.mjs']);
+    }),['ARCANE_SDK_BROWSER_RELEASE.json','ai/complete.mjs']);
     assert.equal((await readRuntimeFile({
         runtimeRoot:selected.runtimeRoot,
         relativePath:'arcane/modules/Complete.js'
@@ -75,15 +76,17 @@ test('runtime APIs expose complete structural file inventories and content',asyn
     const browser=await loadSdkBrowserRuntimeRelease({
         browserRuntimeRoot:selected.browserRuntimeRoot
     });
-    assert.deepEqual(runtime.files,['arcane/modules/Complete.js','strong-type/index.mjs']);
-    assert.deepEqual(browser.files,['ai/complete.mjs']);
+    assert.deepEqual(runtime.files,['ARCANE_RUNTIME_RELEASE.json','arcane/modules/Complete.js','strong-type/index.mjs']);
+    assert.deepEqual(browser.files,['ARCANE_SDK_BROWSER_RELEASE.json','ai/complete.mjs']);
 });
 
 test('workspace materialization copies every selected source file without altering content',async t=>{
     const selected=await fixture(t);
-    t.mock.method(globalThis,'fetch',async function unexpectedAcquisition(){
+    const originalFetch=globalThis.fetch;
+    t.after(()=>{globalThis.fetch=originalFetch;});
+    globalThis.fetch=async function unexpectedAcquisition(){
         assert.fail('Default materialization must not acquire optional browser executables.');
-    });
+    };
     const result=await materializeWorkspaceRuntimeContent(selected);
     assert.equal(Object.hasOwn(result,'browserDecisions'),false);
     assert.equal(result.runtimeRoot,path.join(selected.workspaceRoot,'arcane'));
@@ -109,14 +112,16 @@ test('local decision materialization acquires the complete selected upstream clo
     const allStarted=new Promise(resolve=>{release=resolve;});
     const moduleContent='export const exact = "雪 ?v=unchanged";\n';
     const wasmContent=new Uint8Array([0,97,115,109,0,255,0]);
-    t.mock.method(globalThis,'fetch',async function distributionFetch(url,{signal}){
+    const originalFetch=globalThis.fetch;
+    t.after(()=>{globalThis.fetch=originalFetch;});
+    globalThis.fetch=async function distributionFetch(url,{signal}){
         calls.push(url);
         assert.equal(signal.aborted,false);
         assert.equal(events[0].type,'workspace.decisions.started');
         if(calls.length===5)release();
         await allStarted;
         return new Response(url.endsWith('.wasm')?wasmContent:moduleContent);
-    });
+    };
     const result=await materializeWorkspaceRuntimeContent({
         ...selected,
         browserDecisions:true,
@@ -156,11 +161,13 @@ test('decision distribution HTTP and observer failures preserve the previous run
         await writeFile(path.join(destination,'preserved.txt'),'complete previous runtime\n');
         const observerFailure=new Error('Complete distribution observer failure.');
         const failureBody='Complete upstream response: 雪\nsecond line\n';
-        const replacement=t.mock.method(globalThis,'fetch',async function distributionResponse(url){
+        const originalFetch=globalThis.fetch;
+        globalThis.fetch=async function distributionResponse(url){
             return failureKind==='http'&&url.endsWith('transformers.min.js')
                 ? new Response(failureBody,{status:503,statusText:'Unavailable',headers:{'x-fixture':'retained'}})
                 : new Response('complete executable fixture');
-        });
+        };
+        try{
         let failure;
         await assert.rejects(materializeWorkspaceRuntimeContent({
             ...selected,
@@ -177,7 +184,7 @@ test('decision distribution HTTP and observer failures preserve the previous run
         }else assert.equal(failure,observerFailure);
         assert.equal(await readFile(path.join(destination,'preserved.txt'),'utf8'),'complete previous runtime\n');
         assert.deepEqual(await readdir(selected.workspaceRoot),['arcane']);
-        replacement.mock.restore();
+        }finally{globalThis.fetch=originalFetch;}
     }
 });
 
@@ -191,7 +198,9 @@ test('decision distribution cancellation joins every pending acquisition before 
     const cleanup=new Promise(resolve=>{finish=resolve;});
     let calls=0;
     let settled=0;
-    t.mock.method(globalThis,'fetch',async function pendingDistribution(url,{signal}){
+    const originalFetch=globalThis.fetch;
+    t.after(()=>{globalThis.fetch=originalFetch;});
+    globalThis.fetch=async function pendingDistribution(url,{signal}){
         const aborted=new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true}));
         calls+=1;
         if(calls===5)started();
@@ -199,7 +208,7 @@ test('decision distribution cancellation joins every pending acquisition before 
         await cleanup;
         settled+=1;
         throw signal.reason;
-    });
+    };
     let returned=false;
     const operation=materializeWorkspaceRuntimeContent({...selected,browserDecisions:true,signal:controller.signal});
     const rejected=assert.rejects(operation,error=>error===reason).then(()=>{returned=true;});

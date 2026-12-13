@@ -272,7 +272,7 @@ export async function runProcess(command,args=[],{
                         ?new AggregateError([inputError,error],'Process input and its cleanup failed.'):error;
                 });
             }
-            child?.stdin.end();
+            if(!childClosed)child?.stdin.end();
         }
 
         async function drainInput(){

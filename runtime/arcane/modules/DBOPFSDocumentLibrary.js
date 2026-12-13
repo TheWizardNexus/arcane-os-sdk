@@ -679,7 +679,7 @@ class DBOPFSDocumentLibrary{
         return this.#corpusSnapshot(signal);
     }
 
-    async #corpusSnapshot(signal){
+    async #corpusSnapshot(signal,attempt=0){
         throwIfAborted(signal);
         const manifest=await this.#db.get(
             'document_library_manifests',
@@ -711,6 +711,16 @@ class DBOPFSDocumentLibrary{
             signal,
             key=>this.#db.get(this.#schema.table,key,true),
         );
+        if(attempt<2){
+            const currentManifest=await this.#db.get(
+                'document_library_manifests',
+                manifestKey(this.#schema),
+                true,
+            );
+            if(isPlainRecord(currentManifest)&&currentManifest.generation!==manifest.generation){
+                return this.#corpusSnapshot(signal,attempt+1);
+            }
+        }
         const records=[];
         const failures=[...readCoverage.failures];
         for(let index=0;index<settled.length;index++){

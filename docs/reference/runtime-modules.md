@@ -365,7 +365,7 @@ with `disposeBrowserSpeech()`. Configuration does not activate the new provider
 or make a network request. `setSpeechMuted(false)` waits for an in-progress
 configuration before activating the committed TTS selection; a later mute
 cancels that pending unmute. The application keeps model, voice, and credential
-selection. See [DigitalOcean FAL speech](ai/browser-speech.md#digitalocean-fal-text-to-speech)
+selection. See [TWiN Cloud speech](ai/browser-speech.md#twin-cloud-text-to-speech)
 for the public remote adapter and completed-job audio transport.
 
 `supportsTranscriptionCapture()` reports whether the selected STT provider
@@ -3020,6 +3020,12 @@ Exact exports: `default`, `Mail`, `resolveMailConfig`,
 transport. Node resolves `arcane-os/mail` through the separate
 [Node mail entrypoint](mail.md).
 
+### Availability and normalization
+
+Browser and managed-webview runtime entrypoint. Re-exports the canonical
+`Mail.js`, `MailOutbox.mjs`, and `MailTransport.mjs` contracts without adding a
+separate queue, storage layer, or credential boundary.
+
 ### Example
 
 ```javascript
@@ -3465,7 +3471,7 @@ microphone lifetime to one retained Core ASR stream. Construction opens no
 microphone or model. Applications normally use `ai.createTranscriptionCapture`,
 which also owns the selected provider slot.
 
-### Public surface and lifetime
+### Public surface
 
 Options are `sampleRate=16000`, `pcmChunkMs=100`, `activityThreshold=0.02`,
 `streamOptions`, `mediaConstraints`, `onUpdate`, `onInterim`, `onSegment`,
@@ -3487,10 +3493,12 @@ join both cleanup owners without claiming a complete transcript. `current()`
 returns the latest snapshot or null. Actual failures remain in `done` and
 `onError`. No snapshot or control sends chat or decides conversational meaning.
 
-### Availability and example
+### Availability and normalization
 
 Requires microphone, Web Audio and AudioWorklet in a browser/native WebView,
 plus an explicitly selected ready streaming Core speech engine.
+
+### Example
 
 ```javascript
 import createNativeSpeechCapture from 'arcane-os/modules/NativeSpeechCapture.js';
@@ -3512,7 +3520,7 @@ Default `prepareNativeSpeechPlayback({speech,request,getAudioContext,signal=null
 prepares an inert native speech descriptor. It creates no model, microphone or
 separate utterance queue. Applications normally use `ai.prepareTTSPlayback`.
 
-### Public surface and lifetime
+### Public surface
 
 The result is `{kind:'native-speech',input,voice,language,speed,play}`.
 `play({signal,onState})` returns `finished`, `released`, live `state` and
@@ -3531,9 +3539,11 @@ Missing callable dependencies throw TypeError; unusable PCM or a closed context
 reports `ARCANE_AI_SPEECH_PLAYBACK_FAILED`. Native, playback and cleanup
 failures remain observable, including combined causes.
 
-### Availability and example
+### Availability and normalization
 
 Requires browser Web Audio plus a supplied streaming speech API.
+
+### Example
 
 ```javascript
 import prepareNativeSpeechPlayback from 'arcane-os/modules/NativeSpeechPlayback.js';
@@ -5016,6 +5026,15 @@ periodic segments never repeat samples.
 protocol, with no separate event bus, model request, or persistence. Applications
 use `ContinuousVoiceCapture` or the shared voice component rather than importing
 this processor in a document or Worker.
+
+### Example
+
+```javascript
+await audioContext.audioWorklet.addModule('/arcane/modules/VoiceCaptureWorklet.js');
+const node = new AudioWorkletNode(audioContext, 'arcane-continuous-voice-capture', {
+    processorOptions: { preRollMs: 400, quietMs: 900, chunkMs: 12000, activityThreshold: 0.02 }
+});
+```
 
 ## WaitForComponent.js
 

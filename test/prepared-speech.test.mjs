@@ -855,7 +855,7 @@ test(
                         runtimePayloads.push(request);
                         return index === 4
                             ? ai.providerRuntime.request('tts', {
-                                operation: 'synthesize', payload: request, localOnly: true
+                                operation: 'synthesize', payload: request, localOnly: true, signal: null
                             })
                             : ai.providerRuntime.synthesize(request, {localOnly: true});
                     });

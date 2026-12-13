@@ -908,7 +908,7 @@ test(
         assert.equal(fixture.errors.length, 0);
         const stopped = fixture.capture.stop();
         node.flush();
-        await stopped;
+        await assert.rejects(stopped, /The microphone ended during continuous voice capture\./u);
         assert.equal(fixture.segments.length, 1);
         assert.deepEqual(wavSamples(await fixture.segments[0].audio.arrayBuffer()), [0.125, 0.25]);
         assert.equal(fixture.errors.length, 1);

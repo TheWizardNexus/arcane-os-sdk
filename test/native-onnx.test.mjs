@@ -83,7 +83,7 @@ async function preserveProviderSelection(t) {
             resolution: 'automatic', reason: 'engine-default-required',
             configuredTarget, observedTarget: null, supportedBackends: [], selectedProviders: ['cpu'],
             attempts: [{executionProviders: ['cpu'], configuredTarget, status: 'configured', error: null}],
-            fallback: false, discoveryError: null
+            fallback: false, deviceInventory: null, discoveryError: null
         });
     }
     for (const executionProviders of [[], [{name: 'cuda', deviceId: 2}, 'cpu']]) {
@@ -105,7 +105,7 @@ async function preserveProviderSelection(t) {
             resolution: 'automatic', reason: 'caller-session-options',
             configuredTarget, observedTarget: null, supportedBackends: [], selectedProviders: names,
             attempts: [{executionProviders: names, configuredTarget, status: 'configured', error: null}],
-            fallback: false, discoveryError: null
+            fallback: false, deviceInventory: null, discoveryError: null
         });
     }
 }

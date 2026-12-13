@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {setTimeout as waitForCloudSpeechWindow} from 'node:timers/promises';
 
-import test from "../src/testing.mjs";
+import test from '../src/testing.mjs';
 import {
   createBrowserKokoroProvider,
   createBrowserSpeechArtifactGraph,
@@ -25,19 +25,51 @@ function notFound() {
 }
 
 function createMemoryLockManager() {
+  const tails = new Map();
   const held = new Set();
   return {
     async request(name, options, callback) {
-      if (options?.mode !== "exclusive" || options?.ifAvailable !== true) {
-        throw new Error("speech test locks must be exclusive and nonblocking");
+      if (typeof options === "function") {
+        callback = options;
+        options = { mode: "exclusive" };
       }
-      if (held.has(name)) return callback(null);
-      held.add(name);
-      try {
-        return await callback({ name, mode: "exclusive" });
-      } finally {
-        held.delete(name);
+      if (options?.mode !== "exclusive") {
+        throw new Error("speech test locks must be exclusive");
       }
+      if (options?.ifAvailable === true) {
+        if (held.has(name)) return callback(null);
+        held.add(name);
+        try {
+          return await callback({ name, mode: "exclusive" });
+        } finally {
+          held.delete(name);
+        }
+      }
+      const signal = options?.signal;
+      if (signal?.aborted) {
+        const error = new Error("Aborted");
+        error.name = "AbortError";
+        throw error;
+      }
+      const previous = tails.get(name) ?? Promise.resolve();
+      const run = previous.then(async () => {
+        if (signal?.aborted) {
+          const error = new Error("Aborted");
+          error.name = "AbortError";
+          throw error;
+        }
+        held.add(name);
+        try {
+          return await callback({ name, mode: "exclusive" });
+        } finally {
+          held.delete(name);
+        }
+      });
+      const tail = run.catch(() => {});
+      tails.set(name, tail);
+      return run.finally(() => {
+        if (tails.get(name) === tail) tails.delete(name);
+      });
     },
   };
 }
@@ -243,13 +275,39 @@ function whisperRuntimeSource(operationSource) {
 function kokoroRuntimeSource(operationSource) {
   return `
     export const env = { wasmPaths: null };
-    export const KokoroTTS = {
-      async from_pretrained(_repository, options) {
+    class BaseTokenizer extends Function {
+      constructor() {
+        super();
+        const self = (...args) => self._call(...args);
+        Object.setPrototypeOf(self, new.target.prototype);
+        self.model_max_length = 512;
+        return self;
+      }
+      _call(text) {
+        return { input_ids: Array.from(String(text), (ch) => ch.charCodeAt(0)) };
+      }
+      static async from_pretrained() {
+        return new this();
+      }
+    }
+    export class KokoroTTS {
+      constructor(model, tokenizer) {
+        this.model = model;
+        this.tokenizer = tokenizer;
+      }
+      generate(input, options) {
+        return this.model.generate(input, options);
+      }
+      dispose() {
+        return this.model.dispose?.();
+      }
+      static async from_pretrained(_repository, options) {
         globalThis.__arcaneSelectedSpeechDtype = options.dtype;
         globalThis.__arcaneSelectedSpeechDevice = options.device;
-        ${operationSource}
-      },
-    };
+        const impl = await (async () => { ${operationSource} })();
+        return new KokoroTTS(impl, new BaseTokenizer());
+      }
+    }
   `;
 }
 

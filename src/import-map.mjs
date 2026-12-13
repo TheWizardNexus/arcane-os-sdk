@@ -1572,7 +1572,7 @@ export function resolveAssetReference({url,baseHref,baseKind},{ownerUrl,document
         }
     }
     const base=baseHref?new URL(baseHref,ownerUrl)
-        :managedMap||baseKind==='document'?documentUrl:ownerUrl;
+        :managedMap||baseKind==='document'||baseKind==='component-runtime'?documentUrl:ownerUrl;
     return new URL(url,base);
 }
 
@@ -2478,7 +2478,7 @@ function htmlReferenceEdits(source,version,onReference){
             const view=htmlAttributeView(original);
             if(view)reportAssetReference(reportHtmlReference,view.decoded,kind,
                 (name==='href'||name==='src')&&view.decoded.startsWith('./arcane/')
-                    ?'component-runtime':undefined);
+                    ?'component-runtime':'document');
             if(externalBase)continue;
             const value=versionHtmlAttribute(original,version);
             if(value===original)continue;
@@ -2848,7 +2848,7 @@ async function writeGeneratedFiles({root,files,signal,onEvent,directoryCache=new
 }
 
 async function resolvedAppRoot(workspaceRoot,appId,appRoot){
-    if(!is.string(appId)||appId.trim()===''){
+    if(appRoot===undefined&&(!is.string(appId)||appId.trim()==='')){
         throw new TypeError('Import-map app id must be a nonempty string.');
     }
     let selected=appRoot;

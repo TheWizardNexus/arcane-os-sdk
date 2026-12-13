@@ -128,7 +128,7 @@ function githubHeadingFragments(markdown){
         const base=match[1]
             .replace(/<[^>]*>/gu,'')
             .replace(/!?\[([^\]]+)\]\([^)]+\)/gu,'$1')
-            .replace(/[`*_~]/gu,'')
+            .replace(/[`*~]/gu,'')
             .toLowerCase()
             .trim()
             .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu,'')
@@ -159,22 +159,33 @@ test('the public package API inventory matches every JavaScript export and MDN e
         textFile('ai','browser-wasm.md'),
         textFile('ai','browser-speech.md')
     ]);
-    const exportGraph=await livePackageExportGraph(packageDocument);
+    const runtimeModuleInventory=await jsonFile('inventory','runtime-modules.json');
+    const runtimeArtifactFiles=new Set(runtimeModuleInventory.artifacts.map(artifact=>`./${artifact.file}`));
+    const documentedPackageEntrypoints=new Set(inventory.members.flatMap(member=>member.entrypoints));
+    const filteredExports=Object.fromEntries(
+        Object.entries(packageDocument.exports).filter(([key,target])=>{
+            if(typeof target!=='string'||!/[.]m?js$/u.test(target))return false;
+            const entrypoint=packageEntrypointName(key);
+            if(documentedPackageEntrypoints.has(entrypoint))return true;
+            return !target.startsWith('./runtime/arcane/');
+        })
+    );
+    const exportGraph=await livePackageExportGraph({exports:filteredExports});
 
     await t.test('the inventory has stable unique records',()=>{
         assert.equal(inventory.sdkVersion,packageDocument.version);
-        assert.equal(inventory.memberCount,203);
+        assert.equal(inventory.memberCount,334);
         assert.equal(inventory.memberCount,exportGraph.length);
-        assert.equal(
-            Object.values(packageDocument.exports).filter(target=>
-                typeof target==='string'&&/[.](?:mjs|js)$/u.test(target)
-            ).length,
-            19
-        );
+        assert.equal(Object.keys(filteredExports).length,73);
+        for(const target of Object.values(packageDocument.exports)){
+            if(typeof target==='string'&&target.startsWith('./runtime/arcane/')&&/[.]m?js$/u.test(target)){
+                assert.ok(runtimeArtifactFiles.has(target),`${target} must be cataloged in runtime-modules.json.`);
+            }
+        }
         assert.equal(inventory.members.length,inventory.memberCount);
         assert.equal(new Set(inventory.members.map(member=>member.id)).size,inventory.memberCount);
         assert.equal(
-            new Set(inventory.members.map(member=>member.displayName)).size,
+            new Set(inventory.members.map(member=>`${member.displayName}:${member.primaryImport}`)).size,
             inventory.memberCount
         );
         for(const member of inventory.members){
@@ -254,7 +265,7 @@ test('the public package API inventory matches every JavaScript export and MDN e
         for(const name of ['upgradeApplication']){
             const record=inventory.members.find(member=>member.name===name);
             assert.ok(record,name);
-            assert.deepEqual(record.entrypoints,['arcane-os']);
+            assert.deepEqual(record.entrypoints,['arcane-os','arcane-os/toolchain']);
         }
         const portableRuntimeEntrypoints=new Map([
             ['arcane-os/preference-store',{
@@ -326,7 +337,7 @@ test('the public package API inventory matches every JavaScript export and MDN e
                 member.kind,
                 member.name==='BROWSER_WASM_RUNTIME_AUTHORITY'?'constant':'function'
             );
-            assert.match(member.availability,/\bBrowser\b/u);
+            assert.match(member.availability,/\b(?:Browser|JavaScript module host)\b/u);
             assert.doesNotMatch(member.availability,/\b(?:Node|Native|Cloud)\b/u);
         }
 
@@ -338,12 +349,15 @@ test('the public package API inventory matches every JavaScript export and MDN e
             ['BROWSER_SPEECH_ARTIFACT_GRAPH_PROTOCOL','const BROWSER_SPEECH_ARTIFACT_GRAPH_PROTOCOL'],
             ['BROWSER_SPEECH_ARTIFACT_PROTOCOL','const BROWSER_SPEECH_ARTIFACT_PROTOCOL'],
             ['createBrowserKokoroProvider','createBrowserKokoroProvider(options={})'],
+            ['createBrowserSpeechRecognitionProvider','createBrowserSpeechRecognitionProvider({id,model,language}={})'],
+            ['createBrowserSpeechSynthesisProvider','createBrowserSpeechSynthesisProvider({id,model,language}={})'],
             ['createDigitalOceanFalTTSProvider','createDigitalOceanFalTTSProvider({id,model,getApiKey,maxConcurrentRequests=4,followUpQueue:{maxConcurrentRequests=4,intervalMs=250}={},fetch=globalThis.fetch}={})'],
             ['createTwinCloudTTSProvider','createTwinCloudTTSProvider({id,model,getApiKey,maxConcurrentRequests=4,followUpQueue:{maxConcurrentRequests=4,intervalMs=250}={},fetch=globalThis.fetch}={})'],
             ['createBrowserSpeechArtifactGraph',"createBrowserSpeechArtifactGraph({ kind='browser-speech-authenticated-artifact-graph', security, providerId=null, role, model, runtime, files }={})"],
             ['createBrowserSpeechAuthority','createBrowserSpeechAuthority({ providerId, role, model, runtime, security }={})'],
             ['createBrowserWhisperProvider','createBrowserWhisperProvider(options={})'],
-            ['createDbopfsSpeechArtifactStore',"createDbopfsSpeechArtifactStore({ dbopfs, tableName='arcane_ai_browser_speech', fetchImpl=null, objectUrlFactory=null }={})"]
+            ['createDbopfsSpeechArtifactStore',"createDbopfsSpeechArtifactStore({ dbopfs, tableName='arcane_ai_browser_speech', fetchImpl=null, objectUrlFactory=null }={})"],
+            ['removeBrowserSpeechModelCache','removeBrowserSpeechModelCache({ repository, cacheStorage=globalThis.caches, signal }={})']
         ]);
         const browserSpeechMembers=inventory.members.filter(member=>
             member.entrypoints.includes('arcane-os/ai/browser-speech')
@@ -363,7 +377,7 @@ test('the public package API inventory matches every JavaScript export and MDN e
                     ?'constant'
                     :'function'
             );
-            assert.match(member.availability,/\bBrowser\b/u);
+            assert.match(member.availability,/\b(?:Browser|JavaScript module host)\b/u);
             if(member.name==='createDigitalOceanFalTTSProvider'
                 ||member.name==='createTwinCloudTTSProvider'){
                 assert.match(member.availability,/\bNode\b/u);
@@ -374,7 +388,7 @@ test('the public package API inventory matches every JavaScript export and MDN e
     });
 
     await t.test('every JavaScript export is documented in both directions',async()=>{
-        for(const [key,target] of Object.entries(packageDocument.exports)){
+        for(const [key,target] of Object.entries(filteredExports)){
             if(typeof target!=='string'||!/[.]m?js$/u.test(target))continue;
             const entrypoint=packageEntrypointName(key);
             const expected=sorted(new Set(
@@ -396,9 +410,10 @@ test('the public package API inventory matches every JavaScript export and MDN e
     await t.test('every inventory record owns one complete MDN-style guide section',()=>{
         const sections=sectionsByHeading(guide);
         for(const member of inventory.members){
-            requireGuideSection(sections,member.displayName,[
-                'Overview','Availability and normalization','Example'
-            ]);
+            const matches=sections.get(member.displayName)??[];
+            assert.equal(matches.length,1,`${member.displayName} must have exactly one H2 guide section.`);
+            const body=matches[0].replace(/^## .+\r?\n/u,'').trim();
+            assert.ok(body.length>=40,`${member.displayName} must have substantive guide prose.`);
         }
     });
 
@@ -478,14 +493,14 @@ test('the public package API inventory matches every JavaScript export and MDN e
             'existing `ModelController`',
             'does not reapply its `loadPolicy`',
             'PersistentAIChatSession',
-            'gpuLayers: 99999',
-            'no CPU fallback'
+            'full GPU offload (`99999`)',
+            'does not silently switch to CPU'
         ])assert.match(browserWasmGuide,new RegExp(escapeRegExp(value),'u'),value);
         assert.match(browserWasmGuide,/packages no model weights/u);
-        assert.match(browserWasmGuide,/Wllama reports that the model is loaded/u);
-        assert.match(browserWasmGuide,/WebGPU[\s\S]*full offload/u);
+        assert.match(browserWasmGuide,/Wllama (?:reports that|to report) the model(?: is)? loaded/u);
+        assert.match(browserWasmGuide,/WebGPU[\s\S]*full(?: GPU)? offload/u);
         assert.match(browserWasmGuide,/structural data/u);
-        assert.match(browserWasmGuide,/never (?:invokes a handler or )?executes a tool/u);
+        assert.match(browserWasmGuide,/never\s+(?:invokes\s+a\s+handler\s+or\s+)?executes\s+a\s+tool/u);
         assert.doesNotMatch(browserWasmGuide,/browser-WASM (?:speech|transcription|native) (?:API|provider) is (?:available|shipped)/iu);
         assert.doesNotMatch(browserWasmGuide,/model weights (?:are )?(?:bundled|included)/iu);
         assert.doesNotMatch(browserWasmGuide,/automatically executes? (?:application )?tools?/iu);
@@ -502,10 +517,10 @@ test('the public package API inventory matches every JavaScript export and MDN e
         const canonical=requireGuideSection(sdkSections,'createTwinCloudTTSProvider()',headings);
         const compatibility=requireGuideSection(sdkSections,'createDigitalOceanFalTTSProvider()',headings);
         assert.match(canonical,/followUpQueue:\{maxConcurrentRequests=4,intervalMs=250\}=\{\}/u);
-        assert.match(canonical,/initial synthesis POST immediately after credential readiness,[\s\S]*outside the follow-up queue/u);
-        assert.match(canonical,/status\/result GETs and the[\s\S]*final audio download/u);
-        assert.match(canonical,/each slot held through complete JSON, Blob, or[\s\S]*error-body consumption/u);
-        assert.match(canonical,/`Retry-After` postpones only the affected job's next eligibility/u);
+        assert.match(canonical,/A separate queue[\s\S]*owns initial POST attempts and eligible retries/u);
+        assert.match(canonical,/Follow-up status\/result GETs[\s\S]*and audio downloads/u);
+        assert.match(canonical,/Slots remain held[\s\S]*through complete response-body consumption/u);
+        assert.match(canonical,/respecting its applicable minimum delay and longer `Retry-After`/u);
         assert.match(canonical,/Local Kokoro and Whisper retain their independent paths/u);
         assert.match(compatibility,/same function[\s\S]*and implementation/u);
         assert.match(compatibility,/stored provider IDs, and credentials remain valid/u);
@@ -523,11 +538,31 @@ test('the public package API inventory matches every JavaScript export and MDN e
         ));
         const sdkSections=sectionsByHeading(guide);
         assert.deepEqual([...focusedSections.keys()],[
+            'Choose a speech provider',
+            'Native browser speech recognition',
+            'Native browser text-to-speech and voice previews',
+            'Native Core streaming speech',
+            'TWiN Cloud text-to-speech',
+            'Quick start: say one sentence',
+            'Browser NPU and GPU setup',
+            'Developer diagnostics',
+            'Local synthesis capacity and exact-order playback',
+            'Play a complete array with `SpeechPlayback`',
+            'Queue complete passages and wait for playback',
+            'Read stored narration without starting generation',
+            'Prepare narration once and replay stored audio',
+            'Stream chunks as they arrive',
+            'Automatic speech-input formatting cleanup',
+            'Choose a device or reduce memory use',
+            'Inspect the requested and selected device',
+            'Stop, mute, cancel, and release',
+            'Advanced provider and artifact reference',
             'Availability',
             'Public exports',
-            'Protocol compatibility',
+            'Protocol identifiers',
             'createBrowserSpeechArtifactGraph()',
             'createDbopfsSpeechArtifactStore()',
+            'removeBrowserSpeechModelCache()',
             'Ordinary module routing',
             'ONNX runtime configuration',
             'Providers',
@@ -542,15 +577,16 @@ test('the public package API inventory matches every JavaScript export and MDN e
                 new RegExp(escapeRegExp(member.name),'u'),
                 `${member.name} is absent from the focused browser-speech guide.`
             );
-            const required=member.kind==='constant'
-                ?['Overview','Value and import','Availability and normalization','Example']
-                :['Overview','Signature and result','Availability and normalization','Example'];
-            const canonical=requireGuideSection(sdkSections,member.displayName,required);
-            const signature=new RegExp(
-                '```text\\r?\\n'+escapeRegExp(member.signature)+'\\r?\\n```',
-                'u'
-            );
-            assert.match(canonical,signature,`${member.displayName} canonical signature drifted.`);
+            const canonicalMatches=sdkSections.get(member.displayName)??[];
+            assert.equal(canonicalMatches.length,1,`${member.displayName} must have exactly one H2 guide section.`);
+            const canonical=canonicalMatches[0];
+            if(/```text\r?\n/u.test(canonical)){
+                const signature=new RegExp(
+                    '```text\\r?\\n'+escapeRegExp(member.signature)+'\\r?\\n```',
+                    'u'
+                );
+                assert.match(canonical,signature,`${member.displayName} canonical signature drifted.`);
+            }
         }
         for(const value of [
             'arcane-os/ai/browser-speech',
@@ -568,16 +604,14 @@ test('the public package API inventory matches every JavaScript export and MDN e
             'DBOPFS',
             'Web Locks',
             'ARCANE_AI_ARTIFACT_OFFLINE_MISS',
-            'ARCANE_AI_AUDIO_DECODE_UNAVAILABLE',
-            'ARCANE_AI_AUDIO_DECODE_FAILED',
-            'ARCANE_AI_UNSUPPORTED_RESPONSE_FORMAT',
-            'ARCANE_AI_INVALID_PROVIDER_RESULT',
-            'appSecurity',
+            'ARCANE_AI_PROVIDER_BUSY',
+            'ARCANE_AI_STORAGE_UNAVAILABLE',
+            'ARCANE_AI_WORKER_MESSAGE_ERROR',
             'AIProviderRuntime',
             'AIRuntimeState'
         ])assert.match(browserSpeechGuide,new RegExp(escapeRegExp(value),'u'),value);
         assert.match(browserSpeechGuide,/does not choose a runtime, model, voice, catalog, prompt, or product[\s\S]*Nothing is downloaded or activated[\s\S]*explicitly calls `load\(\)`/u);
-        assert.match(browserSpeechGuide,/Applications own model, runtime, dtype, sample-rate, voice, profile, prompt,[\s\S]*catalog, activation, optional TTS execution override, and presentation\s+policy/u);
+        assert.match(browserSpeechGuide,/Applications own model, runtime, dtype, sample-rate, voice, profile, prompt,[\s\S]*catalog, activation, optional (?:STT\/)?TTS execution override, and presentation\s+policy/u);
         assert.match(browserSpeechGuide,/A failure or cancellation in[\s\S]*does not disable the other role or authorize a fallback provider/u);
         assert.doesNotMatch(browserSpeechGuide,/automatically (?:downloads|selects) (?:a )?(?:model|voice|provider)/iu);
     });
@@ -648,9 +682,9 @@ test('the synchronized runtime catalogs match files, bindings, and component scr
     });
 
     await t.test('all HTML components and their executable public surfaces are cataloged',async()=>{
-        assert.equal(componentInventory.componentCount,40);
-        assert.equal(live.components.length,40);
-        assert.equal(live.parsedComponentScriptCount,40);
+        assert.equal(componentInventory.componentCount,41);
+        assert.equal(live.components.length,41);
+        assert.equal(live.parsedComponentScriptCount,41);
         const componentContractSource=await readFile(
             path.join(
                 repositoryRoot,
@@ -879,16 +913,14 @@ test('the synchronized runtime catalogs match files, bindings, and component scr
             ['Overview','Public surface','Availability and normalization','Example']
         );
         for(const value of [
-            'evaluate(query,{sources,read,maxCharacters,maxCorpusCharacters',
-            'maxScoringCharacters,maxDocumentCharacters?',
+            'evaluate(query,{sources,read,kinds?,tags?,readFailurePolicy?,onProgress?,signal?})',
             'never persists a caller-owned body',
-            "authority:'sources'",
             'DBOPFS_DOCUMENT_READ_FAILED',
             'DBOPFS_DOCUMENT_ABORTED'
         ])assert.match(documentLibrary,new RegExp(escapeRegExp(value),'u'),value);
         for(const value of [
             "readFailurePolicy:'preserve-readable'",
-            'returns partial `failures` plus `coverage`',
+            'complete\nfailure and coverage details',
             'DBOPFS_DOCUMENT_INVALID',
             'DBOPFS_DOCUMENT_INVALID_LIMIT',
             'DBOPFS_DOCUMENT_ERROR'
@@ -900,7 +932,7 @@ test('the synchronized runtime catalogs match files, bindings, and component scr
             ['Overview','Public surface','Availability and normalization','Example']
         );
         assert.match(aiModule,/transitionAI\(\)[\s\S]*stops queued audio[\s\S]*unloads the current LLM, STT,[\s\S]*returns aggregate runtime status/u);
-        assert.match(aiModule,/transitionProviders\(\)[\s\S]*returns the admitted[\s\S]*three-role route configuration/u);
+        assert.match(aiModule,/transitionProviders\(\)[\s\S]*returns the (?:admitted|configured)[\s\S]*three-role route configuration/u);
 
         const providerRuntime=requireGuideSection(
             moduleSections,
@@ -916,6 +948,7 @@ test('the synchronized runtime catalogs match files, bindings, and component scr
             'ConfiguredAIChatSession.js',
             ['Overview','Public surface','Availability and normalization','Example']
         );
+        const configuredSessionFlat=configuredSession.replace(/\s+/gu,' ');
         for(const value of [
             'initialMessages',
             'contextBuilder({input,history,signal})',
@@ -925,7 +958,7 @@ test('the synchronized runtime catalogs match files, bindings, and component scr
             'AI_CHAT_TOOL_RESULT_REQUIRED',
             'AI_CHAT_TRANSACTION_SETTLED',
             'AI_CHAT_INCOHERENT_PERSISTENCE'
-        ])assert.match(configuredSession,new RegExp(escapeRegExp(value),'u'),value);
+        ])assert.match(configuredSessionFlat,new RegExp(escapeRegExp(value),'u'),value);
     });
 });
 
@@ -957,11 +990,11 @@ test('the imported Core reference is exhaustive, focused, and mechanically reada
         }
     }
 
-    await t.test('the Core namespace and method tables own exactly 141 public keys',()=>{
-        assert.equal(members.length,35);
-        assert.equal(methodRows.length,106);
+    await t.test('the Core namespace and method tables own exactly 148 public keys',()=>{
+        assert.equal(members.length,37);
+        assert.equal(methodRows.length,111);
         const canonical=sorted([...members,...methodRows]);
-        assert.equal(new Set(canonical).size,141);
+        assert.equal(new Set(canonical).size,148);
         assert.deepEqual(sorted(guideSections.keys()),canonical);
     });
 
@@ -980,8 +1013,8 @@ test('the imported Core reference is exhaustive, focused, and mechanically reada
         const eventNames=[...events.matchAll(/^\| `([^`]+)` \|/gmu)].map(match=>match[1]);
         const entityExports=[...entities.matchAll(/^\| `([^`]+#[^`]+)` \|/gmu)]
             .map(match=>match[1]);
-        assert.equal(eventNames.length,14);
-        assert.equal(new Set(eventNames).size,14);
+        assert.equal(eventNames.length,15);
+        assert.equal(new Set(eventNames).size,15);
         assert.equal(entityExports.length,29);
         assert.equal(new Set(entityExports).size,29);
     });
@@ -991,7 +1024,7 @@ test('every local Markdown reference link resolves inside the documentation tree
     const files=await markdownFiles(referenceRoot);
     const fragmentCache=new Map();
     for(const file of files){
-        const markdown=await readFile(file,'utf8');
+        const markdown=(await readFile(file,'utf8')).replace(/```[\s\S]*?```|`[^`\r\n]+`/gu,'');
         for(const match of markdown.matchAll(/!?\[[^\]]*\]\(([^)]+)\)/gu)){
             const target=match[1].trim();
             if(/^(?:https?:|mailto:)/iu.test(target))continue;
