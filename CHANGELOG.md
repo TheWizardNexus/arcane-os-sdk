@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.0.0
+
+First stable major release of the Arcane OS SDK (`arcane-os`), establishing the
+`1.x` public Node ESM control-plane, portable browser runtime, AI/speech/storage
+modules, headless toolchain CLI, and reference documentation baseline.
+
+- **Runtime & Node 24 portability fixes**:
+  - Support cross-realm plain objects (`vm.createContext` / iframes) in
+    `browser-runtime/event-manager.mjs`.
+  - Materialize V8 / Node 24 native lazy `Error.stack` getters safely without
+    invoking user-defined accessors in `browser-runtime/core/native-diagnostics.mjs`.
+  - Guard `window` access in `runtime/arcane/modules/AI.js` for headless Node
+    imports.
+  - Retry `DBOPFSDocumentLibrary.#corpusSnapshot` cleanly when a manifest
+    generation changes mid-read.
+- **Toolchain, dev-server & packaging fixes**:
+  - Forward `http` through `browserAdapter.run` (`src/targets/index.mjs`) so
+    programmatic packaged browser runs honor `http: true`.
+  - Preserve `Last-Modified` on generated PWA artifacts by skipping non-inventory
+    dummy writes in `src/dev-server.mjs`.
+  - Allow explicit `appRoot` without `appId` and resolve HTML-fragment
+    `<script>`/`<link>` assets against host `documentUrl` in `src/import-map.mjs`.
+  - Guard `child.stdin.end()` after child exit in `src/process.mjs` under
+    `cancellationMode: 'close-input'`, and race integrated provider `import()`
+    against active `AbortSignal` in `src/integrated-provider-loader.mjs`.
+- **Schema, reference documentation & full verification**:
+  - Align `schemas/arcane-app.schema.json`, package/runtime/component reference
+    inventories (`334` public API records across `73` entrypoints; `95` runtime
+    artifacts / `389` ESM exports; `111` Core methods / `15` events), and the
+    static GitHub Pages reference site.
+  - Verified green across the complete unit, functional, integration,
+    regression, reference-completeness, site, and npm release test suites.
+
 ## 0.100.0
 
 - **Atomic PWA update generations & clean reload handoff**: Switch generated
