@@ -7,11 +7,18 @@
         inset-inline-end:1rem;
         max-width:calc(100vw - 2rem);
         min-width:0;
+        opacity:1;
         position:fixed;
+        transition:opacity 400ms ease,transform 400ms ease;
         width:22rem;
         z-index:110;
     }
     :host([hidden]){display:none}
+    :host([data-fading="true"]){
+        opacity:0;
+        pointer-events:none;
+        transform:translateY(-6px);
+    }
     :host([data-presentation="inline"]){
         max-width:100%;
         position:static;
@@ -41,7 +48,7 @@
     .status{font-size:.9rem;line-height:1.45}
     .status[data-error="true"]{color:var(--arcane-danger)}
     :host([data-presentation="inline"]) .panel{box-shadow:none}
-    @media(prefers-reduced-motion:reduce){.install{transition:none}}
+    @media(prefers-reduced-motion:reduce){:host,.install{transition:none}:host([data-fading="true"]){transform:none}}
     @media(forced-colors:active){.panel,.install,.close{border:1px solid CanvasText}}
 </style>
 
@@ -84,6 +91,13 @@
         eventTypes:['pwa-install-ready','pwa-install-change','pwa-install-dismissed']
     });
     const owner=getPwaInstall();
+    const DEFAULT_AUTO_DISMISS_SECONDS=10;
+    const DEFAULT_FADE_DURATION_MS=400;
+    function parseInitialAutoDismiss(raw){
+        if(raw===undefined||raw===null||raw==='')return DEFAULT_AUTO_DISMISS_SECONDS;
+        const parsed=Number(raw);
+        return Number.isFinite(parsed)&&parsed>=0?parsed:DEFAULT_AUTO_DISMISS_SECONDS;
+    }
     let options={
         appName:host.dataset.appName||'this app',
         installLabel:'Install',
@@ -94,13 +108,78 @@
         updateLabel:'Update',
         updateDescription:'Reload this page to use the updated app.',
         updateCloseLabel:'Close update suggestion',
-        presentation:host.dataset.presentation||'floating'
+        presentation:host.dataset.presentation||'floating',
+        autoDismissSeconds:parseInitialAutoDismiss(host.dataset.autoDismissSeconds),
+        fadeDurationMs:DEFAULT_FADE_DURATION_MS
     };
     let currentState=owner.state;
     let locallyDismissed=false;
     let pending=false;
     let requestError=null;
     let destroyed=false;
+    let interacting=false;
+    let hideTimer=null;
+    let fadeTimer=null;
+    let autoDismissKey='';
+
+    function clearAutoDismiss(){
+        if(hideTimer!==null){
+            clearTimeout(hideTimer);
+            hideTimer=null;
+        }
+        if(fadeTimer!==null){
+            clearTimeout(fadeTimer);
+            fadeTimer=null;
+        }
+        delete host.dataset.fading;
+        autoDismissKey='';
+    }
+
+    function prefersReducedMotion(){
+        try{
+            return globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches===true;
+        }catch{
+            return false;
+        }
+    }
+
+    function syncAutoDismiss(forceReschedule=false){
+        if(destroyed||host.hidden||options.presentation!=='floating'||pending||interacting||options.autoDismissSeconds<=0){
+            clearAutoDismiss();
+            return;
+        }
+        const updating=currentState.updateAvailable&&!currentState.updateDismissed;
+        const nextKey=`${updating?'update':'install'}:${options.autoDismissSeconds}:${options.fadeDurationMs}`;
+        if(!forceReschedule&&autoDismissKey===nextKey&&(hideTimer!==null||fadeTimer!==null)){
+            return;
+        }
+        clearAutoDismiss();
+        autoDismissKey=nextKey;
+        const effectiveFadeMs=options.fadeDurationMs<=0
+            ?0
+            :prefersReducedMotion()?Math.min(60,options.fadeDurationMs):options.fadeDurationMs;
+        hideTimer=setTimeout(function beginAutoFade(){
+            hideTimer=null;
+            if(destroyed||host.hidden||options.presentation!=='floating'||pending||interacting){
+                clearAutoDismiss();
+                return;
+            }
+            const dismissNow=function finishAutoDismiss(){
+                fadeTimer=null;
+                delete host.dataset.fading;
+                autoDismissKey='';
+                if(destroyed||host.hidden||pending||interacting)return;
+                if(currentState.updateAvailable&&!currentState.updateDismissed)dismissUpdate();
+                else dismiss();
+            };
+            if(effectiveFadeMs<=0){
+                dismissNow();
+                return;
+            }
+            host.dataset.fading='true';
+            fadeTimer=setTimeout(dismissNow,effectiveFadeMs);
+        },options.autoDismissSeconds*1000);
+    }
 
     host.configure=configure;
     host.install=install;
@@ -133,8 +212,15 @@
         if(next.presentation!=='floating'&&next.presentation!=='inline'){
             throw new TypeError('PWA install presentation must be floating or inline.');
         }
+        if(!is.number(next.autoDismissSeconds)||!Number.isFinite(next.autoDismissSeconds)||next.autoDismissSeconds<0){
+            throw new TypeError('PWA install autoDismissSeconds must be a non-negative finite number.');
+        }
+        if(!is.number(next.fadeDurationMs)||!Number.isFinite(next.fadeDurationMs)||next.fadeDurationMs<0){
+            throw new TypeError('PWA install fadeDurationMs must be a non-negative finite number.');
+        }
         options=next;
         host.dataset.presentation=options.presentation;
+        host.dataset.autoDismissSeconds=String(options.autoDismissSeconds);
         render();
         return {...options};
     }
@@ -159,6 +245,7 @@
         status.textContent=message;
         status.hidden=!message;
         status.dataset.error=String(!updating&&Boolean(requestError));
+        syncAutoDismiss();
     }
 
     function observeInstallState(state){
@@ -170,6 +257,7 @@
 
     function install(){
         if(destroyed||pending||!currentState.available)return Promise.resolve(null);
+        clearAutoDismiss();
         locallyDismissed=false;
         requestError=null;
         pending=true;
@@ -193,6 +281,7 @@
 
     function dismiss(){
         if(destroyed)return false;
+        clearAutoDismiss();
         locallyDismissed=true;
         requestError=null;
         if(options.presentation==='floating')owner.dismiss();
@@ -203,11 +292,13 @@
 
     function update(){
         if(destroyed)return false;
+        clearAutoDismiss();
         return owner.update();
     }
 
     function dismissUpdate(){
         if(destroyed)return false;
+        clearAutoDismiss();
         owner.dismissUpdate();
         render();
         emit('pwa-install-dismissed',{presentation:options.presentation,kind:'update',state:getState()});
@@ -217,6 +308,7 @@
     function destroy(){
         if(destroyed)return false;
         destroyed=true;
+        clearAutoDismiss();
         lifecycleController.abort('pwa-install-destroyed');
         events.dispose();
         host.hidden=true;
@@ -240,6 +332,25 @@
     closeButton.addEventListener('click',function dismissSuggestion(){
         if(currentState.updateAvailable&&!currentState.updateDismissed)dismissUpdate();
         else dismiss();
+    },{signal:lifecycleController.signal});
+    host.addEventListener('pointerenter',function pauseAutoDismissOnPointer(){
+        interacting=true;
+        clearAutoDismiss();
+    },{signal:lifecycleController.signal});
+    host.addEventListener('pointerleave',function resumeAutoDismissOnPointer(){
+        interacting=false;
+        syncAutoDismiss(true);
+    },{signal:lifecycleController.signal});
+    host.addEventListener('focusin',function pauseAutoDismissOnFocus(){
+        interacting=true;
+        clearAutoDismiss();
+    },{signal:lifecycleController.signal});
+    host.addEventListener('focusout',function resumeAutoDismissOnFocus(event){
+        if(event?.relatedTarget&&typeof host.contains==='function'&&host.contains(event.relatedTarget)){
+            return;
+        }
+        interacting=false;
+        syncAutoDismiss(true);
     },{signal:lifecycleController.signal});
 
     configure();

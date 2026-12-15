@@ -852,3 +852,59 @@ test(
         }
     }
 );
+
+test(
+    'Floating PWA install prompt fades out automatically after autoDismissSeconds and pauses on hover or focus',
+    async function floatingAutoFadeLifecycle(context) {
+        const fixture = browserFixture(context);
+        const owner = getPwaInstall();
+        await owner.ready;
+        offerInstall(fixture.window, function unusedPrompt() { return {outcome: 'dismissed'}; });
+        const {host} = await installComponentFixture();
+        try {
+            assert.equal(host.hidden, false);
+            assert.equal(host.configure({}).autoDismissSeconds, 10);
+
+            host.configure({autoDismissSeconds: 0.04, fadeDurationMs: 30});
+            host.dispatchEvent(new Event('pointerenter'));
+            await new Promise(function waitWhileHovered(resolve) { setTimeout(resolve, 90); });
+            assert.equal(host.hidden, false);
+            assert.equal(host.dataset.fading, undefined);
+
+            host.dispatchEvent(new Event('pointerleave'));
+            await new Promise(function waitForFadeStart(resolve) { setTimeout(resolve, 55); });
+            assert.equal(host.dataset.fading, 'true');
+
+            await new Promise(function waitForFadeFinish(resolve) { setTimeout(resolve, 60); });
+            assert.equal(host.hidden, true);
+            assert.equal(host.dataset.fading, undefined);
+            assert.equal(owner.state.dismissed, true);
+        } finally {
+            host.destroy();
+        }
+    }
+);
+
+test(
+    'PWA install auto-fade can be disabled with autoDismissSeconds 0 and never runs for inline presentation',
+    async function autoFadeOptOutAndInline(context) {
+        const fixture = browserFixture(context);
+        const owner = getPwaInstall();
+        await owner.ready;
+        offerInstall(fixture.window, function unusedPrompt() { return {outcome: 'dismissed'}; });
+        const {host} = await installComponentFixture();
+        try {
+            assert.equal(host.hidden, false);
+            host.configure({autoDismissSeconds: 0, fadeDurationMs: 10});
+            await new Promise(function waitDisabled(resolve) { setTimeout(resolve, 50); });
+            assert.equal(host.hidden, false);
+
+            host.configure({presentation: 'inline', autoDismissSeconds: 0.02, fadeDurationMs: 10});
+            await new Promise(function waitInline(resolve) { setTimeout(resolve, 60); });
+            assert.equal(host.hidden, false);
+            assert.equal(host.dataset.fading, undefined);
+        } finally {
+            host.destroy();
+        }
+    }
+);

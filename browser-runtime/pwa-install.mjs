@@ -320,7 +320,7 @@ export function getPwaInstall() {
 }
 
 /** Mount one shared, initially hidden install component without delaying the app. */
-export function mountPwaInstallPrompt({appName = ''} = {}) {
+export function mountPwaInstallPrompt({appName = '', autoDismissSeconds} = {}) {
     const owner = getPwaInstall();
     if (mountedPrompt) return mountedPrompt;
     mountedPrompt = mountComponent().catch(function releaseFailedMount(error) {
@@ -354,6 +354,9 @@ export function mountPwaInstallPrompt({appName = ''} = {}) {
         const host = document.createElement('html-import');
         host.hidden = true;
         host.dataset.appName = String(appName);
+        if (autoDismissSeconds !== undefined && autoDismissSeconds !== null) {
+            host.dataset.autoDismissSeconds = String(autoDismissSeconds);
+        }
         host.dataset.arcanePwaInstall = '';
         host.setAttribute('href', new URL('../components/pwa-install.html', import.meta.resolve('arcane-os/modules/HTMLImport.js')).href);
         return new Promise(function waitForInstallComponent(resolve, reject) {

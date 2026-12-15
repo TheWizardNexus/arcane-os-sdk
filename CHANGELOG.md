@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.1
+
+- **Automatic PWA install prompt fade-out**: Add built-in configurable auto-fade
+  (`autoDismissSeconds`, defaulting to `10` seconds, with `fadeDurationMs: 400`)
+  to the shared floating `pwa-install.html` component so floating install and
+  update prompts gently fade out and dismiss automatically without requiring
+  app-specific wrapper scripts.
+  - Pauses while hovered (`pointerenter`) or focused (`focusin`) and resumes on
+    `pointerleave` / `focusout`.
+  - Respects `prefers-reduced-motion: reduce`, supports opting out with
+    `autoDismissSeconds: 0` (or `data-auto-dismiss-seconds="0"`), and never
+    auto-dismisses explicit `data-presentation="inline"` controls.
+  - Supports passing optional `autoDismissSeconds` through
+    `mountPwaInstallPrompt({appName, autoDismissSeconds})`.
+
 ## 1.0.0
 
 First stable major release of the Arcane OS SDK (`arcane-os`), establishing the
