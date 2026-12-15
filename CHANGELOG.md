@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.2
+
+- **Clean PWA install/update auto-fade dismissal**: Fix floating `pwa-install.html`
+  auto-fade so `host.hidden = true` is applied before removing `data-fading`
+  (eliminating any fade-back-in flash), and ensure auto-fading an active floating
+  Update prompt also dismisses any underlying Install prompt so a second card
+  never fades back in right after the first fades out.
+
 ## 1.0.1
 
 - **Automatic PWA install prompt fade-out**: Add built-in configurable auto-fade

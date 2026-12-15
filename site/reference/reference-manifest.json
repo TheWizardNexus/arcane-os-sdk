@@ -3,7 +3,7 @@
   "generatedBy": "tools/build-reference-site.mjs",
   "canonicalRoot": "https://thewizardnexus.github.io/arcane-os-sdk/",
   "versions": {
-    "sdk": "1.0.1",
+    "sdk": "1.0.2",
     "runtime": "0.8.12",
     "protocol": "arcane/1"
   },

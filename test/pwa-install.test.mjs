@@ -908,3 +908,29 @@ test(
         }
     }
 );
+
+test(
+    'Floating auto-fade on an active update prompt stays hidden without revealing the install prompt underneath',
+    async function autoFadeUpdateDoesNotReappearAsInstall(context) {
+        const fixture = browserFixture(context);
+        const owner = getPwaInstall();
+        await owner.ready;
+        offerInstall(fixture.window, function unusedPrompt() { return {outcome: 'dismissed'}; });
+        const source = createArcaneEventSource({}, {source: 'arcane.pwa', eventTypes: ['arcane.pwa.state']});
+        const {host} = await installComponentFixture();
+        try {
+            source.dispatch('arcane.pwa.state', {status: 'active', scope: 'https://example.test/', updateAvailable: true});
+            assert.equal(host.hidden, false);
+            host.configure({autoDismissSeconds: 0.03, fadeDurationMs: 25});
+
+            await new Promise(function waitForUpdateAutoFade(resolve) { setTimeout(resolve, 110); });
+            assert.equal(host.hidden, true);
+            assert.equal(host.dataset.fading, undefined);
+            assert.equal(owner.state.updateDismissed, true);
+            assert.equal(owner.state.dismissed, true);
+        } finally {
+            host.destroy();
+            source.dispose();
+        }
+    }
+);

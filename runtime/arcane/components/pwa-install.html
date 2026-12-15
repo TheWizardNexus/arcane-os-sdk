@@ -122,7 +122,7 @@
     let fadeTimer=null;
     let autoDismissKey='';
 
-    function clearAutoDismiss(){
+    function clearAutoDismiss({keepFading=false}={}){
         if(hideTimer!==null){
             clearTimeout(hideTimer);
             hideTimer=null;
@@ -131,7 +131,7 @@
             clearTimeout(fadeTimer);
             fadeTimer=null;
         }
-        delete host.dataset.fading;
+        if(!keepFading)delete host.dataset.fading;
         autoDismissKey='';
     }
 
@@ -166,11 +166,21 @@
             }
             const dismissNow=function finishAutoDismiss(){
                 fadeTimer=null;
-                delete host.dataset.fading;
                 autoDismissKey='';
-                if(destroyed||host.hidden||pending||interacting)return;
-                if(currentState.updateAvailable&&!currentState.updateDismissed)dismissUpdate();
-                else dismiss();
+                if(destroyed||host.hidden||pending||interacting){
+                    delete host.dataset.fading;
+                    return;
+                }
+                if(currentState.updateAvailable&&!currentState.updateDismissed){
+                    locallyDismissed=true;
+                    if(options.presentation==='floating'&&currentState.available&&!currentState.dismissed){
+                        owner.dismiss();
+                    }
+                    dismissUpdate({keepFading:true});
+                }else{
+                    dismiss({keepFading:true});
+                }
+                delete host.dataset.fading;
             };
             if(effectiveFadeMs<=0){
                 dismissNow();
@@ -279,13 +289,14 @@
         });
     }
 
-    function dismiss(){
+    function dismiss({keepFading=false}={}){
         if(destroyed)return false;
-        clearAutoDismiss();
+        clearAutoDismiss({keepFading});
         locallyDismissed=true;
         requestError=null;
         if(options.presentation==='floating')owner.dismiss();
         render();
+        if(!keepFading)delete host.dataset.fading;
         emit('pwa-install-dismissed',{presentation:options.presentation,state:getState()});
         return true;
     }
@@ -296,11 +307,12 @@
         return owner.update();
     }
 
-    function dismissUpdate(){
+    function dismissUpdate({keepFading=false}={}){
         if(destroyed)return false;
-        clearAutoDismiss();
+        clearAutoDismiss({keepFading});
         owner.dismissUpdate();
         render();
+        if(!keepFading)delete host.dataset.fading;
         emit('pwa-install-dismissed',{presentation:options.presentation,kind:'update',state:getState()});
         return true;
     }
