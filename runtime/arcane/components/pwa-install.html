@@ -114,6 +114,7 @@
     };
     let currentState=owner.state;
     let locallyDismissed=false;
+    let autoHidden=false;
     let pending=false;
     let requestError=null;
     let destroyed=false;
@@ -171,16 +172,16 @@
                     delete host.dataset.fading;
                     return;
                 }
-                if(currentState.updateAvailable&&!currentState.updateDismissed){
-                    locallyDismissed=true;
-                    if(options.presentation==='floating'&&currentState.available&&!currentState.dismissed){
-                        owner.dismiss();
-                    }
-                    dismissUpdate({keepFading:true});
-                }else{
-                    dismiss({keepFading:true});
-                }
+                const kind=currentState.updateAvailable&&!currentState.updateDismissed?'update':'install';
+                autoHidden=true;
+                render();
                 delete host.dataset.fading;
+                emit('pwa-install-dismissed',{
+                    presentation:options.presentation,
+                    reason:'timeout',
+                    kind,
+                    state:getState()
+                });
             };
             if(effectiveFadeMs<=0){
                 dismissNow();
@@ -242,7 +243,7 @@
         if(terminal)requestError=null;
         const dismissed=locallyDismissed
             ||(options.presentation==='floating'&&currentState.dismissed);
-        host.hidden=currentState.status==='disposed'
+        host.hidden=currentState.status==='disposed'||autoHidden
             ||(!updating&&(terminal||dismissed||(!currentState.available&&!pending&&!requestError)));
         title.textContent=updating?options.updateTitle:`Install ${options.appName}`;
         description.textContent=updating?options.updateDescription:options.description;
@@ -268,6 +269,7 @@
     function install(){
         if(destroyed||pending||!currentState.available)return Promise.resolve(null);
         clearAutoDismiss();
+        autoHidden=false;
         locallyDismissed=false;
         requestError=null;
         pending=true;

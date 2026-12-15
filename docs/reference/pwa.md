@@ -626,10 +626,12 @@ Starting with SDK `0.13.0`, enabled PWA pages automatically mount the shared
 [`pwa-install.html` component](runtime-components.md#pwa-installhtml). It appears
 when the browser supplies an installation prompt, offers **Install** and a
 clearly labeled close control, and does not move focus when it appears.
-The floating suggestion fades out and dismisses automatically after 10 seconds
-by default (`autoDismissSeconds: 10`), pausing while hovered or focused and
-respecting `prefers-reduced-motion`; set `autoDismissSeconds: 0` (or
-`data-auto-dismiss-seconds="0"`) to disable automatic fade-out. Closing it remembers
+The floating suggestion fades out and hides automatically on the current page
+after 10 seconds by default (`autoDismissSeconds: 10`), pausing while hovered
+or focused and respecting `prefers-reduced-motion`; set `autoDismissSeconds: 0`
+(or `data-auto-dismiss-seconds="0"`) to disable automatic fade-out. Automatic
+fade-out does not persist a session dismissal, so refreshing or navigating can
+show the suggestion again. Explicitly closing it with the close button remembers
 the choice for the current tab session and manifest URL, so another page
 load does not immediately show it again. A storage failure leaves the current
 page's dismissal functional and reports the error through console diagnostics.

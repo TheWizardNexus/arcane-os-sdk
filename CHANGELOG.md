@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.3
+
+- **Page-local PWA install auto-fade**: Automatic 10-second fade-out now hides
+  the floating `pwa-install.html` prompt for the current page only without
+  writing a `sessionStorage` dismissal, so refreshing or navigating can still
+  offer installation while explicitly clicking Close (`×`) continues to suppress
+  the floating prompt for the tab session.
+
 ## 1.0.2
 
 - **Clean PWA install/update auto-fade dismissal**: Fix floating `pwa-install.html`

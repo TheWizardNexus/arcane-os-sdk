@@ -198,7 +198,7 @@ the current registry channel or the package covered by this reference.
 
 | Release boundary | Exact value |
 | --- | --- |
-| npm package | `arcane-os@1.0.2` |
+| npm package | `arcane-os@1.0.3` |
 | Package source | `9e657b31f758a2c7943446533fe87afda206ac49` |
 | GitHub release | [`0.3.4`](https://github.com/TheWizardNexus/arcane-os-sdk/releases/tag/0.3.4) (tag and title are both exactly `0.3.4`) |
 | Selected package run | [Check run 33268940871](https://github.com/TheWizardNexus/arcane-os-sdk/actions/runs/33268940871) |

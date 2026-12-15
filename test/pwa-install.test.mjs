@@ -878,7 +878,7 @@ test(
             await new Promise(function waitForFadeFinish(resolve) { setTimeout(resolve, 60); });
             assert.equal(host.hidden, true);
             assert.equal(host.dataset.fading, undefined);
-            assert.equal(owner.state.dismissed, true);
+            assert.equal(owner.state.dismissed, false);
         } finally {
             host.destroy();
         }
@@ -926,8 +926,8 @@ test(
             await new Promise(function waitForUpdateAutoFade(resolve) { setTimeout(resolve, 110); });
             assert.equal(host.hidden, true);
             assert.equal(host.dataset.fading, undefined);
-            assert.equal(owner.state.updateDismissed, true);
-            assert.equal(owner.state.dismissed, true);
+            assert.equal(owner.state.updateDismissed, false);
+            assert.equal(owner.state.dismissed, false);
         } finally {
             host.destroy();
             source.dispose();
