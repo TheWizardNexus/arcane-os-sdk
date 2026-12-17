@@ -220,7 +220,27 @@
             border-color var(--arcane-theme-transition-ms, 300ms) ease;
     }
 
-    .chat_output > li.user a {
+    .chat_output > li.user a,
+    .chat_output > li.user p,
+    .chat_output > li.user h1,
+    .chat_output > li.user h2,
+    .chat_output > li.user h3,
+    .chat_output > li.user h4,
+    .chat_output > li.user h5,
+    .chat_output > li.user h6,
+    .chat_output > li.user strong,
+    .chat_output > li.user blockquote {
+        color: inherit;
+    }
+
+    .chat_output > li.user blockquote {
+        border-inline-start-color: currentColor;
+        text-align: start;
+        opacity: .9;
+    }
+
+    .chat_output > li.user :not(pre) > code {
+        background: color-mix(in srgb, currentColor 16%, transparent);
         color: inherit;
     }
 

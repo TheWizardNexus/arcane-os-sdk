@@ -27,7 +27,9 @@
         background:var(--background);
         border:1px solid var(--border-color);
         border-radius:.5em;
-        overflow:visible;
+        min-width:0;
+        overflow:auto;
+        overflow-wrap:anywhere;
         padding:1em;
     }
 
@@ -117,7 +119,7 @@
 
 <section class="markdown-editor" part="editor">
     <input id="entryTitle" class="entry-title" part="title" type="text">
-    <section id="preview" class="preview" part="preview" tabindex="0"></section>
+    <section id="preview" class="preview markdown" part="preview" tabindex="0"></section>
     <section id="toolbar" class="toolbar" part="toolbar"></section>
     <textarea id="entryMarkdown" class="entry-markdown" part="input"></textarea>
     <section class="actions" part="actions">

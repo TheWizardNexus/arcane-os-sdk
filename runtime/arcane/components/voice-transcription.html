@@ -18,7 +18,9 @@
         background:var(--background);
         border:1px solid var(--border-color);
         border-radius:.5em;
+        min-width:0;
         overflow:auto;
+        overflow-wrap:anywhere;
         padding:1em;
     }
 
@@ -80,7 +82,7 @@
 
 <section class="voice-transcription">
     <p id="description" class="description" part="description"></p>
-    <section id="transcript" class="transcript" part="transcript" aria-live="polite"></section>
+    <section id="transcript" class="transcript markdown" part="transcript" aria-live="polite"></section>
     <div class="transcription-feedback">
         <p id="status" class="status" part="status" role="status" aria-live="polite"></p>
         <progress
