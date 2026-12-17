@@ -466,3 +466,129 @@ test('Errors skips default mail telemetry when arcane.config.mail.errorRecipient
         errors.destroy();
     }
 });
+
+test('Errors deduplicates identical incidents, throttles bursts, and guards against self-error telemetry loops',async function errorsDedupeThrottleAndSelfLoopGuard(){
+    let now=50_000;
+    let stored=null;
+    const storage={
+        getItem(){return stored;},
+        setItem(_key,value){stored=value;}
+    };
+    const target=new EventTarget();
+    target.arcane={config:{mail:{endpoint:'https://mail.example.test/v1/mail'}}};
+    const deliveries=[];
+    const warnings=[];
+    let triggerSelfErrorOnSend=false;
+
+    const errors=new Errors({
+        target,
+        storage,
+        singleton:false,
+        delayMs:0,
+        dedupeWindowMs:30_000,
+        throttleWindowMs:60_000,
+        maxReportsPerWindow:3,
+        maxPending:10,
+        now:()=>now,
+        schedule(callback){return setTimeout(callback,0);},
+        cancel(timer){clearTimeout(timer);},
+        logger:{warn(...args){warnings.push(args);}},
+        isDeveloperMode:()=>false,
+        sendMail:async function sendMail(recipients,subject,payload){
+            deliveries.push({recipients,subject,payload});
+            if(triggerSelfErrorOnSend){
+                // Simulate a synchronous/in-flight browser error and unhandled rejection during mail POST
+                errors.onError({
+                    message:'Failed to fetch error telemetry endpoint',
+                    filename:'https://mail.example.test/v1/mail',
+                    lineno:1,
+                    colno:1,
+                    error:new TypeError('Failed to fetch')
+                });
+                const transportError=new Error('Mail server rejected the request (503)');
+                transportError.name='MailTransportError';
+                transportError.code='MAIL_HTTP_503';
+                errors.onRejection({reason:transportError});
+                throw transportError;
+            }
+        }
+    });
+
+    try{
+        // 1. Deduplication suppresses identical incidents inside dedupeWindowMs
+        const repeatedIncident={
+            type:'error',
+            name:'TypeError',
+            message:'Cannot read properties of undefined',
+            stack:'TypeError: Cannot read properties of undefined\n    at render (app.js:12:4)',
+            filename:'/app.js',
+            lineno:12,
+            colno:4
+        };
+        assert.equal(errors.capture(repeatedIncident),true);
+        assert.equal(errors.capture({...repeatedIncident}),false);
+        now+=10_000;
+        assert.equal(errors.capture({...repeatedIncident}),false);
+        await errors.flush();
+        assert.equal(deliveries.length,1);
+
+        // After dedupeWindowMs elapses, same incident is captured again
+        now+=25_000;
+        assert.equal(errors.capture({...repeatedIncident}),true);
+
+        // 2. Rate throttling caps distinct bursts at maxReportsPerWindow (3) per throttleWindowMs
+        // (repeatedIncident at 50_000 and 85_000 already used 2 of 3 slots in [25_000, 85_000])
+        assert.equal(errors.capture({type:'error',name:'Error',message:'Distinct A',stack:null,filename:'/a.js',lineno:1,colno:1}),true);
+        assert.equal(errors.capture({type:'error',name:'Error',message:'Distinct B (throttled)',stack:null,filename:'/b.js',lineno:2,colno:1}),false);
+        await errors.flush();
+        assert.equal(deliveries.length,3);
+
+        // After throttleWindowMs elapses, capture resumes
+        now+=65_000;
+        assert.equal(errors.capture({type:'error',name:'Error',message:'After throttle window',stack:null,filename:'/d.js',lineno:4,colno:1}),true);
+        await errors.flush();
+        assert.equal(deliveries.length,4);
+
+        // 3. Self-error loop guard suppresses errors emitted during sendMail AND errors originating from mail/Errors modules
+        triggerSelfErrorOnSend=true;
+        assert.equal(errors.capture({type:'error',name:'Error',message:'Trigger failing telemetry',stack:null,filename:'/app.js',lineno:99,colno:1}),true);
+        await errors.flush();
+        // Only the 1 failing attempt ran; the in-flight error & MailTransportError rejection did NOT enqueue cascading mail
+        assert.equal(deliveries.length,5);
+        assert.equal(errors.pending.size,1);
+
+        // Clear the failed pending record
+        triggerSelfErrorOnSend=false;
+        await errors.flush();
+        assert.equal(errors.pending.size,0);
+        assert.equal(deliveries.length,6);
+
+        // Post-delivery errors originating from MailOutbox.mjs / MailTransport.mjs / Errors.js / mail endpoint are also suppressed
+        errors.onError({
+            message:'Unhandled mail outbox error',
+            filename:'https://app.example.test/arcane/modules/MailOutbox.mjs',
+            lineno:42,
+            colno:1,
+            error:new Error('outbox failure')
+        });
+        errors.onRejection({
+            reason:Object.assign(new Error('Mail transport failure'),{
+                name:'MailTransportError',
+                code:'MAIL_NETWORK_ERROR',
+                stack:'MailTransportError: Mail server could not be reached\n    at sendMailReport (MailTransport.mjs:300:19)'
+            })
+        });
+        errors.onError({
+            message:'POST https://mail.example.test/v1/mail net::ERR_FAILED',
+            filename:'/app.js',
+            lineno:1,
+            colno:1,
+            error:new Error('network error')
+        });
+        await errors.flush();
+        assert.equal(deliveries.length,6);
+        assert.ok(warnings.length>=4);
+    }finally{
+        errors.destroy();
+    }
+});

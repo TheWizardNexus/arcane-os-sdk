@@ -429,6 +429,13 @@ function normalizeMailOptions(options){
         outboxOptions:{
             ...(options.lockManager===undefined?{}:{lockManager:options.lockManager}),
             ...(options.drainCoalesceMs===undefined?{}:{drainCoalesceMs:options.drainCoalesceMs}),
+            ...(options.retryBackoffBaseMs===undefined?{}:{retryBackoffBaseMs:options.retryBackoffBaseMs}),
+            ...(options.retryBackoffMaxMs===undefined?{}:{retryBackoffMaxMs:options.retryBackoffMaxMs}),
+            ...(options.drainFailureCooldownMs===undefined?{}:{drainFailureCooldownMs:options.drainFailureCooldownMs}),
+            ...(options.drainFailureCooldownMaxMs===undefined?{}:{drainFailureCooldownMaxMs:options.drainFailureCooldownMaxMs}),
+            ...(options.maxTerminalRecords===undefined?{}:{maxTerminalRecords:options.maxTerminalRecords}),
+            ...(options.terminalMaxAgeMs===undefined?{}:{terminalMaxAgeMs:options.terminalMaxAgeMs}),
+            ...(options.terminalPruneIntervalMs===undefined?{}:{terminalPruneIntervalMs:options.terminalPruneIntervalMs}),
         },
         storage:options.storage,
         storageInjected:Object.hasOwn(options,'storage'),
@@ -857,13 +864,13 @@ class Mail {
         }
     }
 
-    async drain({reason='manual',signal=null}={}){
+    async drain({reason='manual',force=undefined,urgent=false,signal=null}={}){
         this.#assertActive();
         this.#assertConfigured();
         const linked=linkedMailSignal(this.#activeLifecycleSignal(),signal);
         try{
             const outbox=await this.#getOutbox();
-            const summary=await outbox.drain({reason,signal:linked.signal});
+            const summary=await outbox.drain({reason,force,urgent,signal:linked.signal});
             this.#publish('mail-outbox-drain',safeDrainDetail(summary));
             return summary;
         }finally{
@@ -1058,7 +1065,7 @@ Email: ${profile.email || 'not provided'}`
         throwIfMailAborted(signal);
         const record=await outbox.enqueue(
             {report:reportPayload.report,reportKey},
-            {signal}
+            {signal,urgent:messageType==='crisis_detected'}
         );
         return publicSendResult(record);
     }

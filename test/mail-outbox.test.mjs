@@ -1322,3 +1322,383 @@ test('MailOutbox chains an online transition arriving mid-offline-drain, skips s
     assert.equal((await outbox.get('report-mid-online')).state,'accepted');
     outbox.stop();
 });
+
+test('MailOutbox applies exponential backoff capped at 5m, honors server Retry-After, and supports online/urgent bypass',async function exponentialBackoffAndBypass(){
+    const storage=new MemoryOutboxStorage();
+    const windowTarget=new EventTarget();
+    let now=100_000;
+    let deliverCalls=0;
+    let nextServerRetryAfter=null;
+    let shouldAccept=false;
+    const outbox=new MailOutbox({
+        storage,
+        onlineTarget:windowTarget,
+        visibilityTarget:null,
+        drainCoalesceMs:0,
+        isOnline:function online(){return true;},
+        clock:function clock(){return now;},
+        deliver:async function deliver(){
+            deliverCalls+=1;
+            if(shouldAccept) return accepted(`req-ok-${deliverCalls}`,`prov-ok-${deliverCalls}`);
+            const error=new Error('transient gateway failure');
+            error.code='MAIL_NETWORK_ERROR';
+            error.retryable=true;
+            error.uncertain=true;
+            // Default retryAfterMs: 0 from MailTransportError must not disable exponential backoff
+            error.retryAfterMs=nextServerRetryAfter===null?0:nextServerRetryAfter*1000;
+            if(nextServerRetryAfter!==null){
+                error.retryAfterSeconds=nextServerRetryAfter;
+            }
+            throw error;
+        }
+    });
+    await outbox.start();
+
+    const first=await outbox.enqueue({
+        report:{type:'error',subject:'Backoff',to:['ops@example.test'],text:'fail'},
+        reportKey:'report-exp-backoff'
+    });
+    assert.equal(first.state,'retry_wait');
+    assert.equal(first.attempts,1);
+    assert.equal(first.failure.retryAfterSeconds,null);
+    assert.equal(first.nextAttemptAt,now+10_000);
+
+    // Passive focus before 10s does not retry
+    now+=5_000;
+    windowTarget.dispatchEvent(new Event('focus'));
+    await new Promise(resolve=>setTimeout(resolve,15));
+    assert.equal(deliverCalls,1);
+
+    // Verify exponential progression: 10s -> 20s -> 40s -> 80s -> 160s -> 300s (cap) -> 300s
+    const expectedDelays=[20_000,40_000,80_000,160_000,300_000,300_000];
+    for(const expectedDelay of expectedDelays){
+        const current=await outbox.get('report-exp-backoff');
+        now=current.nextAttemptAt;
+        await outbox.drain({reason:'focus'});
+        const updated=await outbox.get('report-exp-backoff');
+        assert.equal(updated.nextAttemptAt,now+expectedDelay);
+    }
+    assert.equal(deliverCalls,7);
+
+    // Online event bypasses client exponential backoff while still honoring explicit server Retry-After
+    now+=1_000;
+    nextServerRetryAfter=45;
+    windowTarget.dispatchEvent(new Event('online'));
+    await new Promise(resolve=>setTimeout(resolve,20));
+    assert.equal(deliverCalls,8);
+    const serverRateLimited=await outbox.get('report-exp-backoff');
+    assert.equal(serverRateLimited.failure.retryAfterSeconds,45);
+    assert.equal(serverRateLimited.nextAttemptAt,now+45_000);
+
+    // Even online and urgent drains respect explicit server Retry-After unless force: true
+    now+=5_000;
+    windowTarget.dispatchEvent(new Event('online'));
+    await new Promise(resolve=>setTimeout(resolve,20));
+    assert.equal(deliverCalls,8);
+    await outbox.drain({reason:'manual',urgent:true});
+    assert.equal(deliverCalls,8);
+
+    // Once Retry-After elapses, urgent drain accepts
+    shouldAccept=true;
+    now=serverRateLimited.nextAttemptAt;
+    const summary=await outbox.drain({reason:'focus',urgent:true});
+    assert.equal(deliverCalls,9);
+    assert.equal(summary.states.accepted,1);
+    outbox.stop();
+});
+
+test('MailOutbox enforces drain failure cooldown and resets it on online/urgent bypass or acceptance',async function drainFailureCooldown(){
+    const storage=new MemoryOutboxStorage();
+    const windowTarget=new EventTarget();
+    let now=200_000;
+    let deliverCalls=0;
+    let acceptMode=false;
+    const outbox=new MailOutbox({
+        storage,
+        onlineTarget:windowTarget,
+        visibilityTarget:null,
+        drainCoalesceMs:0,
+        drainFailureCooldownMs:10_000,
+        isOnline:function online(){return true;},
+        clock:function clock(){return now;},
+        deliver:async function deliver(request){
+            deliverCalls+=1;
+            if(!acceptMode){
+                const error=new Error('service unavailable');
+                error.code='MAIL_HTTP_503';
+                error.statusCode=503;
+                error.retryable=true;
+                throw error;
+            }
+            return accepted(`req-${request.reportKey}`,`prov-${request.reportKey}`);
+        }
+    });
+    await outbox.start();
+
+    // First failing enqueue triggers 10s drain failure cooldown
+    const failed=await outbox.enqueue({
+        report:{type:'error',subject:'First failure',to:['ops@example.test'],text:'1'},
+        reportKey:'report-cooldown-1'
+    });
+    assert.equal(failed.state,'retry_wait');
+    assert.equal(deliverCalls,1);
+
+    // A second non-urgent enqueue inside cooldown persists durably without calling deliver
+    now+=2_000;
+    const second=await outbox.enqueue({
+        report:{type:'error',subject:'Second during cooldown',to:['ops@example.test'],text:'2'},
+        reportKey:'report-cooldown-2'
+    });
+    assert.equal(second.state,'queued');
+    assert.equal(deliverCalls,1);
+
+    // Passive focus inside cooldown skips scanning and delivery
+    const scansDuringCooldown=storage.operations.filter(op=>op.operation==='getAllKeys').length;
+    now+=1_000;
+    windowTarget.dispatchEvent(new Event('focus'));
+    await new Promise(resolve=>setTimeout(resolve,15));
+    assert.equal(storage.operations.filter(op=>op.operation==='getAllKeys').length,scansDuringCooldown);
+    assert.equal(deliverCalls,1);
+
+    // Urgent enqueue bypasses drain cooldown for the urgent report while preserving retry_wait backoff on report-cooldown-1
+    acceptMode=true;
+    now+=1_000;
+    const urgentRecord=await outbox.enqueue({
+        report:{type:'crisis_detected',subject:'Urgent crisis',to:['ops@example.test'],text:'urgent'},
+        reportKey:'report-cooldown-urgent'
+    },{urgent:true});
+    assert.equal(urgentRecord.state,'accepted');
+    assert.equal((await outbox.get('report-cooldown-2')).state,'accepted');
+    // report-cooldown-1 is still in retry_wait because its nextAttemptAt is 210_000 > 204_000
+    assert.equal((await outbox.get('report-cooldown-1')).state,'retry_wait');
+
+    // Online event bypasses remaining client backoff on report-cooldown-1 and completes delivery
+    windowTarget.dispatchEvent(new Event('online'));
+    await new Promise(resolve=>setTimeout(resolve,20));
+    assert.equal((await outbox.get('report-cooldown-1')).state,'accepted');
+    outbox.stop();
+});
+
+test('MailOutbox #recoverSending applies exponential backoff and transitions near-expiry sending records to reconciliation_required',async function recoverSendingWithBackoffAndExpiry(){
+    const storage=new MemoryOutboxStorage();
+    let now=100_000_000;
+    let deliverCalls=0;
+    storage.table('mail_outbox').set('report-sending-backoff.mail-outbox.json',{
+        protocol:MAIL_OUTBOX_PROTOCOL,
+        reportKey:'report-sending-backoff',
+        serializedReport:JSON.stringify({type:'error',subject:'Interrupted twice',to:['ops@example.test'],text:'1'}),
+        state:'sending',
+        createdAt:now-25_000,
+        updatedAt:now-1_000,
+        firstAttemptAt:now-25_000,
+        lastAttemptAt:now-1_000,
+        nextAttemptAt:null,
+        attempts:2,
+        result:null,
+        failure:null
+    });
+    const nearExpiryFirstAttempt=now-MAIL_OUTBOX_IDEMPOTENCY_WINDOW_MS+5_000;
+    storage.table('mail_outbox').set('report-sending-near-expiry.mail-outbox.json',{
+        protocol:MAIL_OUTBOX_PROTOCOL,
+        reportKey:'report-sending-near-expiry',
+        serializedReport:JSON.stringify({type:'error',subject:'Near expiry',to:['ops@example.test'],text:'2'}),
+        state:'sending',
+        createdAt:nearExpiryFirstAttempt,
+        updatedAt:now-1_000,
+        firstAttemptAt:nearExpiryFirstAttempt,
+        lastAttemptAt:now-1_000,
+        nextAttemptAt:null,
+        attempts:1,
+        result:null,
+        failure:null
+    });
+
+    const outbox=new MailOutbox({
+        storage,
+        onlineTarget:null,
+        visibilityTarget:null,
+        isOnline:function online(){return true;},
+        clock:function clock(){return now;},
+        deliver:async function deliver(){
+            deliverCalls+=1;
+            return accepted(`req-${deliverCalls}`,`prov-${deliverCalls}`);
+        }
+    });
+
+    // Startup drain recovers interrupted sending records without immediately re-attempting them
+    const startup=await outbox.start();
+    assert.equal(deliverCalls,0);
+    assert.equal(startup.states.retry_wait,1);
+    assert.equal(startup.states.reconciliation_required,1);
+
+    const recovered=await outbox.get('report-sending-backoff');
+    assert.equal(recovered.state,'retry_wait');
+    assert.equal(recovered.failure.code,'MAIL_OUTBOX_INTERRUPTED_ATTEMPT');
+    assert.equal(recovered.failure.uncertain,true);
+    // attempts=2 -> 20s backoff
+    assert.equal(recovered.nextAttemptAt,now+20_000);
+
+    const expired=await outbox.get('report-sending-near-expiry');
+    assert.equal(expired.state,'reconciliation_required');
+    assert.equal(expired.failure.code,'MAIL_OUTBOX_RECONCILIATION_REQUIRED');
+
+    // Once backoff elapses, startup/focus drain delivers recovered record
+    now=recovered.nextAttemptAt;
+    const retried=await outbox.drain({reason:'focus'});
+    assert.equal(deliverCalls,1);
+    assert.equal(retried.states.accepted,1);
+    outbox.stop();
+});
+
+test('MailOutbox performs throttled bounded terminal-record pruning while preserving active and invalid records without enqueue scans',async function boundedTerminalPruning(){
+    const storage=new MemoryOutboxStorage();
+    const DAY_MS=24*60*60*1000;
+    let now=100*DAY_MS;
+    const table=storage.table('mail_outbox');
+
+    // Old terminal records (> 30 days) across all terminal states
+    for(const [index,state] of ['accepted','failed','reconciliation_required'].entries()){
+        const key=`old-${state}-${index}`;
+        const ts=now-(31*DAY_MS)+index;
+        table.set(`${key}.mail-outbox.json`,{
+            protocol:MAIL_OUTBOX_PROTOCOL,
+            reportKey:key,
+            serializedReport:JSON.stringify({type:'report',subject:key,to:['a@example.test'],text:key}),
+            state,
+            createdAt:ts,
+            updatedAt:ts,
+            firstAttemptAt:ts,
+            lastAttemptAt:ts,
+            nextAttemptAt:null,
+            attempts:1,
+            result:state==='accepted'?{status:'accepted',requestId:`req-${key}`}:null,
+            failure:state==='accepted'?null:{
+                code:state==='failed'?'MAIL_DELIVERY_FAILED':'MAIL_OUTBOX_RECONCILIATION_REQUIRED',
+                statusCode:null,
+                retryable:false,
+                uncertain:state==='reconciliation_required',
+                retryAfterSeconds:null
+            }
+        });
+    }
+
+    // Recent terminal records exceeding maxTerminalRecords=2 (5 records; oldest 3 should be pruned)
+    for(let index=0;index<5;index+=1){
+        const key=`recent-accepted-${index}`;
+        const ts=now-10_000+(index*1000);
+        table.set(`${key}.mail-outbox.json`,{
+            protocol:MAIL_OUTBOX_PROTOCOL,
+            reportKey:key,
+            serializedReport:JSON.stringify({type:'report',subject:key,to:['a@example.test'],text:key}),
+            state:'accepted',
+            createdAt:ts,
+            updatedAt:ts,
+            firstAttemptAt:ts,
+            lastAttemptAt:ts,
+            nextAttemptAt:null,
+            attempts:1,
+            result:{status:'accepted',requestId:`req-${key}`},
+            failure:null
+        });
+    }
+
+    // Active records (queued, sending, retry_wait) — even very old ones must NEVER be pruned
+    table.set('active-queued.mail-outbox.json',{
+        protocol:MAIL_OUTBOX_PROTOCOL,
+        reportKey:'active-queued',
+        serializedReport:JSON.stringify({type:'report',subject:'queued',to:['a@example.test'],text:'q'}),
+        state:'queued',
+        createdAt:1000,
+        updatedAt:1000,
+        firstAttemptAt:null,
+        lastAttemptAt:null,
+        nextAttemptAt:null,
+        attempts:0,
+        result:null,
+        failure:null
+    });
+    table.set('active-retry.mail-outbox.json',{
+        protocol:MAIL_OUTBOX_PROTOCOL,
+        reportKey:'active-retry',
+        serializedReport:JSON.stringify({type:'report',subject:'retry',to:['a@example.test'],text:'r'}),
+        state:'retry_wait',
+        createdAt:now-1000,
+        updatedAt:now-1000,
+        firstAttemptAt:now-1000,
+        lastAttemptAt:now-1000,
+        nextAttemptAt:now+60_000,
+        attempts:1,
+        result:null,
+        failure:{code:'MAIL_NETWORK_ERROR',statusCode:null,retryable:true,uncertain:true,retryAfterSeconds:60}
+    });
+    // Invalid record must remain untouched for explicit audit/quarantine
+    table.set('corrupt-untouched.mail-outbox.json',{broken:true});
+
+    const outbox=new MailOutbox({
+        storage,
+        onlineTarget:null,
+        visibilityTarget:null,
+        maxTerminalRecords:2,
+        terminalMaxAgeMs:30*DAY_MS,
+        terminalPruneIntervalMs:5*60*1000,
+        isOnline:function online(){return false;},
+        clock:function clock(){return now;},
+        deliver:async function deliver(){return accepted();}
+    });
+
+    await outbox.start();
+
+    // All 3 >30d terminal records + 3 oldest of the 5 recent terminal records were pruned
+    for(const prunedKey of [
+        'old-accepted-0','old-failed-1','old-reconciliation_required-2',
+        'recent-accepted-0','recent-accepted-1','recent-accepted-2'
+    ]){
+        assert.equal(table.has(`${prunedKey}.mail-outbox.json`),false,`${prunedKey} should be pruned`);
+    }
+    // Newest 2 terminal records, active records, and invalid record are preserved
+    assert.equal(table.has('recent-accepted-3.mail-outbox.json'),true);
+    assert.equal(table.has('recent-accepted-4.mail-outbox.json'),true);
+    assert.equal(table.has('active-queued.mail-outbox.json'),true);
+    assert.equal(table.has('active-retry.mail-outbox.json'),true);
+    assert.equal(table.has('corrupt-untouched.mail-outbox.json'),true);
+
+    // Enqueue with attempt:false performs zero getAllKeys scans
+    const scansAfterStart=storage.operations.filter(op=>op.operation==='getAllKeys').length;
+    await outbox.enqueue(
+        {report:{type:'report',subject:'No scan enqueue',to:['a@example.test'],text:'x'},reportKey:'no-scan-enqueue'},
+        {attempt:false}
+    );
+    assert.equal(storage.operations.filter(op=>op.operation==='getAllKeys').length,scansAfterStart);
+
+    // Pruning is throttled inside terminalPruneIntervalMs
+    const deletesAfterStart=storage.operations.filter(op=>op.operation==='delete').length;
+    for(let index=5;index<8;index+=1){
+        const key=`recent-accepted-${index}`;
+        table.set(`${key}.mail-outbox.json`,{
+            protocol:MAIL_OUTBOX_PROTOCOL,
+            reportKey:key,
+            serializedReport:JSON.stringify({type:'report',subject:key,to:['a@example.test'],text:key}),
+            state:'accepted',
+            createdAt:now+index,
+            updatedAt:now+index,
+            firstAttemptAt:now+index,
+            lastAttemptAt:now+index,
+            nextAttemptAt:null,
+            attempts:1,
+            result:{status:'accepted',requestId:`req-${key}`},
+            failure:null
+        });
+    }
+    now+=60_000; // < 5m throttle interval
+    await outbox.drain({reason:'manual'});
+    assert.equal(storage.operations.filter(op=>op.operation==='delete').length,deletesAfterStart);
+
+    // Once throttle interval elapses, next drain prunes excess terminal records down to 2
+    now+=5*60*1000;
+    await outbox.drain({reason:'manual'});
+    assert.ok(storage.operations.filter(op=>op.operation==='delete').length>deletesAfterStart);
+    const remainingAccepted=(await outbox.list()).filter(record=>record.state==='accepted');
+    assert.equal(remainingAccepted.length,2);
+    assert.deepEqual(remainingAccepted.map(record=>record.reportKey),['recent-accepted-6','recent-accepted-7']);
+    outbox.stop();
+});

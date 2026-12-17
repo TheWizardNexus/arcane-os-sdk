@@ -22,6 +22,13 @@ const FILE_SUFFIX='.mail-outbox.json';
 const QUARANTINE_PROTOCOL='arcane-mail-outbox-quarantine/1';
 const QUARANTINE_TABLE='mail_outbox_quarantine';
 const DEFAULT_DRAIN_COALESCE_MS=1_000;
+const DEFAULT_RETRY_BACKOFF_BASE_MS=10_000;
+const DEFAULT_RETRY_BACKOFF_MAX_MS=5*60*1_000;
+const DEFAULT_DRAIN_FAILURE_COOLDOWN_MS=10_000;
+const DEFAULT_DRAIN_FAILURE_COOLDOWN_MAX_MS=5*60*1_000;
+const DEFAULT_MAX_TERMINAL_RECORDS=100;
+const DEFAULT_TERMINAL_MAX_AGE_MS=30*24*60*60*1_000;
+const DEFAULT_TERMINAL_PRUNE_INTERVAL_MS=5*60*1_000;
 const LEGACY_STATE_ALIASES={
     pending:'queued',
     retrying:'retry_wait'
@@ -731,7 +738,7 @@ function deliveryFailure(error){
     const milliseconds=Number(error?.retryAfterMs);
     const seconds=retryAfterSeconds(
         error?.retryAfterSeconds??(
-            is.finite(milliseconds)&&milliseconds>=0
+            is.finite(milliseconds)&&milliseconds>0
                 ?Math.ceil(milliseconds/1000)
                 :null
         )
@@ -859,13 +866,18 @@ class MailOutbox{
     #backgroundController=null;
     #clock;
     #committingWrite=false;
+    #consecutiveDrainFailures=0;
     #deliver;
     #drainCoalesceMs;
+    #drainCooldownUntil=null;
+    #drainFailureCooldownMaxMs;
+    #drainFailureCooldownMs;
     #drainLockName;
     #drainPromise=null;
     #earliestExpiryAt=null;
     #enqueuePromise=null;
     #focusHandler;
+    #hasClientBackoffWork=false;
     #hasImmediateAttemptWork=false;
     #hasPendingWork=false;
     #hasScanned=false;
@@ -876,8 +888,10 @@ class MailOutbox{
     #lastAutoDrainAt=null;
     #lastAutoDrainOnline=false;
     #lastBackgroundError=null;
+    #lastPruneAt=null;
     #lockManager;
     #lockName;
+    #maxTerminalRecords;
     #nextAttemptDueAt=null;
     #onlineHandler;
     #onlineTarget;
@@ -885,9 +899,13 @@ class MailOutbox{
     #pageshowHandler;
     #pendingOnlineDrain=false;
     #quarantineTable;
+    #retryBackoffBaseMs;
+    #retryBackoffMaxMs;
     #started=false;
     #storage;
     #table;
+    #terminalMaxAgeMs;
+    #terminalPruneIntervalMs;
     #unsubscribeStorageChanges=null;
     #visibilityHandler;
     #visibilityTarget;
@@ -897,14 +915,21 @@ class MailOutbox{
         deliver,
         clock=Date.now,
         drainCoalesceMs=DEFAULT_DRAIN_COALESCE_MS,
+        drainFailureCooldownMs=DEFAULT_DRAIN_FAILURE_COOLDOWN_MS,
+        drainFailureCooldownMaxMs=DEFAULT_DRAIN_FAILURE_COOLDOWN_MAX_MS,
         isOnline=function defaultOnlineStatus(){
             return globalThis.navigator?.onLine!==false;
         },
         lockManager=undefined,
+        maxTerminalRecords=DEFAULT_MAX_TERMINAL_RECORDS,
         onlineTarget=is.function(globalThis.addEventListener)?globalThis:null,
         onRecordCommitted=null,
         quarantineTable=QUARANTINE_TABLE,
+        retryBackoffBaseMs=DEFAULT_RETRY_BACKOFF_BASE_MS,
+        retryBackoffMaxMs=DEFAULT_RETRY_BACKOFF_MAX_MS,
         table=MAIL_OUTBOX_TABLE,
+        terminalMaxAgeMs=DEFAULT_TERMINAL_MAX_AGE_MS,
+        terminalPruneIntervalMs=DEFAULT_TERMINAL_PRUNE_INTERVAL_MS,
         visibilityTarget=is.function(globalThis.document?.addEventListener)?globalThis.document:null
     }={}){
         if(!storage||!is.object(storage)){
@@ -938,6 +963,19 @@ class MailOutbox{
         if(!is.safeInteger(drainCoalesceMs)||drainCoalesceMs<0){
             fail('Mail outbox drainCoalesceMs must be a nonnegative safe integer.','MAIL_OUTBOX_INVALID',TypeError);
         }
+        if(!is.safeInteger(retryBackoffBaseMs)||retryBackoffBaseMs<0
+            ||!is.safeInteger(retryBackoffMaxMs)||retryBackoffMaxMs<retryBackoffBaseMs){
+            fail('Mail outbox retry backoff bounds are invalid.','MAIL_OUTBOX_INVALID',TypeError);
+        }
+        if(!is.safeInteger(drainFailureCooldownMs)||drainFailureCooldownMs<0
+            ||!is.safeInteger(drainFailureCooldownMaxMs)||drainFailureCooldownMaxMs<drainFailureCooldownMs){
+            fail('Mail outbox drain failure cooldown bounds are invalid.','MAIL_OUTBOX_INVALID',TypeError);
+        }
+        if(!is.safeInteger(maxTerminalRecords)||maxTerminalRecords<0
+            ||!is.safeInteger(terminalMaxAgeMs)||terminalMaxAgeMs<0
+            ||!is.safeInteger(terminalPruneIntervalMs)||terminalPruneIntervalMs<0){
+            fail('Mail outbox terminal retention bounds are invalid.','MAIL_OUTBOX_INVALID',TypeError);
+        }
         if(onlineTarget!==null&&(
             !is.function(onlineTarget?.addEventListener)
             ||!is.function(onlineTarget?.removeEventListener)
@@ -968,12 +1006,19 @@ class MailOutbox{
         this.#deliver=deliver;
         this.#clock=clock;
         this.#drainCoalesceMs=drainCoalesceMs;
+        this.#drainFailureCooldownMs=drainFailureCooldownMs;
+        this.#drainFailureCooldownMaxMs=drainFailureCooldownMaxMs;
         this.#isOnline=isOnline;
         this.#lockManager=resolvedLockManager;
+        this.#maxTerminalRecords=maxTerminalRecords;
         this.#onlineTarget=onlineTarget;
         this.#onRecordCommitted=onRecordCommitted;
         this.#quarantineTable=quarantineTable;
+        this.#retryBackoffBaseMs=retryBackoffBaseMs;
+        this.#retryBackoffMaxMs=retryBackoffMaxMs;
         this.#table=table;
+        this.#terminalMaxAgeMs=terminalMaxAgeMs;
+        this.#terminalPruneIntervalMs=terminalPruneIntervalMs;
         this.#visibilityTarget=visibilityTarget;
         this.#lockName=`arcane-mail-outbox:${encodeURIComponent(table)}`;
         this.#drainLockName=`${this.#lockName}:drain`;
@@ -1115,6 +1160,9 @@ class MailOutbox{
                 this.#hasImmediateAttemptWork=true;
                 if(normalized.state==='sending') this.#hasSendingWork=true;
                 this.#lastAutoDrainAt=null;
+            }else if(normalized.state==='retry_wait'
+                &&!(normalized.failure?.retryAfterSeconds>0)){
+                this.#hasClientBackoffWork=true;
             }
         }
         this.#notifyRecordCommitted(normalized);
@@ -1145,6 +1193,7 @@ class MailOutbox{
         let hasPending=false;
         let hasSending=false;
         let hasImmediate=false;
+        let hasClientBackoff=false;
         let nextAttemptDueAt=null;
         let earliestExpiryAt=null;
         for(const record of records){
@@ -1161,6 +1210,9 @@ class MailOutbox{
                 }
             }else if(record.state==='retry_wait'){
                 hasPending=true;
+                if(!(record.failure?.retryAfterSeconds>0)){
+                    hasClientBackoff=true;
+                }
                 if(record.nextAttemptAt!==null&&(nextAttemptDueAt===null||record.nextAttemptAt<nextAttemptDueAt)){
                     nextAttemptDueAt=record.nextAttemptAt;
                 }
@@ -1175,8 +1227,31 @@ class MailOutbox{
         this.#hasPendingWork=hasPending;
         this.#hasSendingWork=hasSending;
         this.#hasImmediateAttemptWork=hasImmediate;
+        this.#hasClientBackoffWork=hasClientBackoff;
         this.#nextAttemptDueAt=nextAttemptDueAt;
         this.#earliestExpiryAt=earliestExpiryAt;
+    }
+
+    #retryBackoffMs(attempts){
+        if(this.#retryBackoffBaseMs===0) return 0;
+        const exponent=Math.min(20,Math.max(0,attempts-1));
+        return Math.min(this.#retryBackoffMaxMs,this.#retryBackoffBaseMs*(2**exponent));
+    }
+
+    #drainFailureCooldownMsFor(consecutiveFailures){
+        if(this.#drainFailureCooldownMs===0||consecutiveFailures<1) return 0;
+        const exponent=Math.min(20,Math.max(0,consecutiveFailures-1));
+        return Math.min(
+            this.#drainFailureCooldownMaxMs,
+            this.#drainFailureCooldownMs*(2**exponent)
+        );
+    }
+
+    #inDrainFailureCooldown(now){
+        if(this.#drainCooldownUntil===null) return false;
+        if(now<this.#drainCooldownUntil) return true;
+        this.#drainCooldownUntil=null;
+        return false;
     }
 
     invalidateScanCache(){
@@ -1303,6 +1378,100 @@ class MailOutbox{
             );
         }finally{
             this.#committingWrite=false;
+        }
+    }
+
+    async #deleteRecordFile(fileName){
+        this.#assertDeleteAvailable();
+        this.#committingWrite=true;
+        try{
+            await this.#storage.delete(this.#table,fileName);
+        }catch(error){
+            fail(
+                'Mail outbox could not delete a durable record.',
+                'MAIL_OUTBOX_STORAGE_FAILED',
+                Error,
+                error
+            );
+        }finally{
+            this.#committingWrite=false;
+        }
+    }
+
+    async #pruneTerminalRecordsLocked(candidateKeys,now,signal){
+        const deletedKeys=new Set();
+        for(const key of candidateKeys){
+            throwIfAborted(signal);
+            const current=await this.#read(key,{tableLocked:true});
+            if(!current){
+                deletedKeys.add(key);
+                continue;
+            }
+            if(!terminalState(current.state)){
+                continue;
+            }
+            await this.#deleteRecordFile(recordFileName(key));
+            deletedKeys.add(key);
+        }
+        return deletedKeys;
+    }
+
+    async #pruneTerminalRecords(records,now,signal){
+        if(!is.function(this.#storage.delete)){
+            return {prunedCount:0,remainingRecords:records};
+        }
+        if(this.#lastPruneAt!==null&&now>=this.#lastPruneAt
+            &&(now-this.#lastPruneAt)<this.#terminalPruneIntervalMs){
+            return {prunedCount:0,remainingRecords:records};
+        }
+        const terminalRecords=records.filter(function isTerminalRecord(record){
+            return terminalState(record.state);
+        });
+        this.#lastPruneAt=now;
+        if(terminalRecords.length===0){
+            return {prunedCount:0,remainingRecords:records};
+        }
+        const toPruneKeys=new Set();
+        const survivingTerminal=[];
+        for(const record of terminalRecords){
+            const age=now-record.updatedAt;
+            if(age>=this.#terminalMaxAgeMs){
+                toPruneKeys.add(record.reportKey);
+            }else{
+                survivingTerminal.push(record);
+            }
+        }
+        if(survivingTerminal.length>this.#maxTerminalRecords){
+            survivingTerminal.sort(function sortTerminalRecordsForPruning(left,right){
+                return left.updatedAt-right.updatedAt
+                    ||left.createdAt-right.createdAt
+                    ||left.reportKey.localeCompare(right.reportKey,'en');
+            });
+            const excess=survivingTerminal.length-this.#maxTerminalRecords;
+            for(let index=0;index<excess;index+=1){
+                toPruneKeys.add(survivingTerminal[index].reportKey);
+            }
+        }
+        if(toPruneKeys.size===0){
+            return {prunedCount:0,remainingRecords:records};
+        }
+        try{
+            const deletedKeys=await this.#withTableMutation(
+                this.#pruneTerminalRecordsLocked.bind(this,toPruneKeys,now,signal)
+            );
+            if(deletedKeys.size===0){
+                return {prunedCount:0,remainingRecords:records};
+            }
+            const remainingRecords=records.filter(function keepUnprunedRecord(record){
+                return !deletedKeys.has(record.reportKey);
+            });
+            return {prunedCount:deletedKeys.size,remainingRecords};
+        }catch(error){
+            if(error?.name==='AbortError'||error?.code==='MAIL_OUTBOX_ABORTED'){
+                throw error;
+            }
+            this.#lastBackgroundError=error;
+            return {prunedCount:0,remainingRecords:records};
         }
     }
 
@@ -1460,9 +1629,12 @@ class MailOutbox{
         );
     }
 
-    async enqueue({report,reportKey:key}={}, {attempt=true,signal=null}={}){
+    async enqueue({report,reportKey:key}={}, {attempt=true,urgent=false,signal=null}={}){
         if(!is.boolean(attempt)){
             fail('Mail outbox attempt must be boolean.','MAIL_OUTBOX_INVALID',TypeError);
+        }
+        if(!is.boolean(urgent)){
+            fail('Mail outbox urgent must be boolean.','MAIL_OUTBOX_INVALID',TypeError);
         }
         const resolvedSignal=validateSignal(signal);
         throwIfAborted(resolvedSignal);
@@ -1486,11 +1658,13 @@ class MailOutbox{
             if(this.#enqueuePromise===operation) this.#enqueuePromise=null;
         }
         if(!attempt||terminalState(persisted.state)) return persisted;
+        if(!urgent&&this.#inDrainFailureCooldown(this.#time())) return persisted;
         const activeDrain=this.#drainPromise;
-        await this.drain({reason:'enqueue',signal:resolvedSignal});
+        await this.drain({reason:'enqueue',urgent,signal:resolvedSignal});
         let current=await this.#read(normalizedKey);
-        if(activeDrain&&current?.state==='queued'){
-            await this.drain({reason:'enqueue',signal:resolvedSignal});
+        if(activeDrain&&current?.state==='queued'
+            &&(urgent||!this.#inDrainFailureCooldown(this.#time()))){
+            await this.drain({reason:'enqueue',urgent,signal:resolvedSignal});
             current=await this.#read(normalizedKey);
         }
         return current;
@@ -1498,7 +1672,8 @@ class MailOutbox{
 
     async #recoverSending(record,now){
         const expiresAt=record.firstAttemptAt+MAIL_OUTBOX_IDEMPOTENCY_WINDOW_MS;
-        if(now>=expiresAt){
+        const requestedAt=now+this.#retryBackoffMs(record.attempts);
+        if(now>=expiresAt||requestedAt>=expiresAt){
             return this.#write(updatedRecord(record,{
                 state:'reconciliation_required',
                 updatedAt:Math.max(now,record.updatedAt),
@@ -1515,7 +1690,7 @@ class MailOutbox{
         return this.#write(updatedRecord(record,{
             state:'retry_wait',
             updatedAt:Math.max(now,record.updatedAt),
-            nextAttemptAt:now,
+            nextAttemptAt:requestedAt,
             failure:{
                 code:'MAIL_OUTBOX_INTERRUPTED_ATTEMPT',
                 statusCode:null,
@@ -1551,9 +1726,11 @@ class MailOutbox{
 
     async #recordRetry(record,outcome,now){
         const expiresAt=record.firstAttemptAt+MAIL_OUTBOX_IDEMPOTENCY_WINDOW_MS;
-        const requestedAt=outcome.failure.retryAfterSeconds===null
-            ?now
-            :now+outcome.failure.retryAfterSeconds*1000;
+        const explicitSeconds=outcome.failure.retryAfterSeconds;
+        const delayMs=explicitSeconds!==null&&explicitSeconds>0
+            ?explicitSeconds*1000
+            :this.#retryBackoffMs(record.attempts);
+        const requestedAt=now+delayMs;
         if(now>=expiresAt||requestedAt>=expiresAt){
             const uncertain=outcome.failure.uncertain;
             return this.#write(updatedRecord(record,{
@@ -1640,15 +1817,24 @@ class MailOutbox{
         return committed;
     }
 
-    async #performDrain({reason,signal}){
+    async #performDrain({reason,force=undefined,urgent=false,signal}){
         await this.#ready();
         throwIfAborted(signal);
         const inventory=await this.#inventory();
         const records=[...inventory.records];
         const invalidRecords=inventory.invalidRecords;
+        let totalFiles=inventory.totalFiles;
         let attempted=0;
+        let drainFailed=false;
+        let maxRetryAfterMs=0;
         const online=this.#online();
         this.#activeDrainOnline=online;
+        const isManualBypass=reason==='manual'&&force!==false;
+        const isForceBypass=force===true;
+        const isOnlineBypass=reason==='online'&&online;
+        const isUrgentBypass=urgent===true;
+        const bypassCooldown=isForceBypass||isManualBypass||isOnlineBypass||isUrgentBypass;
+        let cooldownStopped=false;
         try{
             for(let index=0;index<records.length;index+=1){
                 throwIfAborted(signal);
@@ -1664,21 +1850,66 @@ class MailOutbox{
                 }
                 if(terminalState(record.state)) continue;
                 if(record.state==='retry_wait'&&record.nextAttemptAt!==null&&record.nextAttemptAt>now){
-                    continue;
+                    const hasExplicitRetryAfter=record.failure?.retryAfterSeconds!==null
+                        &&record.failure?.retryAfterSeconds>0;
+                    const bypassBackoff=isForceBypass
+                        ||(!hasExplicitRetryAfter&&(
+                            isManualBypass
+                            ||isOnlineBypass
+                            ||(isUrgentBypass&&reason!=='enqueue')
+                        ));
+                    if(!bypassBackoff){
+                        continue;
+                    }
                 }
                 if(!online||!this.#online()) continue;
+                if(cooldownStopped||(!bypassCooldown&&this.#inDrainFailureCooldown(now))){
+                    continue;
+                }
                 record=await this.#attempt(record,signal);
                 records[index]=record;
                 attempted+=1;
+                if(record.state==='accepted'){
+                    this.#consecutiveDrainFailures=0;
+                    this.#drainCooldownUntil=null;
+                }else if(record.state==='retry_wait'){
+                    drainFailed=true;
+                    const retrySeconds=record.failure?.retryAfterSeconds;
+                    if(retrySeconds!==null&&retrySeconds>0){
+                        maxRetryAfterMs=Math.max(maxRetryAfterMs,retrySeconds*1000);
+                    }
+                    if(!isForceBypass&&!(isUrgentBypass&&reason!=='enqueue')){
+                        cooldownStopped=true;
+                    }
+                }
             }
-            return summary(reason,online,records,attempted,invalidRecords);
+            if(drainFailed){
+                const failureTime=this.#time();
+                this.#consecutiveDrainFailures+=1;
+                const backoffCooldown=this.#drainFailureCooldownMsFor(this.#consecutiveDrainFailures);
+                const cooldownMs=maxRetryAfterMs>0
+                    ?Math.max(backoffCooldown,Math.min(this.#drainFailureCooldownMaxMs,maxRetryAfterMs))
+                    :backoffCooldown;
+                this.#drainCooldownUntil=cooldownMs>0?failureTime+cooldownMs:null;
+            }
+            const drainSummary=summary(reason,online,records,attempted,invalidRecords);
+            const pruneResult=await this.#pruneTerminalRecords(records,this.#time(),signal);
+            records.splice(0,records.length,...pruneResult.remainingRecords);
+            totalFiles=Math.max(0,totalFiles-pruneResult.prunedCount);
+            return drainSummary;
         }finally{
-            this.#updateWorkTracking(records,inventory.totalFiles);
+            this.#updateWorkTracking(records,totalFiles);
         }
     }
 
-    async drain({reason='manual',signal=null}={}){
+    async drain({reason='manual',force=undefined,urgent=false,signal=null}={}){
         const normalizedReason=drainReason(reason);
+        if(force!==undefined&&!is.boolean(force)){
+            fail('Mail outbox force must be boolean.','MAIL_OUTBOX_INVALID',TypeError);
+        }
+        if(!is.boolean(urgent)){
+            fail('Mail outbox urgent must be boolean.','MAIL_OUTBOX_INVALID',TypeError);
+        }
         const normalizedSignal=validateSignal(signal);
         throwIfAborted(normalizedSignal);
         if(this.#drainPromise){
@@ -1688,6 +1919,8 @@ class MailOutbox{
         const operation=this.#withDrainAuthority(
             this.#performDrain.bind(this,{
                 reason:normalizedReason,
+                force,
+                urgent,
                 signal:normalizedSignal
             }),
             normalizedSignal
@@ -1703,7 +1936,7 @@ class MailOutbox{
         }
     }
 
-    #shouldTriggerBackgroundDrain(reason){
+    #shouldTriggerBackgroundDrain(reason,{force=false,urgent=false}={}){
         if(!this.#started) return false;
         const now=this.#time();
         const online=this.#online();
@@ -1713,6 +1946,11 @@ class MailOutbox{
             }
             return false;
         }
+        if(!force&&!urgent&&reason!=='online'&&this.#inDrainFailureCooldown(now)){
+            if(!this.#hasSendingWork&&(this.#earliestExpiryAt===null||now<this.#earliestExpiryAt)){
+                return false;
+            }
+        }
         if(this.#hasScanned){
             if(!this.#hasPendingWork){
                 return false;
@@ -1721,13 +1959,15 @@ class MailOutbox{
                 &&(this.#earliestExpiryAt===null||now<this.#earliestExpiryAt)){
                 return false;
             }
+            const onlineBypassDue=reason==='online'&&online&&this.#hasClientBackoffWork;
             if(!this.#hasImmediateAttemptWork
+                &&!onlineBypassDue
                 &&(this.#nextAttemptDueAt===null||now<this.#nextAttemptDueAt)
                 &&(this.#earliestExpiryAt===null||now<this.#earliestExpiryAt)){
                 return false;
             }
         }
-        if(this.#lastAutoDrainAt!==null){
+        if(!force&&!urgent&&this.#lastAutoDrainAt!==null){
             const elapsed=now-this.#lastAutoDrainAt;
             if(elapsed>=0&&elapsed<this.#drainCoalesceMs&&this.#lastAutoDrainOnline===online){
                 return false;
@@ -1736,14 +1976,20 @@ class MailOutbox{
         return true;
     }
 
-    async drainIfNeeded({reason='online',signal=null,persisted=false}={}){
+    async drainIfNeeded({reason='online',force=undefined,urgent=false,signal=null,persisted=false}={}){
         const normalizedReason=drainReason(reason);
+        if(force!==undefined&&!is.boolean(force)){
+            fail('Mail outbox force must be boolean.','MAIL_OUTBOX_INVALID',TypeError);
+        }
+        if(!is.boolean(urgent)){
+            fail('Mail outbox urgent must be boolean.','MAIL_OUTBOX_INVALID',TypeError);
+        }
         const normalizedSignal=validateSignal(signal);
         throwIfAborted(normalizedSignal);
         if(persisted){
             this.invalidateScanCache();
         }
-        if(!this.#shouldTriggerBackgroundDrain(normalizedReason)){
+        if(!this.#shouldTriggerBackgroundDrain(normalizedReason,{force:force===true,urgent})){
             if(this.#pendingOnlineDrain){
                 if(this.#drainPromise){
                     await waitForOutboxOperation(this.#drainPromise,normalizedSignal);
@@ -1763,7 +2009,7 @@ class MailOutbox{
         }
         this.#lastAutoDrainAt=this.#time();
         this.#lastAutoDrainOnline=this.#online();
-        const result=await this.drain({reason:normalizedReason,signal:normalizedSignal});
+        const result=await this.drain({reason:normalizedReason,force,urgent,signal:normalizedSignal});
         this.#lastAutoDrainAt=this.#time();
         this.#lastAutoDrainOnline=result.online;
         if(this.#pendingOnlineDrain&&this.#started&&!normalizedSignal?.aborted){

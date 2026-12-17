@@ -9,9 +9,16 @@ import {
 } from 'arcane-os/event-manager';
 
 const DEFAULT_DELAY_MS=2_000;
+const DEFAULT_DEDUPE_WINDOW_MS=60_000;
+const DEFAULT_THROTTLE_WINDOW_MS=60_000;
+const DEFAULT_MAX_REPORTS_PER_WINDOW=5;
+const DEFAULT_MAX_PENDING=20;
 const LEDGER_STORAGE_KEY='arcane-global-errors-v1';
 const HANDLER_MARKER=Symbol.for('arcane.global-errors.handler');
 const DEVELOPER_MODAL_HREF=new URL('../components/modal.html',import.meta.url).href;
+const SELF_ERROR_SOURCE_PATTERN=/(?:^|[\\/:])(?:Errors\.js|Mail\.js|MailOutbox\.mjs|MailTransport\.mjs)(?:[?#:\s)]|$)/i;
+const SELF_ERROR_STACK_PATTERN=/\b(?:Errors\.js|Mail\.js|MailOutbox\.mjs|MailTransport\.mjs|sendMailReport|sendWithWindowMail)\b/;
+const SELF_ERROR_CODE_PATTERN=/^(?:MAIL_|ARCANE_BROWSER_ERROR_CAPTURED|ARCANE_UNHANDLED_REJECTION_CAPTURED)/;
 const ERROR_EVENT_TYPES={
     browserErrorCaptured:'arcane-error-captured',
     unhandledRejectionCaptured:'arcane-unhandled-rejection-captured'
@@ -64,6 +71,67 @@ function safeIso(timestamp){
     }catch{
         return new Date(0).toISOString();
     }
+}
+
+function incidentSignature(incident){
+    const stack=safeText(incident?.stack);
+    const topFrames=stack ? stack.split(/\r?\n/u).slice(0,2).join('\n'):'';
+    return JSON.stringify([
+        safeText(incident?.type),
+        safeText(incident?.name),
+        safeText(incident?.message),
+        safeText(incident?.filename),
+        incident?.lineno??null,
+        incident?.colno??null,
+        topFrames,
+    ]);
+}
+
+function configuredMailEndpoint(target){
+    const raw=safeText(
+        target?.mail?.endpoint
+        || target?.arcane?.config?.mail?.endpoint
+        || globalThis.arcane?.config?.mail?.endpoint
+    ).trim();
+    if(!raw){
+        return '';
+    }
+    try{
+        const parsed=new URL(raw,target?.location?.href||'https://localhost');
+        if(raw.startsWith('/')){
+            return parsed.pathname.length>1 ? parsed.pathname:'';
+        }
+        return `${parsed.origin}${parsed.pathname}`;
+    }catch{
+        return raw.length>1 ? raw:'';
+    }
+}
+
+function isSelfTelemetryIncident(incident,rawError,target){
+    if(rawError?.name==='MailTransportError'||incident?.name==='MailTransportError'){
+        return true;
+    }
+    if(is.string(rawError?.code)&&SELF_ERROR_CODE_PATTERN.test(rawError.code)){
+        return true;
+    }
+    const filename=safeText(incident?.filename);
+    const stack=safeText(incident?.stack);
+    const message=safeText(incident?.message);
+    if(filename&&SELF_ERROR_SOURCE_PATTERN.test(filename)){
+        return true;
+    }
+    if(stack&&SELF_ERROR_STACK_PATTERN.test(stack)){
+        return true;
+    }
+    const endpoint=configuredMailEndpoint(target);
+    if(endpoint&&(
+        filename.includes(endpoint)
+        || message.includes(endpoint)
+        || stack.includes(endpoint)
+    )){
+        return true;
+    }
+    return false;
 }
 
 function resourceUrlFrom(event,target){
@@ -325,11 +393,19 @@ async function presentDeveloperIncidentModal(target,incident,occurrenceId){
 }
 
 class Errors {
+    #capturingDepth=0;
+
+    #deliveringDepth=0;
+
     #events;
 
     #hasCustomSendMail=false;
 
     #operationSequence=0;
+
+    #recentCaptureTimestamps=[];
+
+    #recentSignatures=new Map();
 
     #stopUserLoaded=null;
 
@@ -353,6 +429,18 @@ class Errors {
         this[HANDLER_MARKER]=true;
         this.target=target;
         this.delayMs=options.delayMs??DEFAULT_DELAY_MS;
+        this.dedupeWindowMs=is.safeInteger(options.dedupeWindowMs)&&options.dedupeWindowMs>=0
+            ? options.dedupeWindowMs
+            : DEFAULT_DEDUPE_WINDOW_MS;
+        this.throttleWindowMs=is.safeInteger(options.throttleWindowMs)&&options.throttleWindowMs>=0
+            ? options.throttleWindowMs
+            : DEFAULT_THROTTLE_WINDOW_MS;
+        this.maxReportsPerWindow=is.safeInteger(options.maxReportsPerWindow)&&options.maxReportsPerWindow>=0
+            ? options.maxReportsPerWindow
+            : DEFAULT_MAX_REPORTS_PER_WINDOW;
+        this.maxPending=is.safeInteger(options.maxPending)&&options.maxPending>=0
+            ? options.maxPending
+            : DEFAULT_MAX_PENDING;
         this.now=options.now||Date.now;
         this.schedule=options.schedule||globalThis.setTimeout.bind(globalThis);
         this.cancel=options.cancel||globalThis.clearTimeout.bind(globalThis);
@@ -560,7 +648,9 @@ class Errors {
 
     onError(event){
         try{
-            this.capture(normalizeErrorEvent(event,this.target));
+            this.capture(normalizeErrorEvent(event,this.target),{
+                rawError:event?.error
+            });
         }catch(error){
             this.warn('Unable to capture a global error.',error);
         }
@@ -568,7 +658,9 @@ class Errors {
 
     onRejection(event){
         try{
-            this.capture(normalizeRejectionEvent(event,this.target));
+            this.capture(normalizeRejectionEvent(event,this.target),{
+                rawError:event?.reason
+            });
         }catch(error){
             this.warn('Unable to capture an unhandled rejection.',error);
         }
@@ -660,59 +752,120 @@ class Errors {
         return true;
     }
 
-    capture(incident){
+    #pruneTelemetryHistory(timestamp){
+        if(this.dedupeWindowMs>0){
+            for(const [signature,seenAt] of this.#recentSignatures){
+                if(seenAt>timestamp||(timestamp-seenAt)>=this.dedupeWindowMs){
+                    this.#recentSignatures.delete(signature);
+                }
+            }
+        }else{
+            this.#recentSignatures.clear();
+        }
+        if(this.throttleWindowMs>0){
+            while(this.#recentCaptureTimestamps.length>0){
+                const oldest=this.#recentCaptureTimestamps[0];
+                if(oldest>timestamp||(timestamp-oldest)>=this.throttleWindowMs){
+                    this.#recentCaptureTimestamps.shift();
+                }else{
+                    break;
+                }
+            }
+        }else{
+            this.#recentCaptureTimestamps.length=0;
+        }
+    }
+
+    capture(incident,context={}){
         if(this.destroyed){
             return false;
         }
 
-        let occurrenceId=nextErrorOccurrenceId();
-        while(this.pending.has(occurrenceId)){
-            occurrenceId=nextErrorOccurrenceId();
+        if(this.#capturingDepth>0
+            || this.#deliveringDepth>0
+            || isSelfTelemetryIncident(incident,context?.rawError,this.target)){
+            this.warn('Suppressed self-originating error telemetry to prevent cascading mail reports.');
+            return false;
         }
-        const incidentKind=incident?.type==='unhandledrejection'
-            ?'unhandled-promise-rejection'
-            :'browser-error';
-        const eventType=incidentKind==='unhandled-promise-rejection'
-            ?ERROR_EVENT_TYPES.unhandledRejectionCaptured
-            :ERROR_EVENT_TYPES.browserErrorCaptured;
-        const code=incidentKind==='unhandled-promise-rejection'
-            ?ERROR_EVENT_CODES.unhandledRejectionCaptured
-            :ERROR_EVENT_CODES.browserErrorCaptured;
-        const reason=incidentKind==='unhandled-promise-rejection'
-            ?ERROR_REASONS.unhandledRejectionCaptured
-            :ERROR_REASONS.browserErrorCaptured;
-        this.#operationSequence+=1;
-        this.#events.dispatch(
-            eventType,
-            {id:occurrenceId,code,kind:incidentKind,reason},
-            {
-                operationId:`global-error-handler-${this.#events.instanceId}-${this.#operationSequence.toString(36)}`,
-                publicDetail:{
-                    id:occurrenceId,
-                    code,
-                    kind:incidentKind,
-                    reason
+
+        this.#capturingDepth+=1;
+        try{
+            const timestamp=this.now();
+            const signature=incidentSignature(incident);
+            this.#pruneTelemetryHistory(timestamp);
+
+            if(this.dedupeWindowMs>0){
+                const lastSeenAt=this.#recentSignatures.get(signature);
+                if(lastSeenAt!==undefined&&(timestamp-lastSeenAt)<this.dedupeWindowMs){
+                    this.warn('Suppressed duplicate error telemetry within deduplication window.');
+                    return false;
                 }
             }
-        );
 
-        this.offerDeveloperIncident(incident,occurrenceId);
+            if(this.maxReportsPerWindow>0&&this.throttleWindowMs>0
+                &&this.#recentCaptureTimestamps.length>=this.maxReportsPerWindow){
+                this.warn('Throttled error telemetry because the capture rate limit was reached.');
+                return false;
+            }
 
-        const timestamp=this.now();
-        const record={
-            capturedAt:timestamp,
-            delivering:false,
-            dueAt:timestamp+this.delayMs,
-            incident,
-            occurrenceId,
-            retryRequired:false,
-            timer:null
-        };
+            if(this.maxPending>0&&this.pending.size>=this.maxPending){
+                this.warn('Dropped error telemetry because the pending error ledger is at capacity.');
+                return false;
+            }
 
-        this.pending.set(occurrenceId,record);
-        this.persistLedger();
-        this.scheduleRecord(record,this.delayMs);
-        return true;
+            this.#recentSignatures.set(signature,timestamp);
+            this.#recentCaptureTimestamps.push(timestamp);
+
+            let occurrenceId=nextErrorOccurrenceId();
+            while(this.pending.has(occurrenceId)){
+                occurrenceId=nextErrorOccurrenceId();
+            }
+            const incidentKind=incident?.type==='unhandledrejection'
+                ?'unhandled-promise-rejection'
+                :'browser-error';
+            const eventType=incidentKind==='unhandled-promise-rejection'
+                ?ERROR_EVENT_TYPES.unhandledRejectionCaptured
+                :ERROR_EVENT_TYPES.browserErrorCaptured;
+            const code=incidentKind==='unhandled-promise-rejection'
+                ?ERROR_EVENT_CODES.unhandledRejectionCaptured
+                :ERROR_EVENT_CODES.browserErrorCaptured;
+            const reason=incidentKind==='unhandled-promise-rejection'
+                ?ERROR_REASONS.unhandledRejectionCaptured
+                :ERROR_REASONS.browserErrorCaptured;
+            this.#operationSequence+=1;
+            this.#events.dispatch(
+                eventType,
+                {id:occurrenceId,code,kind:incidentKind,reason},
+                {
+                    operationId:`global-error-handler-${this.#events.instanceId}-${this.#operationSequence.toString(36)}`,
+                    publicDetail:{
+                        id:occurrenceId,
+                        code,
+                        kind:incidentKind,
+                        reason
+                    }
+                }
+            );
+
+            this.offerDeveloperIncident(incident,occurrenceId);
+
+            const record={
+                capturedAt:timestamp,
+                delivering:false,
+                dueAt:timestamp+this.delayMs,
+                incident,
+                occurrenceId,
+                retryRequired:false,
+                timer:null
+            };
+
+            this.pending.set(occurrenceId,record);
+            this.persistLedger();
+            this.scheduleRecord(record,this.delayMs);
+            return true;
+        }finally{
+            this.#capturingDepth-=1;
+        }
     }
 
     flushOccurrence(occurrenceId){
@@ -785,23 +938,28 @@ class Errors {
 
     async deliver(record){
         const { payload,subject }=this.buildNotification(record);
-        if(!this.#hasCustomSendMail){
-            const recipients=resolveConfiguredErrorRecipients(this.target);
-            if(recipients.length===0){
-                this.warn(
-                    'Skipping error notification email because arcane.config.mail.errorRecipients is missing or empty.'
-                );
+        this.#deliveringDepth+=1;
+        try{
+            if(!this.#hasCustomSendMail){
+                const recipients=resolveConfiguredErrorRecipients(this.target);
+                if(recipients.length===0){
+                    this.warn(
+                        'Skipping error notification email because arcane.config.mail.errorRecipients is missing or empty.'
+                    );
+                    return;
+                }
+                const result=await this.sendMail(recipients,subject,payload,MESSAGE_STYLE,'error');
+                if(result?.skipped){
+                    this.warn(
+                        'Error notification email was skipped because no error recipients are configured.'
+                    );
+                }
                 return;
             }
-            const result=await this.sendMail(recipients,subject,payload,MESSAGE_STYLE,'error');
-            if(result?.skipped){
-                this.warn(
-                    'Error notification email was skipped because no error recipients are configured.'
-                );
-            }
-            return;
+            await this.sendMail([],subject,payload,MESSAGE_STYLE,'error');
+        }finally{
+            this.#deliveringDepth-=1;
         }
-        await this.sendMail([],subject,payload,MESSAGE_STYLE,'error');
     }
 
     async flush(){
