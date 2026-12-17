@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
 import {mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from '../src/testing.mjs';
 import defaultProvider, {arcaneNativeBuilderProvider, createPortableNativeProvider} from '../src/native/portable-provider.mjs';
 import {coreEntrySource} from '../src/native/portable-layout.mjs';
+import {createCoreFrameDecoder, encodeCoreFrame} from '../src/core/stdio.mjs';
+import {CORE_PROTOCOL} from '../browser-runtime/core/contracts.mjs';
 import {runProcess} from '../src/process.mjs';
 import {ERROR_CODES} from '../src/errors.mjs';
 
@@ -564,6 +567,176 @@ test('portable Core opts into one lazy shared host while retaining default stdio
     assert.ok(entry.includes('logFile: context.sharedHost.logFile'));
     assert.ok(entry.includes('const current = packagedWeb?.current();'));
     assert.ok(entry.includes("return current ? [{event: 'core.web.ready', data: current}] : [];"));
+});
+
+async function runGeneratedCoreEntry(entryPath, args, requests) {
+    return await new Promise(function executeCoreEntry(resolve, reject) {
+        const child = spawn(process.execPath, [entryPath, ...args], {
+            stdio: ['pipe', 'pipe', 'pipe'],
+            windowsHide: true
+        });
+        const stderrChunks = [];
+        const frames = [];
+        const responses = new Map();
+        const expectedIds = new Set(requests.map(function requestId(request) { return request.id; }));
+        let ready = false;
+        let sent = false;
+        let settled = false;
+
+        function finish(error) {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeout);
+            if (error) reject(error);
+        }
+
+        function maybeSendRequests() {
+            if (!ready || sent) return;
+            sent = true;
+            for (const request of requests) child.stdin.write(encodeCoreFrame(request));
+            if (expectedIds.size === 0) child.stdin.end();
+        }
+
+        const timeout = setTimeout(function abortTimedOutCore() {
+            child.kill('SIGTERM');
+            finish(new Error(`Generated Core entrypoint timed out waiting for frames. stderr=${Buffer.concat(stderrChunks).toString('utf8')}`));
+        }, 15000);
+
+        const decoder = createCoreFrameDecoder(function onFrame(frame) {
+            frames.push(frame);
+            if (frame.type === 'event' && frame.event === 'core.state' && frame.data?.state === 'ready') {
+                ready = true;
+                maybeSendRequests();
+            }
+            if (frame.type === 'response' && expectedIds.has(frame.id)) {
+                responses.set(frame.id, frame);
+                if (responses.size === expectedIds.size) child.stdin.end();
+            }
+        });
+
+        child.stdout.on('data', function onStdout(chunk) {
+            try { decoder.push(chunk); } catch (error) { child.kill('SIGTERM'); finish(error); }
+        });
+        child.stderr.on('data', function onStderr(chunk) {
+            stderrChunks.push(chunk);
+        });
+        child.on('error', function onSpawnError(error) {
+            finish(error);
+        });
+        child.on('close', function onClose(code, signal) {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeout);
+            const stderr = Buffer.concat(stderrChunks).toString('utf8');
+            try {
+                decoder.finish();
+            } catch (decodeError) {
+                reject(new Error(`Core stdio framing failed (code=${code}, signal=${signal}): ${decodeError.message}\nstderr=${stderr}`));
+                return;
+            }
+            resolve({code, signal, stderr, frames, responses});
+        });
+    });
+}
+
+test('generated Core entrypoint executes real service registration without recursive register overflow', async function generatedCoreEntryExecution(t) {
+    const fixture = await createFixture(t);
+    const dispatchSource = Buffer.from([
+        'export default function createDispatch(options) {',
+        "    return {name: 'dispatch', methods: {'dispatch.read': function read() { return options; }}};",
+        '}',
+        ''
+    ].join('\n'));
+    const overrideSource = Buffer.from([
+        'export default function createOverride(options) {',
+        '    return {',
+        "        name: 'roshi-actions',",
+        '        methods: {',
+        "            'antigravity.detect': function detect() { return {overridden: true, options}; },",
+        "            'roshi.actions.discover': function discover() { return {overridden: true}; }",
+        '        }',
+        '    };',
+        '}',
+        ''
+    ].join('\n'));
+    const selected = new Map(fixture.contents);
+    selected.set('services/dispatch.mjs', dispatchSource);
+    selected.set('services/override.mjs', overrideSource);
+    const release = {...fixture.release, files: [...selected.keys()]};
+
+    const provider = createPortableNativeProvider({
+        services: [{module: 'services/dispatch.mjs', options: {label: 'moon-dispatch'}}],
+        packagedWeb: true
+    });
+    const artifact = await provider.build({
+        ...fixture.request,
+        release,
+        async readReleaseFile(relative) { return selected.get(relative); }
+    });
+    const entryPath = path.join(artifact.target.rootDir, 'runtime', 'arcane-core.mjs');
+    const stateRootA = path.join(fixture.root, 'state-a');
+    const resultA = await runGeneratedCoreEntry(
+        entryPath,
+        ['--arcane-host-state-root', stateRootA],
+        [{protocol: CORE_PROTOCOL, type: 'request', id: 'req-dispatch', method: 'dispatch.read', params: {}}]
+    );
+    assert.equal(resultA.code, 0, resultA.stderr);
+    assert.equal(resultA.stderr, '');
+    const stateA = [...resultA.frames].reverse().find(function readyState(frame) {
+        return frame.type === 'event' && frame.event === 'core.state' && frame.data?.state === 'ready';
+    });
+    assert.ok(stateA);
+    assert.deepEqual(
+        stateA.data.services.map(function serviceName(service) { return service.name; }),
+        ['dispatch', 'packaged-web', 'antigravity-cli', 'roshi-bootstrap', 'roshi-actions']
+    );
+    assert.deepEqual(resultA.responses.get('req-dispatch')?.result, {label: 'moon-dispatch'});
+
+    // Also verify empty services + localAI + override behavior execute without recursion.
+    const metadata = JSON.parse(await readFile(path.join(sdkRoot, 'package.json'), 'utf8'));
+    await writeFile(
+        entryPath,
+        coreEntrySource(application, metadata.version, [{module: 'services/override.mjs', options: {source: 'app'}}], {
+            localAI: {runtimes: []},
+            packagedWeb: true
+        })
+    );
+    const stateRootB = path.join(fixture.root, 'state-b');
+    const resultB = await runGeneratedCoreEntry(
+        entryPath,
+        ['--arcane-host-state-root', stateRootB],
+        [{protocol: CORE_PROTOCOL, type: 'request', id: 'req-detect', method: 'antigravity.detect', params: {}}]
+    );
+    assert.equal(resultB.code, 0, resultB.stderr);
+    assert.equal(resultB.stderr, '');
+    const stateB = [...resultB.frames].reverse().find(function readyState(frame) {
+        return frame.type === 'event' && frame.event === 'core.state' && frame.data?.state === 'ready';
+    });
+    assert.ok(stateB);
+    const serviceNamesB = stateB.data.services.map(function serviceName(service) { return service.name; });
+    assert.deepEqual(
+        serviceNamesB,
+        ['execution-devices', 'roshi-actions', 'local-ai', 'packaged-web', 'roshi-bootstrap']
+    );
+    assert.equal(serviceNamesB.includes('antigravity-cli'), false);
+    assert.deepEqual(resultB.responses.get('req-detect')?.result, {overridden: true, options: {source: 'app'}});
+
+    await writeFile(entryPath, coreEntrySource(application, metadata.version, []));
+    const resultC = await runGeneratedCoreEntry(
+        entryPath,
+        [],
+        [{protocol: CORE_PROTOCOL, type: 'request', id: 'req-ping', method: 'system.ping', params: {}}]
+    );
+    assert.equal(resultC.code, 0, resultC.stderr);
+    assert.equal(resultC.stderr, '');
+    const stateC = [...resultC.frames].reverse().find(function readyState(frame) {
+        return frame.type === 'event' && frame.event === 'core.state' && frame.data?.state === 'ready';
+    });
+    assert.deepEqual(
+        stateC.data.services.map(function serviceName(service) { return service.name; }),
+        ['antigravity-cli', 'roshi-bootstrap', 'roshi-actions']
+    );
+    assert.equal(resultC.responses.get('req-ping')?.ok, true);
 });
 
 test('portable assembly resolves the shared browser event module from a selected installed SDK alias', async function installedSdkAlias(t) {
