@@ -24,6 +24,7 @@ const runtimePackageImports=new Map([
     ['arcane-os/websocket-client',path.join(repositoryRoot,'browser-runtime','websocket-client.mjs')],
     ['arcane-os/core/client',path.join(repositoryRoot,'browser-runtime','core','client.mjs')],
     ['arcane-os/core/contracts',path.join(repositoryRoot,'browser-runtime','core','contracts.mjs')],
+    ['arcane-os/core/roshi-bootstrap',path.join(repositoryRoot,'browser-runtime','core','roshi-bootstrap.mjs')],
     ['arcane-os/speech-text',path.join(repositoryRoot,'browser-runtime','speech-text.mjs')],
     [
         'arcane-os/ai/tool-text-stream',

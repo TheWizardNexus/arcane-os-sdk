@@ -13,9 +13,9 @@
   <a class="skip-link" href="#main-content">Skip to content</a>
   <header class="site-header" data-site-header><a class="brand" href="../../" aria-label="Arcane OS SDK documentation home"><img src="../../assets/arcane-sigil-512.png" alt="" width="48" height="48"><span><strong>Arcane OS</strong><small>SDK docs</small></span></a><button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-navigation" data-nav-toggle><span class="nav-toggle-line" aria-hidden="true"></span><span class="nav-toggle-line" aria-hidden="true"></span><span class="nav-toggle-line" aria-hidden="true"></span><span class="visually-hidden">Open navigation</span></button><nav id="primary-navigation" class="primary-navigation" aria-label="Primary navigation" data-navigation><a href="../../examples/">Hello World</a><a href="../../guides/">Guides</a><a href="./" aria-current="page">API</a><a href="../">Reference</a><a class="repo-link" href="https://github.com/TheWizardNexus/arcane-os-sdk" target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a></nav></header>
   <main id="main-content">
-    <header class="doc-hero section-shell"><nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../">Docs</a><span aria-hidden="true">/</span><a href="../">Reference</a><span aria-hidden="true">/</span><span aria-current="page">Arcane OS SDK JavaScript API</span></nav><p class="eyebrow">Capability first · transport second</p><h1 id="arcane-os-sdk-javascript-api">Arcane OS SDK JavaScript API</h1><p class="doc-lead">The npm package exposes a Node.js ESM control plane, the portable arcane-os/event-manager, arcane-os/logging, arcane-os/mail, arcane-os/preference-store, arcane-os/speech-playback, arcane-os/websocket-client, arcane-os/speech-text, arcane-os/ai/tool-text-stream, arcane-os/ai/twin-cloud, and arcane-os/browser-device entrypoints, and the browser-only arcane-os/pwa, arcane-os/ai/browser-wasm, and arcane-os/ai/browser-decisions entrypoints. The arcane-os/ai/browser-speech entrypoint includes local and native browser providers plus a cloud TTS adapter usable in Node with Fetch and Blob. The arcane-os/modules/ and arcane-os/entities/ paths resolve directly to the existing runtime files, with their actual extension. They are public Node package exports and managed browser keys, without a wrapper. For example, import.meta.resolve(&#39;arcane-os/modules/WaitForComponent.js&#39;) retains the module directory needed to resolve ../components/modal.html. Lowercase runtime subpaths also expose existing module namespaces through both Node package exports and managed browser imports, as listed below. Established browser names such as arcane/AIProviderRuntime, arcane/AIRuntimeState, and arcane/ThemeBootstrap remain compatibility names in physical/nested maps; direct-installed root maps use the package namespace instead. Applications call globalThis.Arcane for capability-gated host behavior.</p><div class="doc-meta"><span>SDK 1.0.3</span><span>Runtime 0.8.12</span><span>Protocol arcane/1</span></div></header>
+    <header class="doc-hero section-shell"><nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../">Docs</a><span aria-hidden="true">/</span><a href="../">Reference</a><span aria-hidden="true">/</span><span aria-current="page">Arcane OS SDK JavaScript API</span></nav><p class="eyebrow">Capability first · transport second</p><h1 id="arcane-os-sdk-javascript-api">Arcane OS SDK JavaScript API</h1><p class="doc-lead">The npm package exposes a Node.js ESM control plane, the portable arcane-os/event-manager, arcane-os/logging, arcane-os/mail, arcane-os/preference-store, arcane-os/speech-playback, arcane-os/websocket-client, arcane-os/speech-text, arcane-os/ai/tool-text-stream, arcane-os/ai/twin-cloud, and arcane-os/browser-device entrypoints, and the browser-only arcane-os/pwa, arcane-os/ai/browser-wasm, and arcane-os/ai/browser-decisions entrypoints. The arcane-os/ai/browser-speech entrypoint includes local and native browser providers plus a cloud TTS adapter usable in Node with Fetch and Blob. The arcane-os/modules/ and arcane-os/entities/ paths resolve directly to the existing runtime files, with their actual extension. They are public Node package exports and managed browser keys, without a wrapper. For example, import.meta.resolve(&#39;arcane-os/modules/WaitForComponent.js&#39;) retains the module directory needed to resolve ../components/modal.html. Lowercase runtime subpaths also expose existing module namespaces through both Node package exports and managed browser imports, as listed below. Established browser names such as arcane/AIProviderRuntime, arcane/AIRuntimeState, and arcane/ThemeBootstrap remain compatibility names in physical/nested maps; direct-installed root maps use the package namespace instead. Applications call globalThis.Arcane for capability-gated host behavior.</p><div class="doc-meta"><span>SDK 1.1.0</span><span>Runtime 0.8.12</span><span>Protocol arcane/1</span></div></header>
     <div class="docs-layout section-shell">
-      <aside class="docs-sidebar reference-sidebar" aria-label="Reference navigation"><section><h2>Start here</h2><nav aria-label="Start here reference navigation"><a href="../overview/">Overview</a><a href="./" aria-current="page">SDK JavaScript API</a><a href="../cli/">CLI</a><a href="../event-manager/">EventManager</a><a href="../availability-and-normalization/">Availability</a><a href="../protocols/">Protocols</a><a href="../file-browser-output/">Browser folder without a host</a><a href="../behavioral-testing/">Behavioral testing</a></nav></section><section><h2>Runtime</h2><nav aria-label="Runtime reference navigation"><a href="../ai/">Normalized AI</a><a href="../ai/twin-cloud/">TWiN Cloud quick start</a><a href="../ai/browser-wasm/">Browser-WASM AI</a><a href="../ai/browser-decisions/">Browser typed decisions</a><a href="../ai/browser-speech/">Browser speech</a><a href="../websocket-client/">Shared WebSocket clients</a><a href="../runtime-modules/">Modules</a><a href="../runtime-entities/">Entities</a><a href="../runtime-components/">Components</a><a href="../arcane-ollama/">Ollama provider API (advanced)</a></nav></section><section><h2>Core</h2><nav aria-label="Core reference navigation"><a href="../core/">Core map</a><a href="../core-client/">Core browser client</a><a href="../core-runtime/">Native Core runtime</a><a href="../core-development/">Development Core services</a><a href="../core-shared-host/">Shared Core host</a><a href="../native-app-control/">Native app control</a><a href="../codex-app-server/">Codex App Server</a><a href="../mcp-stdio/">MCP STDIO server</a><a href="../local-ai/">Local AI through Core</a><a href="../model-observation/">Existing model observation</a><a href="../document-acquisition/">Native document acquisition</a><a href="../execution-devices/">Physical execution devices</a><a href="../native-decisions/">Native typed decisions</a><a href="../local-image-flux/">FLUX.2 Klein 4B</a><a href="../local-image-sdxl/">SDXL Base 1.0</a><a href="../native-speech/">Native speech service</a><a href="../native-nemotron/">Native Nemotron</a><a href="../native-magpie/">Native Magpie</a><a href="../local-whisper/">Native Whisper</a><a href="../guides/native-whisper-openvino/">Intel NPU Whisper</a><a href="../core-repositories/">Native repository workspaces</a><a href="../core-native-packaging/">Portable Core packaging</a><a href="../core/arcane-api/">Arcane API</a><a href="../core/capabilities/">Capabilities and admission</a><a href="../core/reference/arcane-api/ai-and-ollama/#arcaneaichat">Arcane.ai.chat()</a><a href="../core/arcane-events/">Events</a><a href="../core/arcane-ai-contracts/">AI contracts</a><a href="../core/arcane-entities/">Entity exports</a><a href="../core/ollama-module/">Ollama internals (advanced)</a><a href="../core/reference/arcane-api/">Focused member guides</a></nav></section><section><h2>Data</h2><nav aria-label="Data reference navigation"><a href="../inventory/">Machine inventories</a></nav></section></aside>
+      <aside class="docs-sidebar reference-sidebar" aria-label="Reference navigation"><section><h2>Start here</h2><nav aria-label="Start here reference navigation"><a href="../overview/">Overview</a><a href="./" aria-current="page">SDK JavaScript API</a><a href="../cli/">CLI</a><a href="../event-manager/">EventManager</a><a href="../availability-and-normalization/">Availability</a><a href="../protocols/">Protocols</a><a href="../file-browser-output/">Browser folder without a host</a><a href="../behavioral-testing/">Behavioral testing</a></nav></section><section><h2>Runtime</h2><nav aria-label="Runtime reference navigation"><a href="../ai/">Normalized AI</a><a href="../ai/twin-cloud/">TWiN Cloud quick start</a><a href="../ai/browser-wasm/">Browser-WASM AI</a><a href="../ai/browser-decisions/">Browser typed decisions</a><a href="../ai/browser-speech/">Browser speech</a><a href="../roshi-providers/">Roshi HTTP &amp; LAN AI</a><a href="../websocket-client/">Shared WebSocket clients</a><a href="../runtime-modules/">Modules</a><a href="../runtime-entities/">Entities</a><a href="../runtime-components/">Components</a><a href="../arcane-ollama/">Ollama provider API (advanced)</a></nav></section><section><h2>Core</h2><nav aria-label="Core reference navigation"><a href="../core/">Core map</a><a href="../core-client/">Core browser client</a><a href="../core-runtime/">Native Core runtime</a><a href="../core-development/">Development Core services</a><a href="../core-shared-host/">Shared Core host</a><a href="../native-app-control/">Native app control</a><a href="../codex-app-server/">Codex App Server</a><a href="../antigravity-acp/">Antigravity CLI ACP</a><a href="../roshi-bootstrap/">Roshi MCP Bootstrap &amp; Actions</a><a href="../mcp-stdio/">MCP STDIO server</a><a href="../local-ai/">Local AI through Core</a><a href="../model-observation/">Existing model observation</a><a href="../document-acquisition/">Native document acquisition</a><a href="../execution-devices/">Physical execution devices</a><a href="../native-decisions/">Native typed decisions</a><a href="../local-image-flux/">FLUX.2 Klein 4B</a><a href="../local-image-sdxl/">SDXL Base 1.0</a><a href="../native-speech/">Native speech service</a><a href="../native-nemotron/">Native Nemotron</a><a href="../native-magpie/">Native Magpie</a><a href="../local-whisper/">Native Whisper</a><a href="../guides/native-whisper-openvino/">Intel NPU Whisper</a><a href="../core-repositories/">Native repository workspaces</a><a href="../core-native-packaging/">Portable Core packaging</a><a href="../core/arcane-api/">Arcane API</a><a href="../core/capabilities/">Capabilities and admission</a><a href="../core/reference/arcane-api/ai-and-ollama/#arcaneaichat">Arcane.ai.chat()</a><a href="../core/arcane-events/">Events</a><a href="../core/arcane-ai-contracts/">AI contracts</a><a href="../core/arcane-entities/">Entity exports</a><a href="../core/ollama-module/">Ollama internals (advanced)</a><a href="../core/reference/arcane-api/">Focused member guides</a></nav></section><section><h2>Data</h2><nav aria-label="Data reference navigation"><a href="../inventory/">Machine inventories</a></nav></section></aside>
       <article class="prose reference-prose" data-reference-source="docs/reference/sdk-api.md"><details class="reference-toc-compact"><summary>On this page</summary><nav aria-label="On this page"><a href="#import-map">Import map</a><a href="#shared-operation-contract">Shared operation contract</a><a href="#canonical-member-inventory">Canonical member inventory</a><a href="#packaging-and-release-bundles">Packaging and release bundles</a><a href="#runtime-and-app-descriptors">Runtime and app descriptors</a><a href="#targets-native-plans-and-providers">Targets, native plans, and providers</a><a href="#identity-and-protocol-constants">Identity and protocol constants</a><a href="#errors">Errors</a><a href="#workspace-doctor-repository-and-server">Workspace, doctor, repository, and server</a><a href="#headless-toolchain-operations">Headless toolchain operations</a><a href="#events-processes-and-testing">Events, processes, and testing</a><a href="#explicit-sdk-update-checks">Explicit SDK update checks</a><a href="#central-events-time-travel-and-dom-instrumentation">Central events, time travel, and DOM instrumentation</a><a href="#core-client-and-native-runtime">Core client and native runtime</a><a href="#browser-speech-providers">Browser speech providers</a><a href="#portable-mail">Portable Mail</a><a href="#shared-logging">Shared logging</a></nav></details><p>The npm package exposes a Node.js ESM control plane, the portable
 <code>arcane-os/event-manager</code>, <code>arcane-os/logging</code>, <code>arcane-os/mail</code>,
 <code>arcane-os/preference-store</code>, <code>arcane-os/speech-playback</code>, <code>arcane-os/websocket-client</code>,
@@ -11419,6 +11419,410 @@ await reportNativeError(new Error(&#39;Document export failed&#39;), {context: &
 const scriptSource = await createNativeDiagnosticsSource();
 console.log(scriptSource.includes(&#39;installNativeDiagnostics&#39;));
 </code></pre></div>
+<h3 id="roshi_models_default_url">ROSHI<em>MODELS</em>DEFAULT_URL</h3>
+<h4 id="overview-271">Overview</h4>
+<p>Canonical local HTTPS base URL (<code>https://roshi.models.local</code>) for Roshi Model Manager.</p>
+<h4 id="availability-and-normalization-247">Availability and normalization</h4>
+<p><strong>Browser and Node.</strong> Passed as the default endpoint when no explicit localhost or LAN URL is provided.</p>
+<h4 id="example-256">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {ROSHI_MODELS_DEFAULT_URL} from &#39;arcane-os/ai/roshi-models&#39;;
+
+console.log(ROSHI_MODELS_DEFAULT_URL);
+</code></pre></div>
+<h3 id="resolveroshiinferencebase">resolveRoshiInferenceBase()</h3>
+<h4 id="overview-272">Overview</h4>
+<p>Resolves the OpenAI-compatible inference base URL for local loopback hosts and HTTPS clinic/home LAN Roshi instances without triggering Mixed Content errors or client-local loopback confusion.</p>
+<h4 id="availability-and-normalization-248">Availability and normalization</h4>
+<p><strong>Browser and Node.</strong> Prefers explicit <code>inferenceUrl</code> or daemon-advertised HTTPS proxy fields, falling back to <code>${endpoint.url}/v1</code> for remote LAN clients.</p>
+<h4 id="example-257">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {resolveRoshiInferenceBase} from &#39;arcane-os/ai/roshi-models&#39;;
+
+const resolved = resolveRoshiInferenceBase({
+    endpoint: {url: &#39;https://192.168.1.50&#39;, hostname: &#39;192.168.1.50&#39;, loopback: false, inferenceProxyPath: &#39;/v1&#39;},
+    instance: {endpoint_url: &#39;http://127.0.0.1:8080&#39;}
+});
+console.log(resolved.url, resolved.usesDaemonProxy);
+</code></pre></div>
+<h3 id="createroshimodelsclient">createRoshiModelsClient()</h3>
+<h4 id="overview-273">Overview</h4>
+<p>Creates a lightweight HTTP discovery, task-resolution, startup, memory-planning, and collaborative VRAM lease client for Roshi Model Manager.</p>
+<h4 id="availability-and-normalization-249">Availability and normalization</h4>
+<p><strong>Browser, Native Desktop, and Android LAN with Fetch.</strong> Supports ordered local/LAN failover endpoints, in-memory Bearer auth without echoing secrets, <code>POST /api/v1/tasks/ensure</code> without <code>model_id</code>, and <code>POST /api/v1/models/start</code>.</p>
+<h4 id="example-258">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {createRoshiModelsClient} from &#39;arcane-os/ai/roshi-models&#39;;
+
+const client = createRoshiModelsClient({
+    endpoints: [&#39;https://roshi.models.local&#39;, {url: &#39;https://192.168.1.50&#39;, token: &#39;lan-token&#39;, localOnly: false}]
+});
+console.log(client.snapshot().candidates.length);
+</code></pre></div>
+<h3 id="createroshimodelsprovider">createRoshiModelsProvider()</h3>
+<h4 id="overview-274">Overview</h4>
+<p>Creates an <code>arcane-ai-provider/2</code> LLM provider integrating Roshi Model Manager collaborative VRAM leases, tight-VRAM <code>memoryPlan</code> error surfacing, SSE streaming, and <code>AbortSignal</code> cancellation.</p>
+<h4 id="availability-and-normalization-250">Availability and normalization</h4>
+<p><strong>Browser, Native Desktop, and Android LAN.</strong> Sets <code>localOnly</code> to <code>true</code> for loopback/<code>.local</code> hosts and <code>false</code> for non-loopback LAN hosts (overridable), releases leases on <code>unload()</code>/<code>dispose()</code>/<code>pagehide</code>, and falls back cleanly when offline.</p>
+<h4 id="example-259">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {createRoshiModelsProvider} from &#39;arcane-os/ai/roshi-models&#39;;
+
+const provider = createRoshiModelsProvider({
+    appId: &#39;arcane-reader&#39;,
+    baseUrl: &#39;https://roshi.models.local&#39;
+});
+console.log(provider.protocol, provider.role, provider.localOnly);
+</code></pre></div>
+<h3 id="createroshimodelmanagerprovider">createRoshiModelManagerProvider()</h3>
+<h4 id="overview-275">Overview</h4>
+<p>Alias of <a href="#createroshimodelsprovider"><code>createRoshiModelsProvider()</code></a> returning an <code>arcane-ai-provider/2</code> LLM provider backed by Roshi Model Manager.</p>
+<h4 id="availability-and-normalization-251">Availability and normalization</h4>
+<p><strong>Browser, Native Desktop, and Android LAN.</strong> Shares exact endpoint, lease, and streaming contracts with <code>createRoshiModelsProvider()</code>.</p>
+<h4 id="example-260">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {createRoshiModelManagerProvider} from &#39;arcane-os/ai/roshi-models&#39;;
+
+const provider = createRoshiModelManagerProvider({appId: &#39;clinical-brief&#39;});
+console.log(provider.id);
+</code></pre></div>
+<h3 id="createroshimodelsprovider-default-export">createRoshiModelsProvider default export</h3>
+<h4 id="overview-276">Overview</h4>
+<p>Default ESM export binding for <a href="#createroshimodelsprovider"><code>createRoshiModelsProvider()</code></a> from <code>arcane-os/ai/roshi-models</code>.</p>
+<h4 id="availability-and-normalization-252">Availability and normalization</h4>
+<p><strong>Browser, Native Desktop, and Android LAN.</strong> Identical behavior to named <code>createRoshiModelsProvider</code>.</p>
+<h4 id="example-261">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import createRoshiModelsProvider from &#39;arcane-os/ai/roshi-models&#39;;
+
+const provider = createRoshiModelsProvider({appId: &#39;default-import&#39;});
+console.log(provider.id);
+</code></pre></div>
+<h3 id="roshi_speech_default_url">ROSHI<em>SPEECH</em>DEFAULT_URL</h3>
+<h4 id="overview-277">Overview</h4>
+<p>Canonical local HTTPS base URL (<code>https://roshi.speech.local</code>) for Roshi Speech.</p>
+<h4 id="availability-and-normalization-253">Availability and normalization</h4>
+<p><strong>Browser and Node.</strong> Used when no explicit local or LAN Roshi Speech URL is configured.</p>
+<h4 id="example-262">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {ROSHI_SPEECH_DEFAULT_URL} from &#39;arcane-os/ai/roshi-speech&#39;;
+
+console.log(ROSHI_SPEECH_DEFAULT_URL);
+</code></pre></div>
+<h3 id="createroshispeechclient">createRoshiSpeechClient()</h3>
+<h4 id="overview-278">Overview</h4>
+<p>Creates an HTTP client for Roshi Speech synthesis (<code>/v1/audio/speech</code>), voice/profile discovery, and explicit host speaker playback (<code>/speak</code>, <code>/stop</code>).</p>
+<h4 id="availability-and-normalization-254">Availability and normalization</h4>
+<p><strong>Browser, Native Desktop, and Android LAN.</strong> Supports ordered localhost and clinic/home LAN failover candidates with in-memory Bearer authentication.</p>
+<h4 id="example-263">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {createRoshiSpeechClient} from &#39;arcane-os/ai/roshi-speech&#39;;
+
+const client = createRoshiSpeechClient({baseUrl: &#39;https://roshi.speech.local&#39;});
+console.log(client.snapshot().localOnly);
+</code></pre></div>
+<h3 id="createroshispeechprovider">createRoshiSpeechProvider()</h3>
+<h4 id="overview-279">Overview</h4>
+<p>Creates an <code>arcane-ai-provider/2</code> TTS provider routing <code>AI.fetchTTS</code> synthesis requests over <code>/v1/audio/speech</code> and returning playable audio <code>Blob</code> objects.</p>
+<h4 id="availability-and-normalization-255">Availability and normalization</h4>
+<p><strong>Browser, Native Desktop, and Android LAN.</strong> Reports <code>ROSHI_UNAVAILABLE</code> cleanly when offline so <code>AIProviderRuntime</code> falls back without blocking UI rendering.</p>
+<h4 id="example-264">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {createRoshiSpeechProvider} from &#39;arcane-os/ai/roshi-speech&#39;;
+
+const ttsProvider = createRoshiSpeechProvider({baseUrl: &#39;https://roshi.speech.local&#39;});
+console.log(ttsProvider.role, ttsProvider.protocol);
+</code></pre></div>
+<h3 id="createroshispeechprovider-default-export">createRoshiSpeechProvider default export</h3>
+<h4 id="overview-280">Overview</h4>
+<p>Default ESM export binding for <a href="#createroshispeechprovider"><code>createRoshiSpeechProvider()</code></a> from <code>arcane-os/ai/roshi-speech</code>.</p>
+<h4 id="availability-and-normalization-256">Availability and normalization</h4>
+<p><strong>Browser, Native Desktop, and Android LAN.</strong> Direct reference to <code>createRoshiSpeechProvider</code>.</p>
+<h4 id="example-265">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import createRoshiSpeechProvider from &#39;arcane-os/ai/roshi-speech&#39;;
+
+const tts = createRoshiSpeechProvider();
+console.log(tts.id);
+</code></pre></div>
+<h3 id="createantigravitycliprovider">createAntigravityCliProvider()</h3>
+<h4 id="overview-281">Overview</h4>
+<p>Creates a renderer-safe <code>arcane-ai-provider/2</code> LLM provider delegating chat and streaming prompts to Native Desktop Core&#39;s <code>antigravity.*</code> service via <code>subscribeCoreClient()</code>.</p>
+<h4 id="availability-and-normalization-257">Availability and normalization</h4>
+<p><strong>Browser/WebView with Native Desktop Core.</strong> Returns <code>{available: false}</code> cleanly from <code>inspect()</code> when running in pure Browser PWAs, Android, or desktops without <code>agy</code> installed.</p>
+<h4 id="example-266">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {createAntigravityCliProvider} from &#39;arcane-os/ai/antigravity-cli&#39;;
+
+const agyProvider = createAntigravityCliProvider({id: &#39;antigravity-cli&#39;});
+console.log(agyProvider.protocol, agyProvider.localOnly);
+</code></pre></div>
+<h3 id="createantigravitycliprovider-default-export">createAntigravityCliProvider default export</h3>
+<h4 id="overview-282">Overview</h4>
+<p>Default ESM export binding for <a href="#createantigravitycliprovider"><code>createAntigravityCliProvider()</code></a> from <code>arcane-os/ai/antigravity-cli</code>.</p>
+<h4 id="availability-and-normalization-258">Availability and normalization</h4>
+<p><strong>Browser/WebView with Native Desktop Core.</strong> Direct reference to <code>createAntigravityCliProvider</code>.</p>
+<h4 id="example-267">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import createAntigravityCliProvider from &#39;arcane-os/ai/antigravity-cli&#39;;
+
+const provider = createAntigravityCliProvider();
+console.log(provider.id);
+</code></pre></div>
+<h3 id="detectantigravitycli">detectAntigravityCli()</h3>
+<h4 id="overview-283">Overview</h4>
+<p>Performs read-only discovery of a user-installed Google Antigravity CLI (<code>agy</code>) binary and optional desktop IDE installation without bundling or downloading software.</p>
+<h4 id="availability-and-normalization-259">Availability and normalization</h4>
+<p><strong>Node on Windows, macOS, and Linux.</strong> Checks explicit executable paths, <code>PATH</code>, and standard user installation folders and reports <code>{installed, executablePath, source, desktopAppFound}</code>.</p>
+<h4 id="example-268">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {detectAntigravityCli} from &#39;arcane-os/antigravity/acp&#39;;
+
+const status = await detectAntigravityCli();
+console.log(status.installed, status.desktopAppFound);
+</code></pre></div>
+<h3 id="createantigravityacpsession">createAntigravityAcpSession()</h3>
+<h4 id="overview-284">Overview</h4>
+<p>Owns one stdio JSON-RPC 2.0 ACP session (<code>agy acp</code>) on Native Desktop with safe model-only lockout (<code>toolAccess: &#39;none&#39;</code>) by default.</p>
+<h4 id="availability-and-normalization-260">Availability and normalization</h4>
+<p><strong>Node on Windows, macOS, and Linux with user-installed <code>agy</code>.</strong> Sends <code>fs</code> and <code>terminal</code> capabilities as <code>false</code>, rejects server tool/permission calls in model-only mode, streams <code>session/update</code> text without clipping, and drains cleanly on <code>dispose()</code>.</p>
+<h4 id="example-269">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {createAntigravityAcpSession} from &#39;arcane-os/antigravity/acp&#39;;
+
+const session = createAntigravityAcpSession({toolAccess: &#39;none&#39;});
+console.log(session.status.state);
+</code></pre></div>
+<h3 id="openantigravityacpsession">openAntigravityAcpSession()</h3>
+<h4 id="overview-285">Overview</h4>
+<p>Creates and connects one <a href="#createantigravityacpsession"><code>createAntigravityAcpSession()</code></a>, automatically disposing child resources if initialization fails.</p>
+<h4 id="availability-and-normalization-261">Availability and normalization</h4>
+<p><strong>Node on Windows, macOS, and Linux.</strong> Completes <code>initialize</code> before returning or cleans up child stdio cleanly.</p>
+<h4 id="example-270">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {openAntigravityAcpSession} from &#39;arcane-os/antigravity/acp&#39;;
+
+console.log(typeof openAntigravityAcpSession);
+</code></pre></div>
+<h3 id="createantigravityacpsession-default-export">createAntigravityAcpSession default export</h3>
+<h4 id="overview-286">Overview</h4>
+<p>Default ESM export binding for <a href="#createantigravityacpsession"><code>createAntigravityAcpSession()</code></a> from <code>arcane-os/antigravity/acp</code>.</p>
+<h4 id="availability-and-normalization-262">Availability and normalization</h4>
+<p><strong>Node on Windows, macOS, and Linux.</strong> Direct reference to <code>createAntigravityAcpSession</code>.</p>
+<h4 id="example-271">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import createAntigravityAcpSession from &#39;arcane-os/antigravity/acp&#39;;
+
+const session = createAntigravityAcpSession();
+console.log(session.status.toolAccess);
+</code></pre></div>
+<h3 id="createantigravityservice">createAntigravityService()</h3>
+<h4 id="overview-287">Overview</h4>
+<p>Creates the lazy Native Desktop Core service exposing <code>antigravity.detect</code>, <code>antigravity.status</code>, <code>antigravity.prompt</code>, and <code>antigravity.close</code>.</p>
+<h4 id="availability-and-normalization-263">Availability and normalization</h4>
+<p><strong>Node Native Desktop Core.</strong> Auto-registered by packaged desktop Core builders with zero child-process spawns until explicitly invoked.</p>
+<h4 id="example-272">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {createAntigravityService} from &#39;arcane-os/core/antigravity&#39;;
+
+const service = createAntigravityService();
+console.log(service.name, Object.keys(service.methods));
+</code></pre></div>
+<h3 id="createantigravityservice-default-export">createAntigravityService default export</h3>
+<h4 id="overview-288">Overview</h4>
+<p>Default ESM export binding for <a href="#createantigravityservice"><code>createAntigravityService()</code></a> from <code>arcane-os/core/antigravity</code>.</p>
+<h4 id="availability-and-normalization-264">Availability and normalization</h4>
+<p><strong>Node Native Desktop Core.</strong> Direct reference to <code>createAntigravityService</code>.</p>
+<h4 id="example-273">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import createAntigravityService from &#39;arcane-os/core/antigravity&#39;;
+
+const service = createAntigravityService();
+console.log(service.name);
+</code></pre></div>
+<h3 id="roshi_env_default_url">ROSHI<em>ENV</em>DEFAULT_URL</h3>
+<h4 id="overview-289">Overview</h4>
+<p>Canonical local HTTPS base URL (<code>https://roshi.env.local</code>) for Roshi Environment MCP.</p>
+<h4 id="availability-and-normalization-265">Availability and normalization</h4>
+<p><strong>Browser and Node.</strong> Default URL targeted during Roshi ecosystem discovery and setup.</p>
+<h4 id="example-274">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {ROSHI_ENV_DEFAULT_URL} from &#39;arcane-os/core/roshi-bootstrap&#39;;
+
+console.log(ROSHI_ENV_DEFAULT_URL);
+</code></pre></div>
+<h3 id="roshi_environment_repo_url">ROSHI<em>ENVIRONMENT</em>REPO_URL</h3>
+<h4 id="overview-290">Overview</h4>
+<p>Official repository clone URL (<code>https://github.com/RIAEvangelist/roshi-environment-mcp.git</code>) used in user-confirmed installer plans.</p>
+<h4 id="availability-and-normalization-266">Availability and normalization</h4>
+<p><strong>Browser and Node.</strong> Constant reference shared between desktop Core installers and CLI copy snippets.</p>
+<h4 id="example-275">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {ROSHI_ENVIRONMENT_REPO_URL} from &#39;arcane-os/core/roshi-bootstrap&#39;;
+
+console.log(ROSHI_ENVIRONMENT_REPO_URL);
+</code></pre></div>
+<h3 id="antigravity_download_url">ANTIGRAVITY<em>DOWNLOAD</em>URL</h3>
+<h4 id="overview-291">Overview</h4>
+<p>Official Google Antigravity URL (<code>https://antigravity.google</code>) presented in the optional guided setup flow.</p>
+<h4 id="availability-and-normalization-267">Availability and normalization</h4>
+<p><strong>Browser and Node.</strong> Surfaces Google&#39;s free Gemini 4 Hydrogen tier and paid <code>agy acp</code> upgrade option cleanly.</p>
+<h4 id="example-276">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {ANTIGRAVITY_DOWNLOAD_URL} from &#39;arcane-os/core/roshi-bootstrap&#39;;
+
+console.log(ANTIGRAVITY_DOWNLOAD_URL);
+</code></pre></div>
+<h3 id="roshi_first_class_mcps">ROSHI<em>FIRST</em>CLASS_MCPS</h3>
+<h4 id="overview-292">Overview</h4>
+<p>Frozen catalog of first-class Roshi MCP plugin descriptors (Model Manager, Speech, Transcription, Google Messages, Google Chat, Signal, Recorder, Server Manager, Cert Manager, Environment, Agent Board).</p>
+<h4 id="availability-and-normalization-268">Availability and normalization</h4>
+<p><strong>Browser and Node.</strong> Merged dynamically with live <code>/api/v1/marketplace</code> and <code>/api/v1/services/status</code> state when <code>roshi-environment-mcp</code> is reachable.</p>
+<h4 id="example-277">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {ROSHI_FIRST_CLASS_MCPS} from &#39;arcane-os/core/roshi-bootstrap&#39;;
+
+console.log(ROSHI_FIRST_CLASS_MCPS.map((item) =&gt; item.id));
+</code></pre></div>
+<h3 id="validatecustomgithubrepourl">validateCustomGitHubRepoUrl()</h3>
+<h4 id="overview-293">Overview</h4>
+<p>Validates and normalizes user-entered <code>https://github.com/&lt;owner&gt;/&lt;repo&gt;</code> URLs for custom MCP selection.</p>
+<h4 id="availability-and-normalization-269">Availability and normalization</h4>
+<p><strong>Browser and Node.</strong> Rejects non-GitHub hosts, credentials, queries, and fragments while deriving <code>{url, owner, repo, suggestedId, displayName}</code>.</p>
+<h4 id="example-278">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {validateCustomGitHubRepoUrl} from &#39;arcane-os/core/roshi-bootstrap&#39;;
+
+const repo = validateCustomGitHubRepoUrl(&#39;https://github.com/TheWizardNexus/custom-mcp&#39;);
+console.log(repo.suggestedId);
+</code></pre></div>
+<h3 id="normalizemcpselectionitem">normalizeMcpSelectionItem()</h3>
+<h4 id="overview-294">Overview</h4>
+<p>Normalizes a single Roshi MCP ID string, GitHub repo URL string, or object descriptor into a canonical <code>{id, kind, displayName, repository}</code> entry.</p>
+<h4 id="availability-and-normalization-270">Availability and normalization</h4>
+<p><strong>Browser and Node.</strong> Distinguishes first-class Roshi IDs (<code>kind: &#39;roshi&#39;</code>) from custom GitHub repos (<code>kind: &#39;github&#39;</code>).</p>
+<h4 id="example-279">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {normalizeMcpSelectionItem} from &#39;arcane-os/core/roshi-bootstrap&#39;;
+
+console.log(normalizeMcpSelectionItem(&#39;roshi-google-messages-mcp&#39;));
+</code></pre></div>
+<h3 id="normalizemcpselectionlist">normalizeMcpSelectionList()</h3>
+<h4 id="overview-295">Overview</h4>
+<p>Validates and deduplicates an ordered array of first-class Roshi MCP names and custom GitHub repository URLs.</p>
+<h4 id="availability-and-normalization-271">Availability and normalization</h4>
+<p><strong>Browser and Node.</strong> Preserves first-seen selection order without dropping custom repository URLs.</p>
+<h4 id="example-280">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {normalizeMcpSelectionList} from &#39;arcane-os/core/roshi-bootstrap&#39;;
+
+const selected = normalizeMcpSelectionList([
+    &#39;roshi-model-manager-mcp&#39;,
+    &#39;https://github.com/TheWizardNexus/custom-mcp&#39;
+]);
+console.log(selected.length);
+</code></pre></div>
+<h3 id="buildroshiinstallprompt">buildRoshiInstallPrompt()</h3>
+<h4 id="overview-296">Overview</h4>
+<p>Generates an inspectable prompt for <code>agy</code>, <code>claude</code>, <code>codex</code>, <code>hermes</code>, or <code>openclaw</code> instructing installation of <code>RIAEvangelist/roshi-environment-mcp</code> first followed by all selected Roshi and custom GitHub MCPs.</p>
+<h4 id="availability-and-normalization-272">Availability and normalization</h4>
+<p><strong>Browser and Node.</strong> Includes LAN Root CA setup instructions cleanly when <code>lanAccess: true</code>.</p>
+<h4 id="example-281">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {buildRoshiInstallPrompt} from &#39;arcane-os/core/roshi-bootstrap&#39;;
+
+const prompt = buildRoshiInstallPrompt({
+    selectedMcps: [&#39;roshi-model-manager-mcp&#39;, &#39;roshi-speech-mcp&#39;],
+    lanAccess: true
+});
+console.log(prompt);
+</code></pre></div>
+<h3 id="builddirectinstallsnippets">buildDirectInstallSnippets()</h3>
+<h4 id="overview-297">Overview</h4>
+<p>Returns inspectable Windows PowerShell and POSIX bash install commands for <code>roshi-environment-mcp</code>.</p>
+<h4 id="availability-and-normalization-273">Availability and normalization</h4>
+<p><strong>Browser and Node.</strong> Surfaces copyable terminal fallback instructions cleanly alongside Core-driven execution.</p>
+<h4 id="example-282">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {buildDirectInstallSnippets} from &#39;arcane-os/core/roshi-bootstrap&#39;;
+
+const snippets = buildDirectInstallSnippets();
+console.log(Boolean(snippets.windowsPowerShell &amp;&amp; snippets.posixBash));
+</code></pre></div>
+<h3 id="createroshibootstrapcontroller">createRoshiBootstrapController()</h3>
+<h4 id="overview-298">Overview</h4>
+<p>Cross-host controller adapting automatically between Native Desktop Core and Browser PWA / Android to manage endpoint probes, MCP selection, CLI handoff previews, streamed direct Core installation, and LAN fallback.</p>
+<h4 id="availability-and-normalization-274">Availability and normalization</h4>
+<p><strong>Browser PWA, Native Desktop, and Android.</strong> Never executes installers or CLIs without explicit <code>confirmed: true</code> caller consent.</p>
+<h4 id="example-283">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {createRoshiBootstrapController} from &#39;arcane-os/core/roshi-bootstrap&#39;;
+
+const bootstrap = createRoshiBootstrapController({appName: &#39;BOSS&#39;});
+console.log(bootstrap.getState().capabilities);
+</code></pre></div>
+<h3 id="createroshibootstrapcontroller-default-export">createRoshiBootstrapController default export</h3>
+<h4 id="overview-299">Overview</h4>
+<p>Default ESM export binding for <a href="#createroshibootstrapcontroller"><code>createRoshiBootstrapController()</code></a> from <code>arcane-os/core/roshi-bootstrap</code>.</p>
+<h4 id="availability-and-normalization-275">Availability and normalization</h4>
+<p><strong>Browser PWA, Native Desktop, and Android.</strong> Direct reference to <code>createRoshiBootstrapController</code>.</p>
+<h4 id="example-284">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import createRoshiBootstrapController from &#39;arcane-os/core/roshi-bootstrap&#39;;
+
+const controller = createRoshiBootstrapController();
+controller.dispose();
+</code></pre></div>
+<h3 id="createroshibootstrapservice">createRoshiBootstrapService()</h3>
+<h4 id="overview-300">Overview</h4>
+<p>Creates the lazy Native Desktop Core service exposing <code>roshi.bootstrap.probe</code>, <code>planInstall</code>, <code>install</code> (streaming line logs), and <code>handoff</code>.</p>
+<h4 id="availability-and-normalization-276">Availability and normalization</h4>
+<p><strong>Node Native Desktop Core.</strong> Uses OS Root CA plus optional Roshi Local CA, streams complete process output, honors <code>AbortSignal</code>, and requires <code>confirmed: true</code> before running subprocesses.</p>
+<h4 id="example-285">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {createRoshiBootstrapService} from &#39;arcane-os/core/roshi-bootstrap-service&#39;;
+
+const bootstrapService = createRoshiBootstrapService();
+console.log(bootstrapService.name, Object.keys(bootstrapService.methods));
+</code></pre></div>
+<h3 id="createroshibootstrapservice-default-export">createRoshiBootstrapService default export</h3>
+<h4 id="overview-301">Overview</h4>
+<p>Default ESM export binding for <a href="#createroshibootstrapservice"><code>createRoshiBootstrapService()</code></a> from <code>arcane-os/core/roshi-bootstrap-service</code>.</p>
+<h4 id="availability-and-normalization-277">Availability and normalization</h4>
+<p><strong>Node Native Desktop Core.</strong> Direct reference to <code>createRoshiBootstrapService</code>.</p>
+<h4 id="example-286">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import createRoshiBootstrapService from &#39;arcane-os/core/roshi-bootstrap-service&#39;;
+
+const service = createRoshiBootstrapService();
+console.log(service.name);
+</code></pre></div>
+<h3 id="buildactionconfirmationsummary">buildActionConfirmationSummary()</h3>
+<h4 id="overview-302">Overview</h4>
+<p>Formats a human-readable confirmation summary from a dry-run preview without truncating body text or recipient details.</p>
+<h4 id="availability-and-normalization-278">Availability and normalization</h4>
+<p><strong>Browser and Node.</strong> Surfaces target MCP, account, recipient, subject, attachment paths, and message body cleanly.</p>
+<h4 id="example-287">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {buildActionConfirmationSummary} from &#39;arcane-os/core/roshi-actions&#39;;
+
+const summary = buildActionConfirmationSummary({
+    summary: {mcpId: &#39;roshi-google-messages-mcp&#39;, recipient: &#39;+15551234567&#39;, body: &#39;Hello&#39;}
+});
+console.log(summary);
+</code></pre></div>
+<h3 id="createroshiactionclient">createRoshiActionClient()</h3>
+<h4 id="overview-303">Overview</h4>
+<p>Cross-host permission-gated bridge for discovering installed Roshi/custom messaging MCPs and requiring a dry-run preview before user-confirmed outbound sends.</p>
+<h4 id="availability-and-normalization-279">Availability and normalization</h4>
+<p><strong>Browser PWA, Native Desktop Core, and Android LAN.</strong> Enforces <code>dry_run: true</code> preview -&gt; single-use <code>previewId</code> -&gt; <code>confirmed: true</code> execution and surfaces <code>ROSHI_POLICY_LOCKED</code> / <code>ROSHI_AUTH_REQUIRED</code> honestly.</p>
+<h4 id="example-288">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {createRoshiActionClient} from &#39;arcane-os/core/roshi-actions&#39;;
+
+const actions = createRoshiActionClient();
+actions.dispose();
+</code></pre></div>
+<h3 id="createroshiactionclient-default-export">createRoshiActionClient default export</h3>
+<h4 id="overview-304">Overview</h4>
+<p>Default ESM export binding for <a href="#createroshiactionclient"><code>createRoshiActionClient()</code></a> from <code>arcane-os/core/roshi-actions</code>.</p>
+<h4 id="availability-and-normalization-280">Availability and normalization</h4>
+<p><strong>Browser PWA, Native Desktop Core, and Android LAN.</strong> Direct reference to <code>createRoshiActionClient</code>.</p>
+<h4 id="example-289">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import createRoshiActionClient from &#39;arcane-os/core/roshi-actions&#39;;
+
+const client = createRoshiActionClient();
+console.log(typeof client.previewAction);
+</code></pre></div>
+<h3 id="createroshiactionsservice">createRoshiActionsService()</h3>
+<h4 id="overview-305">Overview</h4>
+<p>Creates the lazy Native Desktop Core service handling <code>roshi.actions.discover</code>, <code>preview</code>, and <code>confirm</code> over local stdio MCPs or HTTPS REST daemons.</p>
+<h4 id="availability-and-normalization-281">Availability and normalization</h4>
+<p><strong>Node Native Desktop Core.</strong> Forces <code>dry_run: true</code> in <code>preview()</code>, validates exact payload parity and single-use <code>previewId</code> in <code>confirm()</code>, and never bypasses privacy locks or vaults.</p>
+<h4 id="example-290">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {createRoshiActionsService} from &#39;arcane-os/core/roshi-actions-service&#39;;
+
+const actionsService = createRoshiActionsService();
+console.log(actionsService.name, Object.keys(actionsService.methods));
+</code></pre></div>
+<h3 id="createroshiactionsservice-default-export">createRoshiActionsService default export</h3>
+<h4 id="overview-306">Overview</h4>
+<p>Default ESM export binding for <a href="#createroshiactionsservice"><code>createRoshiActionsService()</code></a> from <code>arcane-os/core/roshi-actions-service</code>.</p>
+<h4 id="availability-and-normalization-282">Availability and normalization</h4>
+<p><strong>Node Native Desktop Core.</strong> Direct reference to <code>createRoshiActionsService</code>.</p>
+<h4 id="example-291">Example</h4>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import createRoshiActionsService from &#39;arcane-os/core/roshi-actions-service&#39;;
+
+const service = createRoshiActionsService();
+console.log(service.name);
+</code></pre></div>
 <h3 id="data-export-subpaths">Data export subpaths</h3>
 <p>The package also exposes eight JSON Schemas (including <code>arcane-os/schemas/event-stack.json</code>) and its package manifest. These are data contracts, not callable JavaScript members. See <a href="../../architecture/">schema contracts</a> and the files under <code>schemas/</code>.</p>
 <p><code>arcane-os/schemas/arcane-app.json</code> describes schema-2 <code>package.nativeResources</code>;
@@ -11429,6 +11833,6 @@ contract. See <a href="../protocols/#native-only-application-resources">native-o
       <aside class="on-this-page reference-toc" aria-label="On this page"><p>On this page</p><nav aria-label="On this page"><a href="#import-map">Import map</a><a href="#shared-operation-contract">Shared operation contract</a><a href="#canonical-member-inventory">Canonical member inventory</a><a href="#packaging-and-release-bundles">Packaging and release bundles</a><a href="#runtime-and-app-descriptors">Runtime and app descriptors</a><a href="#targets-native-plans-and-providers">Targets, native plans, and providers</a><a href="#identity-and-protocol-constants">Identity and protocol constants</a><a href="#errors">Errors</a><a href="#workspace-doctor-repository-and-server">Workspace, doctor, repository, and server</a><a href="#headless-toolchain-operations">Headless toolchain operations</a><a href="#events-processes-and-testing">Events, processes, and testing</a><a href="#explicit-sdk-update-checks">Explicit SDK update checks</a><a href="#central-events-time-travel-and-dom-instrumentation">Central events, time travel, and DOM instrumentation</a><a href="#core-client-and-native-runtime">Core client and native runtime</a><a href="#browser-speech-providers">Browser speech providers</a><a href="#portable-mail">Portable Mail</a><a href="#shared-logging">Shared logging</a></nav></aside>
     </div>
   </main>
-  <footer class="site-footer section-shell"><a class="brand footer-brand" href="../../" aria-label="Arcane OS SDK documentation home"><img src="../../assets/arcane-sigil-512.png" alt="" width="40" height="40"><span><strong>Arcane OS SDK</strong><small>The Wizard Nexus</small></span></a><p>Reference describes SDK 1.0.3, Core reference 0.8.12, and protocol arcane/1. Check npm for the current registry channel.</p><nav aria-label="Footer navigation"><a href="../../architecture/">Architecture</a><a href="../../compatibility/">Compatibility</a><span>AGPL-3.0-only · commercial terms available</span></nav></footer>
+  <footer class="site-footer section-shell"><a class="brand footer-brand" href="../../" aria-label="Arcane OS SDK documentation home"><img src="../../assets/arcane-sigil-512.png" alt="" width="40" height="40"><span><strong>Arcane OS SDK</strong><small>The Wizard Nexus</small></span></a><p>Reference describes SDK 1.1.0, Core reference 0.8.12, and protocol arcane/1. Check npm for the current registry channel.</p><nav aria-label="Footer navigation"><a href="../../architecture/">Architecture</a><a href="../../compatibility/">Compatibility</a><span>AGPL-3.0-only · commercial terms available</span></nav></footer>
 </body>
 </html>

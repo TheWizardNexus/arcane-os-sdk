@@ -7,7 +7,7 @@
     "path": "runtime/arcane/components",
     "sdkVersion": "0.51.1"
   },
-  "componentCount": 41,
+  "componentCount": 42,
   "loader": "/arcane/modules/HTMLImport.js",
   "artifacts": [
     {
@@ -738,6 +738,32 @@
       "availability": "Browser and supported native WebViews",
       "transport": "HTMLImport + DOM; injected Arcane/provider modules where listed",
       "normalization": "Complete graph inventories and fields preserved"
+    },
+    {
+      "file": "runtime/arcane/components/roshi-setup.html",
+      "name": "roshi-setup.html",
+      "purpose": "Cross-host Roshi local & LAN endpoint tester, first-class & custom GitHub MCP selector, direct Core installer with streamed progress UI, and PWA setup prompt helper.",
+      "methods": [
+        "configure()",
+        "refresh()",
+        "destroy()",
+        "ready",
+        "snapshot"
+      ],
+      "events": [
+        "roshi-setup-ready",
+        "roshi-setup-state",
+        "roshi-setup-complete",
+        "roshi-setup-error"
+      ],
+      "slots": [],
+      "dependencies": [
+        "arcane-os/core/roshi-bootstrap",
+        "arcane-os/event-manager"
+      ],
+      "availability": "Browser and supported native WebViews",
+      "transport": "HTMLImport + DOM; cross-host HTTP probes and Core roshi.bootstrap.* RPC when installed",
+      "normalization": "Capabilities, probes, selected MCP catalogs, and streamed installation progress normalized; bearer tokens stay in memory only"
     },
     {
       "file": "runtime/arcane/components/screen-capture.html",

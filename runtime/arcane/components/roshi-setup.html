@@ -1,0 +1,477 @@
+<link rel="stylesheet" href="./arcane/css/primitives.css">
+<style>
+    :host{display:block;min-width:0}
+    .roshi-setup{display:grid;gap:var(--arcane-space-3)}
+    .roshi-grid{display:grid;gap:var(--arcane-space-3)}
+    .roshi-row{display:flex;flex-wrap:wrap;gap:var(--arcane-space-2);align-items:center}
+    .roshi-endpoints{display:grid;gap:var(--arcane-space-2);grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))}
+    .roshi-status-list{display:flex;flex-wrap:wrap;gap:var(--arcane-space-2);margin:0;padding:0;list-style:none}
+    .roshi-mcp-list{display:grid;gap:var(--arcane-space-2);grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))}
+    .roshi-mcp-item{
+        border:1px solid var(--arcane-border);
+        border-radius:var(--arcane-radius-md,.6rem);
+        display:grid;
+        gap:var(--arcane-space-1);
+        padding:var(--arcane-space-2) var(--arcane-space-3);
+    }
+    .roshi-mcp-head{display:flex;gap:var(--arcane-space-2);align-items:center;justify-content:space-between}
+    .roshi-mcp-label{display:flex;gap:var(--arcane-space-2);align-items:center;font-weight:600;cursor:pointer}
+    .roshi-mcp-desc{color:var(--arcane-muted);font-size:.86rem;margin:0;overflow-wrap:anywhere}
+    .roshi-custom-row{display:flex;flex-wrap:wrap;gap:var(--arcane-space-2);align-items:flex-end}
+    .roshi-custom-row label{flex:1 1 16rem}
+    .roshi-chips{display:flex;flex-wrap:wrap;gap:var(--arcane-space-2)}
+    .roshi-chip{
+        align-items:center;
+        border:1px solid var(--arcane-border);
+        border-radius:999px;
+        display:inline-flex;
+        gap:var(--arcane-space-2);
+        padding:.2rem .65rem;
+        font-size:.85rem;
+    }
+    .roshi-progress{display:grid;gap:var(--arcane-space-2);padding:var(--arcane-space-2);border:1px solid var(--arcane-border);border-radius:var(--arcane-radius-md,.6rem)}
+    progress{accent-color:var(--arcane-action);width:100%}
+    .roshi-logs{
+        max-height:14rem;
+        overflow:auto;
+        padding:var(--arcane-space-2);
+        margin:0;
+        border:1px solid var(--arcane-border);
+        border-radius:var(--arcane-radius-sm,.4rem);
+        font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
+        font-size:.8rem;
+        white-space:pre-wrap;
+        overflow-wrap:anywhere;
+    }
+    .roshi-prompt{width:100%;min-height:6rem;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.8rem}
+    .arcane-help:empty{display:none}
+</style>
+
+<section class="arcane-card roshi-setup" aria-labelledby="roshiSetupTitle">
+    <header class="arcane-card__header">
+        <div>
+            <h2 id="roshiSetupTitle" class="arcane-section-heading">Roshi Local &amp; LAN AI Engine</h2>
+            <p id="roshiSubtitle" class="arcane-help">Connect to localhost or a shared clinic/home LAN Roshi host without embedding Python.</p>
+        </div>
+        <button id="testConnectionBtn" class="arcane-button arcane-button--secondary" type="button">Test Connection</button>
+    </header>
+
+    <div class="arcane-card__body roshi-grid">
+        <ul id="servicePills" class="roshi-status-list" aria-live="polite"></ul>
+
+        <fieldset class="roshi-endpoints">
+            <legend>Connection Target (Local or LAN)</legend>
+            <label class="arcane-field">
+                <span>Connection Mode</span>
+                <select id="connectionMode">
+                    <option value="local">This Computer (.local)</option>
+                    <option value="lan">Clinic / Home LAN Host</option>
+                </select>
+            </label>
+            <label class="arcane-field">
+                <span>Model Manager URL</span>
+                <input id="modelsUrlInput" type="url" autocomplete="off" placeholder="https://roshi.models.local">
+            </label>
+            <label class="arcane-field">
+                <span>Speech URL</span>
+                <input id="speechUrlInput" type="url" autocomplete="off" placeholder="https://roshi.speech.local">
+            </label>
+            <label class="arcane-field">
+                <span>Environment URL</span>
+                <input id="envUrlInput" type="url" autocomplete="off" placeholder="https://roshi.env.local">
+            </label>
+            <label class="arcane-field">
+                <span>LAN Bearer Token (optional, kept in memory)</span>
+                <input id="tokenInput" type="password" autocomplete="off" placeholder="Bearer token for clinic/home LAN">
+            </label>
+        </fieldset>
+        <p class="arcane-help">For mobile or clinic LAN tablets over HTTPS, install the shared local Root CA via <a href="https://roshi.certs.local/" target="_blank" rel="noopener">roshi.certs.local</a>.</p>
+
+        <section aria-labelledby="mcpPickerTitle" class="roshi-grid">
+            <h3 id="mcpPickerTitle">Selected Roshi &amp; Custom GitHub MCPs</h3>
+            <div id="mcpCatalogList" class="roshi-mcp-list"></div>
+            <div class="roshi-custom-row">
+                <label class="arcane-field">
+                    <span>Add Custom GitHub MCP Repository URL</span>
+                    <input id="customRepoInput" type="url" autocomplete="off" placeholder="https://github.com/owner/repo">
+                </label>
+                <button id="addCustomRepoBtn" class="arcane-button arcane-button--secondary" type="button">Add GitHub Repo</button>
+            </div>
+            <div id="customRepoChips" class="roshi-chips"></div>
+            <p id="customRepoError" class="arcane-help" role="alert"></p>
+        </section>
+
+        <section id="envOnlineSection" class="roshi-grid" hidden>
+            <h3>Install or Start Selected MCPs via Roshi Environment</h3>
+            <div class="roshi-row">
+                <button id="installViaEnvBtn" class="arcane-button" type="button">Install &amp; Start Selected MCPs</button>
+            </div>
+        </section>
+
+        <section id="desktopActionsSection" class="roshi-grid" hidden>
+            <h3>Desktop Installer Options</h3>
+            <div id="detectedCliRow" class="roshi-row" hidden>
+                <span class="arcane-help">Detected AI CLIs (user-confirmed handoff):</span>
+                <div id="cliButtons" class="roshi-row"></div>
+            </div>
+            <div class="roshi-row">
+                <button id="directInstallBtn" class="arcane-button" type="button">Install Shared Local AI Engine</button>
+                <button id="cancelInstallBtn" class="arcane-button arcane-button--secondary" type="button" hidden>Cancel Install</button>
+            </div>
+            <p class="arcane-help">
+                No AI CLI installed? You can also install free Google Antigravity
+                (<a id="antigravityLink" href="https://antigravity.google" target="_blank" rel="noopener">antigravity.google</a> — free Google accounts include Gemini 4 Hydrogen, and paid plans unlock <code>agy acp</code>)
+                or continue with Arcane's standalone built-in providers.
+            </p>
+            <div class="roshi-row">
+                <button id="recheckBtn" class="arcane-button arcane-button--secondary" type="button">Re-check &amp; Finish Setup</button>
+            </div>
+        </section>
+
+        <section id="progressSection" class="roshi-progress" hidden>
+            <div class="roshi-mcp-head">
+                <strong id="progressPhase">Preparing...</strong>
+                <span id="progressPercent">0%</span>
+            </div>
+            <progress id="installProgressBar" max="100" value="0"></progress>
+            <p id="progressMessage" class="arcane-help" role="status" aria-live="polite"></p>
+            <details id="progressLogDetails">
+                <summary>Installation Logs</summary>
+                <pre id="progressLogOutput" class="roshi-logs"></pre>
+            </details>
+        </section>
+
+        <section id="pwaPromptSection" class="roshi-grid">
+            <h3>Inspectable Setup Prompt &amp; CLI Snippet</h3>
+            <textarea id="setupPromptBox" class="roshi-prompt" readonly aria-label="Roshi setup prompt"></textarea>
+            <div class="roshi-row">
+                <button id="copyPromptBtn" class="arcane-button arcane-button--secondary" type="button">Copy Setup Prompt</button>
+                <button id="copyPsSnippetBtn" class="arcane-button arcane-button--secondary" type="button">Copy Windows PowerShell Snippet</button>
+                <button id="copyBashSnippetBtn" class="arcane-button arcane-button--secondary" type="button">Copy macOS/Linux Snippet</button>
+            </div>
+        </section>
+    </div>
+
+    <footer class="arcane-card__footer">
+        <p id="statusMessage" class="arcane-help" role="status" aria-live="polite"></p>
+    </footer>
+</section>
+
+<script type="module">
+    const {default: Is} = await import('strong-type');
+    const is = new Is(false);
+    const {
+        createRoshiBootstrapController,
+        ROSHI_ENV_DEFAULT_URL
+    } = await import('arcane-os/core/roshi-bootstrap');
+    const ROSHI_MODELS_DEFAULT_URL = 'https://roshi.models.local';
+    const ROSHI_SPEECH_DEFAULT_URL = 'https://roshi.speech.local';
+    const {createArcaneEventSource, projectArcaneDOMEvent} = await import('arcane-os/event-manager');
+
+    const host = this;
+    const root = host.shadowRoot;
+    host.ready = false;
+
+    const events = createArcaneEventSource(host, {
+        source: 'arcane.component.roshi-setup',
+        eventTypes: ['roshi-setup-ready', 'roshi-setup-state', 'roshi-setup-complete', 'roshi-setup-error']
+    });
+    const lifecycleController = new AbortController();
+    let destroyed = false;
+    let activeAbort = null;
+    const controller = createRoshiBootstrapController();
+
+    const els = {
+        servicePills: root.querySelector('#servicePills'),
+        connectionMode: root.querySelector('#connectionMode'),
+        modelsUrlInput: root.querySelector('#modelsUrlInput'),
+        speechUrlInput: root.querySelector('#speechUrlInput'),
+        envUrlInput: root.querySelector('#envUrlInput'),
+        tokenInput: root.querySelector('#tokenInput'),
+        testConnectionBtn: root.querySelector('#testConnectionBtn'),
+        mcpCatalogList: root.querySelector('#mcpCatalogList'),
+        customRepoInput: root.querySelector('#customRepoInput'),
+        addCustomRepoBtn: root.querySelector('#addCustomRepoBtn'),
+        customRepoChips: root.querySelector('#customRepoChips'),
+        customRepoError: root.querySelector('#customRepoError'),
+        envOnlineSection: root.querySelector('#envOnlineSection'),
+        installViaEnvBtn: root.querySelector('#installViaEnvBtn'),
+        desktopActionsSection: root.querySelector('#desktopActionsSection'),
+        detectedCliRow: root.querySelector('#detectedCliRow'),
+        cliButtons: root.querySelector('#cliButtons'),
+        directInstallBtn: root.querySelector('#directInstallBtn'),
+        cancelInstallBtn: root.querySelector('#cancelInstallBtn'),
+        recheckBtn: root.querySelector('#recheckBtn'),
+        progressSection: root.querySelector('#progressSection'),
+        progressPhase: root.querySelector('#progressPhase'),
+        progressPercent: root.querySelector('#progressPercent'),
+        installProgressBar: root.querySelector('#installProgressBar'),
+        progressMessage: root.querySelector('#progressMessage'),
+        progressLogOutput: root.querySelector('#progressLogOutput'),
+        setupPromptBox: root.querySelector('#setupPromptBox'),
+        copyPromptBtn: root.querySelector('#copyPromptBtn'),
+        copyPsSnippetBtn: root.querySelector('#copyPsSnippetBtn'),
+        copyBashSnippetBtn: root.querySelector('#copyBashSnippetBtn'),
+        statusMessage: root.querySelector('#statusMessage')
+    };
+
+    function emit(type, detail = {}) {
+        if (destroyed) return false;
+        const publication = events.dispatch(type, detail);
+        return projectArcaneDOMEvent(host, publication.occurrence, {bubbles: true, composed: true});
+    }
+
+    function applyEndpointInputs() {
+        const modelsRaw = els.modelsUrlInput.value.trim();
+        const speechRaw = els.speechUrlInput.value.trim();
+        const envRaw = els.envUrlInput.value.trim();
+        const token = els.tokenInput.value.trim();
+        controller.configure({
+            modelsUrl: modelsRaw || ROSHI_MODELS_DEFAULT_URL,
+            speechUrl: speechRaw || ROSHI_SPEECH_DEFAULT_URL,
+            envUrl: envRaw || ROSHI_ENV_DEFAULT_URL,
+            token: token || undefined,
+            lanAccess: els.connectionMode.value === 'lan'
+        });
+    }
+
+    function renderServicePills(snapshot) {
+        const entries = [
+            {label: 'Environment MCP', probe: snapshot.probes.env},
+            {label: 'Model Manager', probe: snapshot.probes.models},
+            {label: 'Roshi Speech', probe: snapshot.probes.speech}
+        ];
+        els.servicePills.replaceChildren(...entries.map(function createPill(entry) {
+            const li = document.createElement('li');
+            const badge = document.createElement('span');
+            badge.className = 'arcane-badge';
+            const online = entry.probe?.reachable === true;
+            badge.dataset.status = online ? 'online' : 'offline';
+            badge.textContent = `${entry.label}: ${entry.probe ? (online ? 'Online' : 'Offline') : 'Unchecked'}`;
+            li.append(badge);
+            return li;
+        }));
+    }
+
+    function renderMcpCatalog(snapshot) {
+        els.mcpCatalogList.replaceChildren(...snapshot.firstClassCatalog.map(function renderItem(item) {
+            const card = document.createElement('div');
+            card.className = 'roshi-mcp-item';
+            const head = document.createElement('div');
+            head.className = 'roshi-mcp-head';
+
+            const label = document.createElement('label');
+            label.className = 'roshi-mcp-label';
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.checked = item.selected;
+            checkbox.addEventListener('change', function toggleSelection() {
+                controller.toggleMcp(item.id, checkbox.checked);
+            }, {signal: lifecycleController.signal});
+            const nameSpan = document.createElement('span');
+            nameSpan.textContent = item.displayName;
+            label.append(checkbox, nameSpan);
+
+            const statusBadge = document.createElement('span');
+            statusBadge.className = 'arcane-badge';
+            statusBadge.textContent = item.running ? 'Running' : item.installed ? 'Installed' : item.category;
+
+            head.append(label, statusBadge);
+            const desc = document.createElement('p');
+            desc.className = 'roshi-mcp-desc';
+            desc.textContent = item.description;
+            card.append(head, desc);
+            return card;
+        }));
+
+        const customRepos = snapshot.selectedMcps.filter(function isGitHub(item) { return item.kind === 'github'; });
+        els.customRepoChips.replaceChildren(...customRepos.map(function renderChip(repo) {
+            const chip = document.createElement('span');
+            chip.className = 'roshi-chip';
+            const text = document.createElement('span');
+            text.textContent = `${repo.id} (${repo.repository})`;
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'arcane-button arcane-button--tertiary';
+            removeBtn.textContent = 'Remove';
+            removeBtn.addEventListener('click', function removeCustomRepo() {
+                controller.removeMcp(repo.id);
+            }, {signal: lifecycleController.signal});
+            chip.append(text, removeBtn);
+            return chip;
+        }));
+    }
+
+    function renderSnapshot(snapshot) {
+        if (destroyed) return;
+        renderServicePills(snapshot);
+        renderMcpCatalog(snapshot);
+
+        els.envOnlineSection.hidden = snapshot.probes.env?.reachable !== true;
+        els.desktopActionsSection.hidden = !snapshot.capabilities.canRunCoreInstaller;
+
+        const installedClis = snapshot.detectedClis.filter(function isInstalled(cli) { return cli.installed; });
+        els.detectedCliRow.hidden = !snapshot.capabilities.canRunCliHandoff || installedClis.length === 0;
+        els.cliButtons.replaceChildren(...installedClis.map(function makeCliBtn(cli) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'arcane-button arcane-button--secondary';
+            button.disabled = snapshot.installing;
+            button.textContent = `Install with ${cli.id}`;
+            button.addEventListener('click', async function launchHandoff() {
+                try {
+                    activeAbort = new AbortController();
+                    const result = await controller.runCliHandoff(cli.id, {confirmed: true, signal: activeAbort.signal});
+                    els.statusMessage.textContent = result?.summary || `Completed setup via ${cli.id}.`;
+                    emit('roshi-setup-complete', {mode: 'cli-handoff', cliId: cli.id, result});
+                } catch (error) {
+                    els.statusMessage.textContent = error.message;
+                    emit('roshi-setup-error', {message: error.message, code: error.code ?? null});
+                } finally {
+                    activeAbort = null;
+                }
+            }, {signal: lifecycleController.signal});
+            return button;
+        }));
+
+        const showProgress = snapshot.installing || snapshot.progress.phase !== 'idle';
+        els.progressSection.hidden = !showProgress;
+        els.progressPhase.textContent = snapshot.progress.phase;
+        els.progressPercent.textContent = `${snapshot.progress.percent}%`;
+        els.installProgressBar.value = snapshot.progress.percent;
+        els.progressMessage.textContent = snapshot.progress.message;
+        els.progressLogOutput.textContent = snapshot.progress.logs.join('\n');
+
+        els.directInstallBtn.disabled = snapshot.installing;
+        els.installViaEnvBtn.disabled = snapshot.installing;
+        els.cancelInstallBtn.hidden = !snapshot.installing;
+
+        els.setupPromptBox.value = snapshot.prompt;
+        emit('roshi-setup-state', {
+            step: snapshot.step,
+            capabilities: snapshot.capabilities,
+            installing: snapshot.installing
+        });
+    }
+
+    async function copyText(text, label) {
+        try {
+            await navigator.clipboard?.writeText(text);
+            els.statusMessage.textContent = `Copied ${label}.`;
+        } catch (error) {
+            els.statusMessage.textContent = `Copy failed: ${error.message}`;
+        }
+    }
+
+    els.connectionMode.addEventListener('change', applyEndpointInputs, {signal: lifecycleController.signal});
+    els.modelsUrlInput.addEventListener('change', applyEndpointInputs, {signal: lifecycleController.signal});
+    els.speechUrlInput.addEventListener('change', applyEndpointInputs, {signal: lifecycleController.signal});
+    els.envUrlInput.addEventListener('change', applyEndpointInputs, {signal: lifecycleController.signal});
+    els.tokenInput.addEventListener('change', applyEndpointInputs, {signal: lifecycleController.signal});
+
+    els.addCustomRepoBtn.addEventListener('click', function addRepo() {
+        els.customRepoError.textContent = '';
+        try {
+            controller.addGitHubRepo(els.customRepoInput.value);
+            els.customRepoInput.value = '';
+        } catch (error) {
+            els.customRepoError.textContent = error.message;
+        }
+    }, {signal: lifecycleController.signal});
+
+    async function runProbe() {
+        applyEndpointInputs();
+        els.statusMessage.textContent = 'Checking Roshi daemons...';
+        try {
+            const snap = await controller.probeAll();
+            els.statusMessage.textContent = snap.probes.models?.reachable
+                ? 'Connected to Roshi AI services.'
+                : 'Roshi daemons offline or unreachable on current endpoint.';
+            return snap;
+        } catch (error) {
+            els.statusMessage.textContent = error.message;
+            emit('roshi-setup-error', {message: error.message});
+            return controller.getState();
+        }
+    }
+
+    els.testConnectionBtn.addEventListener('click', runProbe, {signal: lifecycleController.signal});
+    els.recheckBtn.addEventListener('click', runProbe, {signal: lifecycleController.signal});
+
+    els.directInstallBtn.addEventListener('click', async function runCoreDirectInstall() {
+        applyEndpointInputs();
+        activeAbort = new AbortController();
+        try {
+            const result = await controller.runDirectInstall({confirmed: true, signal: activeAbort.signal});
+            els.statusMessage.textContent = result?.summary || 'Roshi Shared Local AI Engine installed.';
+            emit('roshi-setup-complete', {mode: 'direct-core', result});
+        } catch (error) {
+            els.statusMessage.textContent = error.message;
+            emit('roshi-setup-error', {message: error.message, code: error.code ?? null});
+        } finally {
+            activeAbort = null;
+        }
+    }, {signal: lifecycleController.signal});
+
+    els.installViaEnvBtn.addEventListener('click', async function runDaemonInstall() {
+        applyEndpointInputs();
+        activeAbort = new AbortController();
+        try {
+            const results = await controller.installSelectedViaRunningDaemon({confirmed: true, signal: activeAbort.signal});
+            els.statusMessage.textContent = `Installed ${results.length} selected MCP(s).`;
+            emit('roshi-setup-complete', {mode: 'env-daemon', results});
+        } catch (error) {
+            els.statusMessage.textContent = error.message;
+            emit('roshi-setup-error', {message: error.message, code: error.code ?? null});
+        } finally {
+            activeAbort = null;
+        }
+    }, {signal: lifecycleController.signal});
+
+    els.cancelInstallBtn.addEventListener('click', function cancelActiveInstall() {
+        activeAbort?.abort(new Error('Installation cancelled by user.'));
+    }, {signal: lifecycleController.signal});
+
+    els.copyPromptBtn.addEventListener('click', function copyPrompt() {
+        copyText(controller.getState().prompt, 'setup prompt');
+    }, {signal: lifecycleController.signal});
+    els.copyPsSnippetBtn.addEventListener('click', function copyPs() {
+        copyText(controller.getState().snippets.windowsPowerShell, 'Windows PowerShell snippet');
+    }, {signal: lifecycleController.signal});
+    els.copyBashSnippetBtn.addEventListener('click', function copyBash() {
+        copyText(controller.getState().snippets.posixBash, 'macOS/Linux install snippet');
+    }, {signal: lifecycleController.signal});
+
+    const stopState = controller.subscribe(renderSnapshot);
+
+    host.configure = function configureSetup(nextOptions = {}) {
+        if (destroyed || !is.object(nextOptions)) return false;
+        const snap = controller.configure(nextOptions);
+        els.modelsUrlInput.value = snap.endpointConfig.modelsUrl || ROSHI_MODELS_DEFAULT_URL;
+        els.speechUrlInput.value = snap.endpointConfig.speechUrl || ROSHI_SPEECH_DEFAULT_URL;
+        els.envUrlInput.value = snap.endpointConfig.envUrl || ROSHI_ENV_DEFAULT_URL;
+        els.connectionMode.value = snap.lanAccess ? 'lan' : 'local';
+        return true;
+    };
+    host.refresh = runProbe;
+    host.destroy = function destroy() {
+        if (destroyed) return false;
+        destroyed = true;
+        activeAbort?.abort(new Error('Roshi setup panel closed.'));
+        lifecycleController.abort();
+        stopState();
+        controller.dispose();
+        events.dispose();
+        host.ready = false;
+        return true;
+    };
+    Object.defineProperty(host, 'snapshot', {
+        get() { return controller.getState(); }
+    });
+
+    els.modelsUrlInput.value = ROSHI_MODELS_DEFAULT_URL;
+    els.speechUrlInput.value = ROSHI_SPEECH_DEFAULT_URL;
+    els.envUrlInput.value = ROSHI_ENV_DEFAULT_URL;
+    host.ready = true;
+    emit('roshi-setup-ready', {ready: true});
+</script>

@@ -210,6 +210,18 @@ export function coreEntrySource(application, version, services, {localAI, runtim
         definitions.push("    packagedWeb = createPackagedWebService({artifactRoot: fileURLToPath(new URL('../', import.meta.url))}, context);",
             '    register(packagedWeb);');
     }
+    // Auto-register lazy Roshi & Antigravity desktop services with zero startup cost
+    // unless an app-authored service already provides those Core methods or names.
+    imports.push(
+        {binding: '{createAntigravityService}', specifier: 'arcane-os/core/antigravity'},
+        {binding: '{createRoshiBootstrapService}', specifier: 'arcane-os/core/roshi-bootstrap-service'},
+        {binding: '{createRoshiActionsService}', specifier: 'arcane-os/core/roshi-actions-service'}
+    );
+    definitions.push(
+        "    if (!registeredNames.has('antigravity-cli') && !registeredMethods.has('antigravity.detect')) recordAndRegister(createAntigravityService({}, context));",
+        "    if (!registeredNames.has('roshi-bootstrap') && !registeredMethods.has('roshi.bootstrap.probe')) recordAndRegister(createRoshiBootstrapService({}, context));",
+        "    if (!registeredNames.has('roshi-actions') && !registeredMethods.has('roshi.actions.discover')) recordAndRegister(createRoshiActionsService({}, context));"
+    );
     return [
         "import {fileURLToPath, pathToFileURL} from 'node:url';",
         "import path from 'node:path';",
@@ -281,6 +293,15 @@ export function coreEntrySource(application, version, services, {localAI, runtim
         ]),
         ...(packagedWeb ? ['let packagedWeb;', ''] : []),
         kokoroSelected ? 'async function createServices(register, getService) {' : 'async function createServices(register) {',
+        '    const registeredNames = new Set();',
+        '    const registeredMethods = new Set();',
+        '    function recordAndRegister(service) {',
+        '        if (service?.name) registeredNames.add(service.name);',
+        '        for (const methodName of Object.keys(service?.methods ?? {})) registeredMethods.add(methodName);',
+        '        register(service);',
+        '    }',
+        '    const originalRegister = register;',
+        '    register = recordAndRegister;',
         `    const [${imports.map(function binding(selection) { return selection.binding; }).join(', ')}] = await Promise.all([`,
         ...imports.map(function importService(selection) { return `        import(${JSON.stringify(selection.specifier)})`; }).map(
             function separateImport(line, index) { return line + (index < imports.length - 1 ? ',' : ''); }

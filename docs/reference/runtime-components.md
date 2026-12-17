@@ -103,6 +103,7 @@ snapshot remains owned until the browser's `afterprint` event.
 | [`pwa-install.html`](#pwa-installhtml) | Presents independent installation and explicit update/reload actions with floating or inline placement. | `configure()`<br>`install()`<br>`dismiss()`<br>`update()`<br>`dismissUpdate()`<br>`destroy()`<br>`state`<br>`ready` | `pwa-install-ready`<br>`pwa-install-change`<br>`pwa-install-dismissed` | Complete labels and independent installation/update state; native unload cancellation leaves Update available |
 | [`record-timeline.html`](#record-timelinehtml) | Displays complete chronological records/evidence and emits open actions. | `setItems()`<br>`populate()`<br>`destroy()` | `record-timeline-ready`<br>`record-timeline-open` | Complete item fields and inventories preserved |
 | [`relationship-board.html`](#relationship-boardhtml) | Displays complete normalized relationship nodes/edges in graph and list forms. | `setGraph()`<br>`populate()`<br>`destroy()` | `relationship-board-ready`<br>`relationship-node-open`<br>`relationship-edge-open` | Complete graph inventories and fields preserved |
+| [`roshi-setup.html`](#roshi-setuphtml) | Cross-host Roshi local & LAN endpoint tester, first-class & custom GitHub MCP selector, direct Core installer with streamed progress UI, and PWA setup prompt helper. | `configure()`<br>`refresh()`<br>`destroy()`<br>`ready`<br>`snapshot` | `roshi-setup-ready`<br>`roshi-setup-state`<br>`roshi-setup-complete`<br>`roshi-setup-error` | Capabilities, probes, selected MCP catalogs, and streamed installation progress normalized; bearer tokens stay in memory only |
 | [`screen-capture.html`](#screen-capturehtml) | Presents image, video, or GIF display-capture workflow. | `capture` (`ScreenCapture` instance)<br>`destroy()` | `screen-capture-ready`<br>`screen-capture-result` | State/result normalized; media permission/codec failures mixed |
 | [`source-code-viewer.html`](#source-code-viewerhtml) | Renders complete line-addressable source code with load, error, focus, and state behavior. | `configure()`<br>`load()`<br>`render()`<br>`clear()`<br>`fail()`<br>`focus()`<br>`focusLine()`<br>`destroy()` | `source-code-viewer-ready`<br>`source-code-viewer-state`<br>`source-code-viewer-state-loading`<br>`source-code-viewer-state-ready`<br>`source-code-viewer-state-empty`<br>`source-code-viewer-state-error` | Complete mutable source/state |
 | [`source-explanation.html`](#source-explanationhtml) | Presents an evidence finding, source selection, explanation, and save state. | `showFinding()`<br>`populate()`<br>`selectSource()`<br>`markSaved()`<br>`destroy()` | `source-explanation-ready`<br>`source-explanation-save`<br>`source-explanation-source-selected` | DOM-normalized |
@@ -1623,6 +1624,31 @@ Events: `relationship-board-ready`, `relationship-node-open`, `relationship-edge
 <html-import
   id="relationship-board.html"
   href="/arcane/components/relationship-board.html">
+</html-import>
+```
+
+## roshi-setup.html
+
+### Overview
+
+Cross-host Roshi local &amp; LAN endpoint tester, first-class Roshi &amp; custom GitHub MCP selector, direct Core installer with live streamed progress UI, and Browser PWA setup helper.
+
+### Public surface
+
+Methods/properties: `configure()`, `refresh()`, `destroy()`, `ready`, `snapshot`.
+
+Events: `roshi-setup-ready`, `roshi-setup-state`, `roshi-setup-complete`, `roshi-setup-error`.
+
+### Availability and normalization
+
+**Browser and supported native WebViews.** Capabilities, probes, selected MCP catalogs, and streamed installation progress are normalized while keeping bearer credentials strictly in memory. Accepts `arcane-os/core/roshi-bootstrap` and `arcane-os/event-manager`. [Roshi bootstrap guide](roshi-bootstrap.md).
+
+### Example
+
+```html
+<html-import
+  id="roshi-setup.html"
+  href="/arcane/components/roshi-setup.html">
 </html-import>
 ```
 

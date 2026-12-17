@@ -174,9 +174,9 @@ test('the public package API inventory matches every JavaScript export and MDN e
 
     await t.test('the inventory has stable unique records',()=>{
         assert.equal(inventory.sdkVersion,packageDocument.version);
-        assert.equal(inventory.memberCount,334);
+        assert.equal(inventory.memberCount,370);
         assert.equal(inventory.memberCount,exportGraph.length);
-        assert.equal(Object.keys(filteredExports).length,73);
+        assert.equal(Object.keys(filteredExports).length,82);
         for(const target of Object.values(packageDocument.exports)){
             if(typeof target==='string'&&target.startsWith('./runtime/arcane/')&&/[.]m?js$/u.test(target)){
                 assert.ok(runtimeArtifactFiles.has(target),`${target} must be cataloged in runtime-modules.json.`);
@@ -682,9 +682,9 @@ test('the synchronized runtime catalogs match files, bindings, and component scr
     });
 
     await t.test('all HTML components and their executable public surfaces are cataloged',async()=>{
-        assert.equal(componentInventory.componentCount,41);
-        assert.equal(live.components.length,41);
-        assert.equal(live.parsedComponentScriptCount,41);
+        assert.equal(componentInventory.componentCount,42);
+        assert.equal(live.components.length,42);
+        assert.equal(live.parsedComponentScriptCount,42);
         const componentContractSource=await readFile(
             path.join(
                 repositoryRoot,

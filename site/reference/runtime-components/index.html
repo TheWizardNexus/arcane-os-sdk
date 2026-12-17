@@ -13,10 +13,10 @@
   <a class="skip-link" href="#main-content">Skip to content</a>
   <header class="site-header" data-site-header><a class="brand" href="../../" aria-label="Arcane OS SDK documentation home"><img src="../../assets/arcane-sigil-512.png" alt="" width="48" height="48"><span><strong>Arcane OS</strong><small>SDK docs</small></span></a><button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-navigation" data-nav-toggle><span class="nav-toggle-line" aria-hidden="true"></span><span class="nav-toggle-line" aria-hidden="true"></span><span class="nav-toggle-line" aria-hidden="true"></span><span class="visually-hidden">Open navigation</span></button><nav id="primary-navigation" class="primary-navigation" aria-label="Primary navigation" data-navigation><a href="../../examples/">Hello World</a><a href="../../guides/">Guides</a><a href="../sdk-api/">API</a><a href="../" aria-current="page">Reference</a><a class="repo-link" href="https://github.com/TheWizardNexus/arcane-os-sdk" target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a></nav></header>
   <main id="main-content">
-    <header class="doc-hero section-shell"><nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../">Docs</a><span aria-hidden="true">/</span><a href="../">Reference</a><span aria-hidden="true">/</span><span aria-current="page">Arcane runtime component catalog</span></nav><p class="eyebrow">Capability first · transport second</p><h1 id="arcane-runtime-component-catalog">Arcane runtime component catalog</h1><p class="doc-lead">Arcane components are reusable HTML fragments loaded through the shared element. They are browser UI, so they run in an ordinary supported browser renderer and in native Arcane WebViews. They do not run in Node or as cloud services.</p><div class="doc-meta"><span>SDK 1.0.3</span><span>Runtime 0.8.12</span><span>Protocol arcane/1</span></div></header>
+    <header class="doc-hero section-shell"><nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../">Docs</a><span aria-hidden="true">/</span><a href="../">Reference</a><span aria-hidden="true">/</span><span aria-current="page">Arcane runtime component catalog</span></nav><p class="eyebrow">Capability first · transport second</p><h1 id="arcane-runtime-component-catalog">Arcane runtime component catalog</h1><p class="doc-lead">Arcane components are reusable HTML fragments loaded through the shared element. They are browser UI, so they run in an ordinary supported browser renderer and in native Arcane WebViews. They do not run in Node or as cloud services.</p><div class="doc-meta"><span>SDK 1.1.0</span><span>Runtime 0.8.12</span><span>Protocol arcane/1</span></div></header>
     <div class="docs-layout section-shell">
-      <aside class="docs-sidebar reference-sidebar" aria-label="Reference navigation"><section><h2>Start here</h2><nav aria-label="Start here reference navigation"><a href="../overview/">Overview</a><a href="../sdk-api/">SDK JavaScript API</a><a href="../cli/">CLI</a><a href="../event-manager/">EventManager</a><a href="../availability-and-normalization/">Availability</a><a href="../protocols/">Protocols</a><a href="../file-browser-output/">Browser folder without a host</a><a href="../behavioral-testing/">Behavioral testing</a></nav></section><section><h2>Runtime</h2><nav aria-label="Runtime reference navigation"><a href="../ai/">Normalized AI</a><a href="../ai/twin-cloud/">TWiN Cloud quick start</a><a href="../ai/browser-wasm/">Browser-WASM AI</a><a href="../ai/browser-decisions/">Browser typed decisions</a><a href="../ai/browser-speech/">Browser speech</a><a href="../websocket-client/">Shared WebSocket clients</a><a href="../runtime-modules/">Modules</a><a href="../runtime-entities/">Entities</a><a href="./" aria-current="page">Components</a><a href="../arcane-ollama/">Ollama provider API (advanced)</a></nav></section><section><h2>Core</h2><nav aria-label="Core reference navigation"><a href="../core/">Core map</a><a href="../core-client/">Core browser client</a><a href="../core-runtime/">Native Core runtime</a><a href="../core-development/">Development Core services</a><a href="../core-shared-host/">Shared Core host</a><a href="../native-app-control/">Native app control</a><a href="../codex-app-server/">Codex App Server</a><a href="../mcp-stdio/">MCP STDIO server</a><a href="../local-ai/">Local AI through Core</a><a href="../model-observation/">Existing model observation</a><a href="../document-acquisition/">Native document acquisition</a><a href="../execution-devices/">Physical execution devices</a><a href="../native-decisions/">Native typed decisions</a><a href="../local-image-flux/">FLUX.2 Klein 4B</a><a href="../local-image-sdxl/">SDXL Base 1.0</a><a href="../native-speech/">Native speech service</a><a href="../native-nemotron/">Native Nemotron</a><a href="../native-magpie/">Native Magpie</a><a href="../local-whisper/">Native Whisper</a><a href="../guides/native-whisper-openvino/">Intel NPU Whisper</a><a href="../core-repositories/">Native repository workspaces</a><a href="../core-native-packaging/">Portable Core packaging</a><a href="../core/arcane-api/">Arcane API</a><a href="../core/capabilities/">Capabilities and admission</a><a href="../core/reference/arcane-api/ai-and-ollama/#arcaneaichat">Arcane.ai.chat()</a><a href="../core/arcane-events/">Events</a><a href="../core/arcane-ai-contracts/">AI contracts</a><a href="../core/arcane-entities/">Entity exports</a><a href="../core/ollama-module/">Ollama internals (advanced)</a><a href="../core/reference/arcane-api/">Focused member guides</a></nav></section><section><h2>Data</h2><nav aria-label="Data reference navigation"><a href="../inventory/">Machine inventories</a></nav></section></aside>
-      <article class="prose reference-prose" data-reference-source="docs/reference/runtime-components.md"><details class="reference-toc-compact"><summary>On this page</summary><nav aria-label="On this page"><a href="#basic-loading-pattern">Basic loading pattern</a><a href="#shared-semantic-event-and-lifecycle-contract">Shared semantic-event and lifecycle contract</a><a href="#shared-print-presentation">Shared print presentation</a><a href="#canonical-inventory">Canonical inventory</a><a href="#app-barhtml">app-bar.html</a><a href="#assistant-panelhtml">assistant-panel.html</a><a href="#browser-ai-setuphtml">browser-ai-setup.html</a><a href="#calculatorhtml">calculator.html</a><a href="#charthtml">chart.html</a><a href="#chathtml">chat.html</a><a href="#conversation-viewhtml">conversation-view.html</a><a href="#dashboard-confightml">dashboard-config.html</a><a href="#data-maintenancehtml">data-maintenance.html</a><a href="#data-viewhtml">data-view.html</a><a href="#directory-pickerhtml">directory-picker.html</a><a href="#document-inspectorhtml">document-inspector.html</a><a href="#file-drophtml">file-drop.html</a><a href="#file-inspectorhtml">file-inspector.html</a><a href="#file-managerhtml">file-manager.html</a><a href="#headerhtml">header.html</a><a href="#integration-settingshtml">integration-settings.html</a><a href="#local-ai-statushtml">local-ai-status.html</a><a href="#markdown-documenthtml">markdown-document.html</a><a href="#markdown-editorhtml">markdown-editor.html</a><a href="#media-embedhtml">media-embed.html</a><a href="#modalhtml">modal.html</a><a href="#output-panelhtml">output-panel.html</a><a href="#preferences-formhtml">preferences-form.html</a><a href="#pwa-installhtml">pwa-install.html</a><a href="#record-timelinehtml">record-timeline.html</a><a href="#relationship-boardhtml">relationship-board.html</a><a href="#screen-capturehtml">screen-capture.html</a><a href="#source-code-viewerhtml">source-code-viewer.html</a><a href="#source-explanationhtml">source-explanation.html</a><a href="#speechhtml">speech.html</a><a href="#summary-striphtml">summary-strip.html</a><a href="#tablehtml">table.html</a><a href="#task-progresshtml">task-progress.html</a><a href="#terminal-workspacehtml">terminal-workspace.html</a><a href="#theme-editorhtml">theme-editor.html</a><a href="#theme-switcherhtml">theme-switcher.html</a><a href="#unified-inboxhtml">unified-inbox.html</a><a href="#voice-transcriptionhtml">voice-transcription.html</a><a href="#weather-widgethtml">weather-widget.html</a><a href="#web-navigatorhtml">web-navigator.html</a><a href="#readiness-caveats">Readiness caveats</a></nav></details><p>Arcane components are reusable HTML fragments loaded through the shared <code>&lt;html-import&gt;</code> element. They are browser UI, so they run in an ordinary supported browser renderer and in native Arcane WebViews. They do not run in Node or as cloud services.</p>
+      <aside class="docs-sidebar reference-sidebar" aria-label="Reference navigation"><section><h2>Start here</h2><nav aria-label="Start here reference navigation"><a href="../overview/">Overview</a><a href="../sdk-api/">SDK JavaScript API</a><a href="../cli/">CLI</a><a href="../event-manager/">EventManager</a><a href="../availability-and-normalization/">Availability</a><a href="../protocols/">Protocols</a><a href="../file-browser-output/">Browser folder without a host</a><a href="../behavioral-testing/">Behavioral testing</a></nav></section><section><h2>Runtime</h2><nav aria-label="Runtime reference navigation"><a href="../ai/">Normalized AI</a><a href="../ai/twin-cloud/">TWiN Cloud quick start</a><a href="../ai/browser-wasm/">Browser-WASM AI</a><a href="../ai/browser-decisions/">Browser typed decisions</a><a href="../ai/browser-speech/">Browser speech</a><a href="../roshi-providers/">Roshi HTTP &amp; LAN AI</a><a href="../websocket-client/">Shared WebSocket clients</a><a href="../runtime-modules/">Modules</a><a href="../runtime-entities/">Entities</a><a href="./" aria-current="page">Components</a><a href="../arcane-ollama/">Ollama provider API (advanced)</a></nav></section><section><h2>Core</h2><nav aria-label="Core reference navigation"><a href="../core/">Core map</a><a href="../core-client/">Core browser client</a><a href="../core-runtime/">Native Core runtime</a><a href="../core-development/">Development Core services</a><a href="../core-shared-host/">Shared Core host</a><a href="../native-app-control/">Native app control</a><a href="../codex-app-server/">Codex App Server</a><a href="../antigravity-acp/">Antigravity CLI ACP</a><a href="../roshi-bootstrap/">Roshi MCP Bootstrap &amp; Actions</a><a href="../mcp-stdio/">MCP STDIO server</a><a href="../local-ai/">Local AI through Core</a><a href="../model-observation/">Existing model observation</a><a href="../document-acquisition/">Native document acquisition</a><a href="../execution-devices/">Physical execution devices</a><a href="../native-decisions/">Native typed decisions</a><a href="../local-image-flux/">FLUX.2 Klein 4B</a><a href="../local-image-sdxl/">SDXL Base 1.0</a><a href="../native-speech/">Native speech service</a><a href="../native-nemotron/">Native Nemotron</a><a href="../native-magpie/">Native Magpie</a><a href="../local-whisper/">Native Whisper</a><a href="../guides/native-whisper-openvino/">Intel NPU Whisper</a><a href="../core-repositories/">Native repository workspaces</a><a href="../core-native-packaging/">Portable Core packaging</a><a href="../core/arcane-api/">Arcane API</a><a href="../core/capabilities/">Capabilities and admission</a><a href="../core/reference/arcane-api/ai-and-ollama/#arcaneaichat">Arcane.ai.chat()</a><a href="../core/arcane-events/">Events</a><a href="../core/arcane-ai-contracts/">AI contracts</a><a href="../core/arcane-entities/">Entity exports</a><a href="../core/ollama-module/">Ollama internals (advanced)</a><a href="../core/reference/arcane-api/">Focused member guides</a></nav></section><section><h2>Data</h2><nav aria-label="Data reference navigation"><a href="../inventory/">Machine inventories</a></nav></section></aside>
+      <article class="prose reference-prose" data-reference-source="docs/reference/runtime-components.md"><details class="reference-toc-compact"><summary>On this page</summary><nav aria-label="On this page"><a href="#basic-loading-pattern">Basic loading pattern</a><a href="#shared-semantic-event-and-lifecycle-contract">Shared semantic-event and lifecycle contract</a><a href="#shared-print-presentation">Shared print presentation</a><a href="#canonical-inventory">Canonical inventory</a><a href="#app-barhtml">app-bar.html</a><a href="#assistant-panelhtml">assistant-panel.html</a><a href="#browser-ai-setuphtml">browser-ai-setup.html</a><a href="#calculatorhtml">calculator.html</a><a href="#charthtml">chart.html</a><a href="#chathtml">chat.html</a><a href="#conversation-viewhtml">conversation-view.html</a><a href="#dashboard-confightml">dashboard-config.html</a><a href="#data-maintenancehtml">data-maintenance.html</a><a href="#data-viewhtml">data-view.html</a><a href="#directory-pickerhtml">directory-picker.html</a><a href="#document-inspectorhtml">document-inspector.html</a><a href="#file-drophtml">file-drop.html</a><a href="#file-inspectorhtml">file-inspector.html</a><a href="#file-managerhtml">file-manager.html</a><a href="#headerhtml">header.html</a><a href="#integration-settingshtml">integration-settings.html</a><a href="#local-ai-statushtml">local-ai-status.html</a><a href="#markdown-documenthtml">markdown-document.html</a><a href="#markdown-editorhtml">markdown-editor.html</a><a href="#media-embedhtml">media-embed.html</a><a href="#modalhtml">modal.html</a><a href="#output-panelhtml">output-panel.html</a><a href="#preferences-formhtml">preferences-form.html</a><a href="#pwa-installhtml">pwa-install.html</a><a href="#record-timelinehtml">record-timeline.html</a><a href="#relationship-boardhtml">relationship-board.html</a><a href="#roshi-setuphtml">roshi-setup.html</a><a href="#screen-capturehtml">screen-capture.html</a><a href="#source-code-viewerhtml">source-code-viewer.html</a><a href="#source-explanationhtml">source-explanation.html</a><a href="#speechhtml">speech.html</a><a href="#summary-striphtml">summary-strip.html</a><a href="#tablehtml">table.html</a><a href="#task-progresshtml">task-progress.html</a><a href="#terminal-workspacehtml">terminal-workspace.html</a><a href="#theme-editorhtml">theme-editor.html</a><a href="#theme-switcherhtml">theme-switcher.html</a><a href="#unified-inboxhtml">unified-inbox.html</a><a href="#voice-transcriptionhtml">voice-transcription.html</a><a href="#weather-widgethtml">weather-widget.html</a><a href="#web-navigatorhtml">web-navigator.html</a><a href="#readiness-caveats">Readiness caveats</a></nav></details><p>Arcane components are reusable HTML fragments loaded through the shared <code>&lt;html-import&gt;</code> element. They are browser UI, so they run in an ordinary supported browser renderer and in native Arcane WebViews. They do not run in Node or as cloud services.</p>
 <p>A component file does not register its own custom element. The <code>&lt;html-import&gt;</code> host fetches the fragment from the same origin, attaches an open shadow root, runs its inline scripts with <code>this</code> bound to the host, and publishes <code>html-import-ready</code> or <code>html-import-error</code>. Component methods and properties are attached to that host.</p>
 <p>Import the loader through <code>arcane-os/modules/HTMLImport.js</code> and the SDK-managed
 import map. Component <code>href</code> values are asset URLs, so use the application&#39;s
@@ -275,6 +275,13 @@ snapshot remains owned until the browser&#39;s <code>afterprint</code> event.</p
 <td><code>setGraph()</code><br><code>populate()</code><br><code>destroy()</code></td>
 <td><code>relationship-board-ready</code><br><code>relationship-node-open</code><br><code>relationship-edge-open</code></td>
 <td>Complete graph inventories and fields preserved</td>
+</tr>
+<tr>
+<td><a href="#roshi-setuphtml"><code>roshi-setup.html</code></a></td>
+<td>Cross-host Roshi local &amp; LAN endpoint tester, first-class &amp; custom GitHub MCP selector, direct Core installer with streamed progress UI, and PWA setup prompt helper.</td>
+<td><code>configure()</code><br><code>refresh()</code><br><code>destroy()</code><br><code>ready</code><br><code>snapshot</code></td>
+<td><code>roshi-setup-ready</code><br><code>roshi-setup-state</code><br><code>roshi-setup-complete</code><br><code>roshi-setup-error</code></td>
+<td>Capabilities, probes, selected MCP catalogs, and streamed installation progress normalized; bearer tokens stay in memory only</td>
 </tr>
 <tr>
 <td><a href="#screen-capturehtml"><code>screen-capture.html</code></a></td>
@@ -1525,10 +1532,24 @@ shared owner&#39;s <code>ready</code> promise and does not delay page rendering.
   href=&quot;/arcane/components/relationship-board.html&quot;&gt;
 &lt;/html-import&gt;
 </code></pre></div>
-<h2 id="screen-capturehtml">screen-capture.html</h2>
+<h2 id="roshi-setuphtml">roshi-setup.html</h2>
 <h3 id="overview-27">Overview</h3>
-<p>Presents image, video, or GIF display-capture workflow.</p>
+<p>Cross-host Roshi local &amp;amp; LAN endpoint tester, first-class Roshi &amp;amp; custom GitHub MCP selector, direct Core installer with live streamed progress UI, and Browser PWA setup helper.</p>
 <h3 id="public-surface-27">Public surface</h3>
+<p>Methods/properties: <code>configure()</code>, <code>refresh()</code>, <code>destroy()</code>, <code>ready</code>, <code>snapshot</code>.</p>
+<p>Events: <code>roshi-setup-ready</code>, <code>roshi-setup-state</code>, <code>roshi-setup-complete</code>, <code>roshi-setup-error</code>.</p>
+<h3 id="availability-and-normalization-27">Availability and normalization</h3>
+<p><strong>Browser and supported native WebViews.</strong> Capabilities, probes, selected MCP catalogs, and streamed installation progress are normalized while keeping bearer credentials strictly in memory. Accepts <code>arcane-os/core/roshi-bootstrap</code> and <code>arcane-os/event-manager</code>. <a href="../roshi-bootstrap/">Roshi bootstrap guide</a>.</p>
+<h3 id="example-27">Example</h3>
+<div class="code-block reference-code"><div class="code-bar"><span>html</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-html">&lt;html-import
+  id=&quot;roshi-setup.html&quot;
+  href=&quot;/arcane/components/roshi-setup.html&quot;&gt;
+&lt;/html-import&gt;
+</code></pre></div>
+<h2 id="screen-capturehtml">screen-capture.html</h2>
+<h3 id="overview-28">Overview</h3>
+<p>Presents image, video, or GIF display-capture workflow.</p>
+<h3 id="public-surface-28">Public surface</h3>
 <p>Methods/properties: <code>capture</code> (the component-owned <code>ScreenCapture</code> instance) and <code>destroy()</code>.</p>
 <p>Events: <code>screen-capture-ready</code>, <code>screen-capture-result</code>.</p>
 <p>Ready uses operation id <code>screen-capture-ready-&lt;component-instance-id&gt;</code>;
@@ -1537,39 +1558,39 @@ invalidates that generation, aborts UI listeners, revokes the preview URL,
 destroys the <code>ScreenCapture</code> instance, disposes the source, marks the host
 unready, and returns <code>true</code>; repeated calls return <code>false</code>.</p>
 <p>Shared dependencies: <a href="../runtime-modules/#screencapturejs"><code>ScreenCapture.js</code></a>.</p>
-<h3 id="availability-and-normalization-27">Availability and normalization</h3>
+<h3 id="availability-and-normalization-28">Availability and normalization</h3>
 <p><strong>Browser and supported native WebViews.</strong> State/result normalized; media permission/codec failures mixed. HTMLImport + DOM; injected Arcane/provider modules where listed. Native methods remain subject to the bound app&#39;s capabilities. <a href="../protocols/">Deep protocol details</a>.</p>
-<h3 id="example-27">Example</h3>
+<h3 id="example-28">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>html</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-html">&lt;html-import
   id=&quot;screen-capture.html&quot;
   href=&quot;/arcane/components/screen-capture.html&quot;&gt;
 &lt;/html-import&gt;
 </code></pre></div>
 <h2 id="source-code-viewerhtml">source-code-viewer.html</h2>
-<h3 id="overview-28">Overview</h3>
+<h3 id="overview-29">Overview</h3>
 <p>Renders line-addressable source code with load, error, focus, and state behavior.</p>
-<h3 id="public-surface-28">Public surface</h3>
+<h3 id="public-surface-29">Public surface</h3>
 <p>Methods/properties: <code>configure()</code>, <code>load()</code>, <code>render()</code>, <code>clear()</code>, <code>fail()</code>, <code>focus()</code>, <code>focusLine()</code>, <code>destroy()</code>.</p>
 <p>Events: <code>source-code-viewer-ready</code>, <code>source-code-viewer-state</code>,
 <code>source-code-viewer-state-loading</code>, <code>source-code-viewer-state-ready</code>,
 <code>source-code-viewer-state-empty</code>, and <code>source-code-viewer-state-error</code>.</p>
-<h3 id="availability-and-normalization-28">Availability and normalization</h3>
+<h3 id="availability-and-normalization-29">Availability and normalization</h3>
 <p><strong>Browser and supported native WebViews.</strong> Complete mutable source/state is rendered without character or line caps; malformed control-character metadata still fails honestly. HTMLImport + DOM; injected Arcane/provider modules where listed. Native methods remain subject to the bound app&#39;s capabilities. <a href="../protocols/">Deep protocol details</a>.</p>
-<h3 id="example-28">Example</h3>
+<h3 id="example-29">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>html</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-html">&lt;html-import
   id=&quot;source-code-viewer.html&quot;
   href=&quot;/arcane/components/source-code-viewer.html&quot;&gt;
 &lt;/html-import&gt;
 </code></pre></div>
 <h2 id="source-explanationhtml">source-explanation.html</h2>
-<h3 id="overview-29">Overview</h3>
+<h3 id="overview-30">Overview</h3>
 <p>Presents an evidence finding, source selection, explanation, and save state.</p>
-<h3 id="public-surface-29">Public surface</h3>
+<h3 id="public-surface-30">Public surface</h3>
 <p>Methods/properties: <code>showFinding()</code>, <code>populate()</code>, <code>selectSource()</code>, <code>markSaved()</code>, <code>destroy()</code>.</p>
 <p>Events: <code>source-explanation-ready</code>, <code>source-explanation-save</code>, <code>source-explanation-source-selected</code>.</p>
-<h3 id="availability-and-normalization-29">Availability and normalization</h3>
+<h3 id="availability-and-normalization-30">Availability and normalization</h3>
 <p><strong>Browser and supported native WebViews.</strong> DOM-normalized. HTMLImport + DOM; injected Arcane/provider modules where listed. Native methods remain subject to the bound app&#39;s capabilities. <a href="../protocols/">Deep protocol details</a>.</p>
-<h3 id="example-29">Example</h3>
+<h3 id="example-30">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>html</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-html">&lt;html-import
   id=&quot;source-explanation.html&quot;
   href=&quot;/arcane/components/source-explanation.html&quot;&gt;
@@ -1609,10 +1630,10 @@ disables it. File/model transcription and conversation-language configuration
 remain separate. Native voice loading, errors, and speaking
 remain visible. Model-based transcription retains its existing status, and
 mobile speech retains its existing voice-output-only presentation.</p>
-<h3 id="overview-30">Overview</h3>
+<h3 id="overview-31">Overview</h3>
 <p>Coordinates explicit speech-to-text activation, speech controls, transcription
 completion, mute state, and microphone availability.</p>
-<h3 id="public-surface-30">Public surface</h3>
+<h3 id="public-surface-31">Public surface</h3>
 <p>Methods/properties: <code>configure()</code>, <code>setMuted()</code>,
 <code>reportTTSError(error,boundary=&#39;synthesis&#39;)</code>, <code>requestSTTActivation()</code>,
 <code>onBargeIn</code>, <code>destroy()</code>, <code>availability</code>, <code>muted</code>, <code>initialMuted</code>, <code>recognitionLanguage</code>,
@@ -1753,92 +1774,92 @@ A missing STT method therefore uses boundary
 <code>tts-decode-rejected</code>, <code>tts-playback-start-rejected</code>, and
 <code>tts-playback-resume-rejected</code>. Shared activation rejection uses
 <code>ARCANE_STT_ACTIVATION_REQUEST_REJECTED</code> and <code>activation-request-rejected</code>.</p>
-<h3 id="availability-and-normalization-30">Availability and normalization</h3>
+<h3 id="availability-and-normalization-31">Availability and normalization</h3>
 <p><strong>Browser and supported native WebViews.</strong> UI/runtime state and explicit user
 STT activation intent are normalized; provider/model authority and media
 behavior remain external. HTMLImport + DOM; injected Arcane/provider modules
 where listed. Native methods remain subject to the bound app&#39;s capabilities.
 <a href="../protocols/">Deep protocol details</a>.</p>
-<h3 id="example-30">Example</h3>
+<h3 id="example-31">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>html</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-html">&lt;html-import
   id=&quot;speech.html&quot;
   href=&quot;/arcane/components/speech.html&quot;&gt;
 &lt;/html-import&gt;
 </code></pre></div>
 <h2 id="summary-striphtml">summary-strip.html</h2>
-<h3 id="overview-31">Overview</h3>
+<h3 id="overview-32">Overview</h3>
 <p>Displays compact selectable KPI or summary items.</p>
-<h3 id="public-surface-31">Public surface</h3>
+<h3 id="public-surface-32">Public surface</h3>
 <p>Methods/properties: <code>configure()</code>, <code>setItems()</code>, <code>updateItem()</code>, <code>clear()</code>, <code>destroy()</code>.</p>
 <p>Events: <code>summary-strip-ready</code>, <code>summary-strip-change</code>, <code>summary-strip-select</code>.</p>
-<h3 id="availability-and-normalization-31">Availability and normalization</h3>
+<h3 id="availability-and-normalization-32">Availability and normalization</h3>
 <p><strong>Browser and supported native WebViews.</strong> DOM-normalized. HTMLImport + DOM; injected Arcane/provider modules where listed. Native methods remain subject to the bound app&#39;s capabilities. <a href="../protocols/">Deep protocol details</a>.</p>
-<h3 id="example-31">Example</h3>
+<h3 id="example-32">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>html</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-html">&lt;html-import
   id=&quot;summary-strip.html&quot;
   href=&quot;/arcane/components/summary-strip.html&quot;&gt;
 &lt;/html-import&gt;
 </code></pre></div>
 <h2 id="tablehtml">table.html</h2>
-<h3 id="overview-32">Overview</h3>
+<h3 id="overview-33">Overview</h3>
 <p>Builds and updates a simple header/body table.</p>
-<h3 id="public-surface-32">Public surface</h3>
+<h3 id="public-surface-33">Public surface</h3>
 <p>Methods/properties: <code>buildHeader()</code>, <code>buildTable()</code>, <code>destroy()</code>.</p>
 <p>Events: <code>table-ready</code>, <code>header-update</code>, <code>body-update</code>.</p>
-<h3 id="availability-and-normalization-32">Availability and normalization</h3>
+<h3 id="availability-and-normalization-33">Availability and normalization</h3>
 <p><strong>Browser and supported native WebViews.</strong> DOM-normalized. HTMLImport + DOM; injected Arcane/provider modules where listed. Native methods remain subject to the bound app&#39;s capabilities. <a href="../protocols/">Deep protocol details</a>.</p>
-<h3 id="example-32">Example</h3>
+<h3 id="example-33">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>html</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-html">&lt;html-import
   id=&quot;table.html&quot;
   href=&quot;/arcane/components/table.html&quot;&gt;
 &lt;/html-import&gt;
 </code></pre></div>
 <h2 id="task-progresshtml">task-progress.html</h2>
-<h3 id="overview-33">Overview</h3>
+<h3 id="overview-34">Overview</h3>
 <p>Runs and displays a task list with started/change/complete/error state.</p>
-<h3 id="public-surface-33">Public surface</h3>
+<h3 id="public-surface-34">Public surface</h3>
 <p>Methods/properties: <code>configure()</code>, <code>setTasks()</code>, <code>updateTask()</code>, <code>runTasks()</code>, <code>clear()</code>, <code>destroy()</code>.</p>
 <p>Events: <code>task-progress-ready</code>, <code>task-progress-started</code>, <code>task-progress-change</code>, <code>task-progress-complete</code>, <code>task-progress-error</code>.</p>
-<h3 id="availability-and-normalization-33">Availability and normalization</h3>
+<h3 id="availability-and-normalization-34">Availability and normalization</h3>
 <p><strong>Browser and supported native WebViews.</strong> Task state normalized; injected task results mixed. HTMLImport + DOM; injected Arcane/provider modules where listed. Native methods remain subject to the bound app&#39;s capabilities. <a href="../protocols/">Deep protocol details</a>.</p>
-<h3 id="example-33">Example</h3>
+<h3 id="example-34">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>html</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-html">&lt;html-import
   id=&quot;task-progress.html&quot;
   href=&quot;/arcane/components/task-progress.html&quot;&gt;
 &lt;/html-import&gt;
 </code></pre></div>
 <h2 id="terminal-workspacehtml">terminal-workspace.html</h2>
-<h3 id="overview-34">Overview</h3>
+<h3 id="overview-35">Overview</h3>
 <p>Presents multiple terminal sessions, output, active selection, theme, and terminal actions.</p>
-<h3 id="public-surface-34">Public surface</h3>
+<h3 id="public-surface-35">Public surface</h3>
 <p>Methods/properties: <code>configure()</code>, <code>addSession()</code>, <code>removeSession()</code>, <code>activateSession()</code>, <code>append()</code>, <code>clear()</code>, <code>setState()</code>, <code>setTheme()</code>, <code>focus()</code>, <code>destroy()</code>.</p>
 <p>Events: <code>terminal-workspace-ready</code>, <code>terminal-submit</code>, <code>terminal-interrupt</code>, <code>terminal-clear</code>, <code>terminal-session-new</code>, <code>terminal-session-close</code>, <code>terminal-session-select</code>, <code>terminal-settings</code>.</p>
 <p>Shared dependencies: <a href="../runtime-modules/#ansitextjs"><code>AnsiText.js</code></a>.</p>
-<h3 id="availability-and-normalization-34">Availability and normalization</h3>
+<h3 id="availability-and-normalization-35">Availability and normalization</h3>
 <p><strong>Browser and supported native WebViews.</strong> UI/session state normalized; native command results supplied externally. HTMLImport + DOM; injected Arcane/provider modules where listed. Native methods remain subject to the bound app&#39;s capabilities. <a href="../protocols/">Deep protocol details</a>.</p>
-<h3 id="example-34">Example</h3>
+<h3 id="example-35">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>html</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-html">&lt;html-import
   id=&quot;terminal-workspace.html&quot;
   href=&quot;/arcane/components/terminal-workspace.html&quot;&gt;
 &lt;/html-import&gt;
 </code></pre></div>
 <h2 id="theme-editorhtml">theme-editor.html</h2>
-<h3 id="overview-35">Overview</h3>
+<h3 id="overview-36">Overview</h3>
 <p>Edits, previews, saves, and resets semantic custom theme tokens.</p>
-<h3 id="public-surface-35">Public surface</h3>
+<h3 id="public-surface-36">Public surface</h3>
 <p>Methods/properties: <code>configure()</code>, <code>getTheme()</code>, <code>setTheme()</code>, <code>setBusy()</code>, <code>setStatus()</code>, <code>destroy()</code>.</p>
 <p>Events: <code>theme-editor-ready</code>, <code>theme-preview</code>, <code>theme-save</code>, <code>theme-reset</code>.</p>
 <p>Shared dependencies: <a href="../runtime-entities/#themejs"><code>Theme.js</code></a>.</p>
-<h3 id="availability-and-normalization-35">Availability and normalization</h3>
+<h3 id="availability-and-normalization-36">Availability and normalization</h3>
 <p><strong>Browser and supported native WebViews.</strong> Fully normalized Theme values. HTMLImport + DOM; injected Arcane/provider modules where listed. Native methods remain subject to the bound app&#39;s capabilities. <a href="../protocols/">Deep protocol details</a>.</p>
-<h3 id="example-35">Example</h3>
+<h3 id="example-36">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>html</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-html">&lt;html-import
   id=&quot;theme-editor.html&quot;
   href=&quot;/arcane/components/theme-editor.html&quot;&gt;
 &lt;/html-import&gt;
 </code></pre></div>
 <h2 id="theme-switcherhtml">theme-switcher.html</h2>
-<h3 id="overview-36">Overview</h3>
+<h3 id="overview-37">Overview</h3>
 <p>Selects and refreshes system, light, dark, or custom theme mode. Native buttons
 retain complete readable labels and wrap when their component runs out of room,
 independently of viewport width. Each button has a <code>2.75rem</code> minimum target in
@@ -1846,7 +1867,7 @@ both dimensions. Selected buttons retain <code>aria-pressed</code>, their select
 and an inset outline while hovered; ordinary hover fill applies only to
 unselected, enabled choices. Disabled choices and keyboard focus have distinct
 presentation.</p>
-<h3 id="public-surface-36">Public surface</h3>
+<h3 id="public-surface-37">Public surface</h3>
 <p>Methods/properties: <code>configure(options)</code>, <code>setMode(mode=&#39;system&#39;)</code>, <code>refresh()</code>.</p>
 <p><code>configure({modes,labels})</code> changes only this component&#39;s presentation:</p>
 <ul>
@@ -1934,9 +1955,9 @@ full-label wrapping, selected/hover/focus/disabled states, or theme persistence.
 Applications retain responsibility for readable font and color choices.</p>
 <p>This fragment declares no component-specific readiness or action event; use the loader&#39;s <code>html-import-ready</code> only to know that import execution completed.</p>
 <p>Shared dependencies: <a href="../runtime-modules/#thememanagerjs"><code>ThemeManager.js</code></a>.</p>
-<h3 id="availability-and-normalization-36">Availability and normalization</h3>
+<h3 id="availability-and-normalization-37">Availability and normalization</h3>
 <p><strong>Browser and supported native WebViews.</strong> Preference/native appearance behavior mixed; no component-ready contract. HTMLImport + DOM; injected Arcane/provider modules where listed. Native methods remain subject to the bound app&#39;s capabilities. <a href="../protocols/">Deep protocol details</a>.</p>
-<h3 id="example-36">Example</h3>
+<h3 id="example-37">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>html</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-html">&lt;html-import
   id=&quot;theme-switcher&quot;
   href=&quot;/node_modules/arcane-os/runtime/arcane/components/theme-switcher.html&quot;
@@ -1961,27 +1982,27 @@ ordinary label font without accessing the shadow root:</p>
 <p>These are example application values, not new component defaults. Other
 instances retain the defaults unless the application cascades overrides to them.</p>
 <h2 id="unified-inboxhtml">unified-inbox.html</h2>
-<h3 id="overview-37">Overview</h3>
+<h3 id="overview-38">Overview</h3>
 <p>Displays provider-neutral communication threads with active/loading state.</p>
-<h3 id="public-surface-37">Public surface</h3>
+<h3 id="public-surface-38">Public surface</h3>
 <p>Methods/properties: <code>configure()</code>, <code>setThreads()</code>, <code>setActive()</code>, <code>setLoading()</code>, <code>destroy()</code>.</p>
 <p>Events: <code>unified-inbox-ready</code>, <code>inbox-refresh</code>, <code>thread-select</code>.</p>
-<h3 id="availability-and-normalization-37">Availability and normalization</h3>
+<h3 id="availability-and-normalization-38">Availability and normalization</h3>
 <p><strong>Browser and supported native WebViews.</strong> DOM-normalized. HTMLImport + DOM; injected Arcane/provider modules where listed. Native methods remain subject to the bound app&#39;s capabilities. <a href="../protocols/">Deep protocol details</a>.</p>
-<h3 id="example-37">Example</h3>
+<h3 id="example-38">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>html</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-html">&lt;html-import
   id=&quot;unified-inbox.html&quot;
   href=&quot;/arcane/components/unified-inbox.html&quot;&gt;
 &lt;/html-import&gt;
 </code></pre></div>
 <h2 id="voice-transcriptionhtml">voice-transcription.html</h2>
-<h3 id="overview-38">Overview</h3>
+<h3 id="overview-39">Overview</h3>
 <p>Records manual clips by default, with optional continuous capture that cuts
 segments after quiet periods or at a periodic boundary. Transcription and
 application saves run in capture order while microphone capture continues.
 The component exposes explicit selected-STT activation, cancellation, retry,
 and completion of the combined transcript.</p>
-<h3 id="public-surface-38">Public surface</h3>
+<h3 id="public-surface-39">Public surface</h3>
 <p>Methods/properties: <code>configure()</code>, <code>requestSTTActivation()</code>, <code>startRecording()</code>,
 <code>stopRecording()</code>, <code>retryTranscription()</code>, <code>cancelRecording()</code>, <code>save()</code>,
 <code>completeTranscription()/complete()</code>, <code>clear()</code>, <code>reset()</code>, <code>destroy()</code>.</p>
@@ -1996,7 +2017,7 @@ and completion of the combined transcript.</p>
 <a href="../runtime-modules/#airuntimestatejs"><code>AIRuntimeState.js</code></a>,
 <a href="../runtime-modules/#continuousvoicecapturejs"><code>ContinuousVoiceCapture.js</code></a>, and
 <a href="../runtime-modules/#aijs"><code>AI.js</code></a>.</p>
-<h3 id="availability-and-normalization-38">Availability and normalization</h3>
+<h3 id="availability-and-normalization-39">Availability and normalization</h3>
 <p><strong>Browser and supported native WebViews.</strong> The component subscribes
 synchronously to sticky <code>AIRuntimeState.roles.stt</code>; its recording Start button
 and public <code>startRecording()</code> both remain unavailable unless that role is exactly
@@ -2146,7 +2167,7 @@ and the Complete action remain the defaults. <code>labels</code> can supply <cod
 exposed parts <code>primary-action</code>, <code>stop-action</code>, <code>complete-action</code>,
 <code>retry-action</code>, <code>cancel-action</code>, <code>transcript</code>, <code>status</code>, <code>controls</code>, and
 <code>description</code> without reaching into the component&#39;s markup.</p>
-<h3 id="example-38">Example</h3>
+<h3 id="example-39">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>html</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-html">&lt;html-import
   id=&quot;voice-transcription.html&quot;
   href=&quot;/arcane/components/voice-transcription.html&quot;&gt;
@@ -2163,28 +2184,28 @@ application&#39;s real persistence callback:</p>
 });
 </code></pre></div>
 <h2 id="weather-widgethtml">weather-widget.html</h2>
-<h3 id="overview-39">Overview</h3>
+<h3 id="overview-40">Overview</h3>
 <p>Displays normalized current and daily weather with refresh intent.</p>
-<h3 id="public-surface-39">Public surface</h3>
+<h3 id="public-surface-40">Public surface</h3>
 <p>Methods/properties: <code>setWeather()</code>, <code>clear()</code>, <code>destroy()</code>.</p>
 <p>Events: <code>weather-widget-ready</code>, <code>weather-refresh</code>.</p>
-<h3 id="availability-and-normalization-39">Availability and normalization</h3>
+<h3 id="availability-and-normalization-40">Availability and normalization</h3>
 <p><strong>Browser and supported native WebViews.</strong> Display normalized; provider supplied externally. HTMLImport + DOM; injected Arcane/provider modules where listed. Native methods remain subject to the bound app&#39;s capabilities. <a href="../protocols/">Deep protocol details</a>.</p>
-<h3 id="example-39">Example</h3>
+<h3 id="example-40">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>html</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-html">&lt;html-import
   id=&quot;weather-widget.html&quot;
   href=&quot;/arcane/components/weather-widget.html&quot;&gt;
 &lt;/html-import&gt;
 </code></pre></div>
 <h2 id="web-navigatorhtml">web-navigator.html</h2>
-<h3 id="overview-40">Overview</h3>
+<h3 id="overview-41">Overview</h3>
 <p>Guards embedded/external navigation and surfaces allow/block/open intents.</p>
-<h3 id="public-surface-40">Public surface</h3>
+<h3 id="public-surface-41">Public surface</h3>
 <p>Methods/properties: <code>configure()</code>, <code>navigate()</code>, <code>currentUrl()</code>, <code>destroy()</code>.</p>
 <p>Events: <code>web-navigator-ready</code>, <code>web-navigate</code>, <code>web-navigation-blocked</code>, <code>web-open-external</code>.</p>
-<h3 id="availability-and-normalization-40">Availability and normalization</h3>
+<h3 id="availability-and-normalization-41">Availability and normalization</h3>
 <p><strong>Browser and supported native WebViews.</strong> Navigation intent/decision normalized; browser navigation result platform-native. HTMLImport + DOM; injected Arcane/provider modules where listed. Native methods remain subject to the bound app&#39;s capabilities. <a href="../protocols/">Deep protocol details</a>.</p>
-<h3 id="example-40">Example</h3>
+<h3 id="example-41">Example</h3>
 <div class="code-block reference-code"><div class="code-bar"><span>html</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-html">&lt;html-import
   id=&quot;web-navigator.html&quot;
   href=&quot;/arcane/components/web-navigator.html&quot;&gt;
@@ -2193,9 +2214,9 @@ application&#39;s real persistence callback:</p>
 <h2 id="readiness-caveats">Readiness caveats</h2>
 <p><code>header.html</code> and <code>theme-switcher.html</code> do not currently publish a component-specific ready event/property. Consumers can observe <code>html-import-ready</code> for completed fragment execution and then feature-detect their methods. Other fragments publish the exact ready event listed above.</p>
 </article>
-      <aside class="on-this-page reference-toc" aria-label="On this page"><p>On this page</p><nav aria-label="On this page"><a href="#basic-loading-pattern">Basic loading pattern</a><a href="#shared-semantic-event-and-lifecycle-contract">Shared semantic-event and lifecycle contract</a><a href="#shared-print-presentation">Shared print presentation</a><a href="#canonical-inventory">Canonical inventory</a><a href="#app-barhtml">app-bar.html</a><a href="#assistant-panelhtml">assistant-panel.html</a><a href="#browser-ai-setuphtml">browser-ai-setup.html</a><a href="#calculatorhtml">calculator.html</a><a href="#charthtml">chart.html</a><a href="#chathtml">chat.html</a><a href="#conversation-viewhtml">conversation-view.html</a><a href="#dashboard-confightml">dashboard-config.html</a><a href="#data-maintenancehtml">data-maintenance.html</a><a href="#data-viewhtml">data-view.html</a><a href="#directory-pickerhtml">directory-picker.html</a><a href="#document-inspectorhtml">document-inspector.html</a><a href="#file-drophtml">file-drop.html</a><a href="#file-inspectorhtml">file-inspector.html</a><a href="#file-managerhtml">file-manager.html</a><a href="#headerhtml">header.html</a><a href="#integration-settingshtml">integration-settings.html</a><a href="#local-ai-statushtml">local-ai-status.html</a><a href="#markdown-documenthtml">markdown-document.html</a><a href="#markdown-editorhtml">markdown-editor.html</a><a href="#media-embedhtml">media-embed.html</a><a href="#modalhtml">modal.html</a><a href="#output-panelhtml">output-panel.html</a><a href="#preferences-formhtml">preferences-form.html</a><a href="#pwa-installhtml">pwa-install.html</a><a href="#record-timelinehtml">record-timeline.html</a><a href="#relationship-boardhtml">relationship-board.html</a><a href="#screen-capturehtml">screen-capture.html</a><a href="#source-code-viewerhtml">source-code-viewer.html</a><a href="#source-explanationhtml">source-explanation.html</a><a href="#speechhtml">speech.html</a><a href="#summary-striphtml">summary-strip.html</a><a href="#tablehtml">table.html</a><a href="#task-progresshtml">task-progress.html</a><a href="#terminal-workspacehtml">terminal-workspace.html</a><a href="#theme-editorhtml">theme-editor.html</a><a href="#theme-switcherhtml">theme-switcher.html</a><a href="#unified-inboxhtml">unified-inbox.html</a><a href="#voice-transcriptionhtml">voice-transcription.html</a><a href="#weather-widgethtml">weather-widget.html</a><a href="#web-navigatorhtml">web-navigator.html</a><a href="#readiness-caveats">Readiness caveats</a></nav></aside>
+      <aside class="on-this-page reference-toc" aria-label="On this page"><p>On this page</p><nav aria-label="On this page"><a href="#basic-loading-pattern">Basic loading pattern</a><a href="#shared-semantic-event-and-lifecycle-contract">Shared semantic-event and lifecycle contract</a><a href="#shared-print-presentation">Shared print presentation</a><a href="#canonical-inventory">Canonical inventory</a><a href="#app-barhtml">app-bar.html</a><a href="#assistant-panelhtml">assistant-panel.html</a><a href="#browser-ai-setuphtml">browser-ai-setup.html</a><a href="#calculatorhtml">calculator.html</a><a href="#charthtml">chart.html</a><a href="#chathtml">chat.html</a><a href="#conversation-viewhtml">conversation-view.html</a><a href="#dashboard-confightml">dashboard-config.html</a><a href="#data-maintenancehtml">data-maintenance.html</a><a href="#data-viewhtml">data-view.html</a><a href="#directory-pickerhtml">directory-picker.html</a><a href="#document-inspectorhtml">document-inspector.html</a><a href="#file-drophtml">file-drop.html</a><a href="#file-inspectorhtml">file-inspector.html</a><a href="#file-managerhtml">file-manager.html</a><a href="#headerhtml">header.html</a><a href="#integration-settingshtml">integration-settings.html</a><a href="#local-ai-statushtml">local-ai-status.html</a><a href="#markdown-documenthtml">markdown-document.html</a><a href="#markdown-editorhtml">markdown-editor.html</a><a href="#media-embedhtml">media-embed.html</a><a href="#modalhtml">modal.html</a><a href="#output-panelhtml">output-panel.html</a><a href="#preferences-formhtml">preferences-form.html</a><a href="#pwa-installhtml">pwa-install.html</a><a href="#record-timelinehtml">record-timeline.html</a><a href="#relationship-boardhtml">relationship-board.html</a><a href="#roshi-setuphtml">roshi-setup.html</a><a href="#screen-capturehtml">screen-capture.html</a><a href="#source-code-viewerhtml">source-code-viewer.html</a><a href="#source-explanationhtml">source-explanation.html</a><a href="#speechhtml">speech.html</a><a href="#summary-striphtml">summary-strip.html</a><a href="#tablehtml">table.html</a><a href="#task-progresshtml">task-progress.html</a><a href="#terminal-workspacehtml">terminal-workspace.html</a><a href="#theme-editorhtml">theme-editor.html</a><a href="#theme-switcherhtml">theme-switcher.html</a><a href="#unified-inboxhtml">unified-inbox.html</a><a href="#voice-transcriptionhtml">voice-transcription.html</a><a href="#weather-widgethtml">weather-widget.html</a><a href="#web-navigatorhtml">web-navigator.html</a><a href="#readiness-caveats">Readiness caveats</a></nav></aside>
     </div>
   </main>
-  <footer class="site-footer section-shell"><a class="brand footer-brand" href="../../" aria-label="Arcane OS SDK documentation home"><img src="../../assets/arcane-sigil-512.png" alt="" width="40" height="40"><span><strong>Arcane OS SDK</strong><small>The Wizard Nexus</small></span></a><p>Reference describes SDK 1.0.3, Core reference 0.8.12, and protocol arcane/1. Check npm for the current registry channel.</p><nav aria-label="Footer navigation"><a href="../../architecture/">Architecture</a><a href="../../compatibility/">Compatibility</a><span>AGPL-3.0-only · commercial terms available</span></nav></footer>
+  <footer class="site-footer section-shell"><a class="brand footer-brand" href="../../" aria-label="Arcane OS SDK documentation home"><img src="../../assets/arcane-sigil-512.png" alt="" width="40" height="40"><span><strong>Arcane OS SDK</strong><small>The Wizard Nexus</small></span></a><p>Reference describes SDK 1.1.0, Core reference 0.8.12, and protocol arcane/1. Check npm for the current registry channel.</p><nav aria-label="Footer navigation"><a href="../../architecture/">Architecture</a><a href="../../compatibility/">Compatibility</a><span>AGPL-3.0-only · commercial terms available</span></nav></footer>
 </body>
 </html>

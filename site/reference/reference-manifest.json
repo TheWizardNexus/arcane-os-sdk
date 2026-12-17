@@ -3,16 +3,16 @@
   "generatedBy": "tools/build-reference-site.mjs",
   "canonicalRoot": "https://thewizardnexus.github.io/arcane-os-sdk/",
   "versions": {
-    "sdk": "1.0.3",
+    "sdk": "1.1.0",
     "runtime": "0.8.12",
     "protocol": "arcane/1"
   },
   "counts": {
-    "markdownPages": 61,
+    "markdownPages": 64,
     "collectionPages": 2,
     "generatedPages": 97,
     "runtimeModulePages": 95,
-    "htmlPages": 160,
+    "htmlPages": 163,
     "inventories": 4
   },
   "pages": [
@@ -44,6 +44,12 @@
       "source": "docs/reference/ai/twin-cloud.md",
       "output": "site/reference/ai/twin-cloud/index.html",
       "route": "reference/ai/twin-cloud/",
+      "kind": "markdown"
+    },
+    {
+      "source": "docs/reference/antigravity-acp.md",
+      "output": "site/reference/antigravity-acp/index.html",
+      "route": "reference/antigravity-acp/",
       "kind": "markdown"
     },
     {
@@ -374,6 +380,18 @@
       "source": "docs/reference/pwa.md",
       "output": "site/reference/pwa/index.html",
       "route": "reference/pwa/",
+      "kind": "markdown"
+    },
+    {
+      "source": "docs/reference/roshi-bootstrap.md",
+      "output": "site/reference/roshi-bootstrap/index.html",
+      "route": "reference/roshi-bootstrap/",
+      "kind": "markdown"
+    },
+    {
+      "source": "docs/reference/roshi-providers.md",
+      "output": "site/reference/roshi-providers/index.html",
+      "route": "reference/roshi-providers/",
       "kind": "markdown"
     },
     {

@@ -44,6 +44,8 @@ const SDK_BROWSER_SELF_IMPORTS=new Map([
     ['arcane-os/websocket-client','sdk/websocket-client.mjs'],
     ['arcane-os/core/client','sdk/core/client.mjs'],
     ['arcane-os/core/contracts','sdk/core/contracts.mjs'],
+    ['arcane-os/core/roshi-bootstrap','sdk/core/roshi-bootstrap.mjs'],
+    ['arcane-os/core/roshi-actions','sdk/core/roshi-actions.mjs'],
     ['arcane-os/core/native-diagnostics','sdk/core/native-diagnostics.mjs'],
     ['arcane-os/document-acquisition','sdk/document-acquisition.mjs'],
     ['arcane-os/logging','sdk/logging.mjs'],
@@ -59,6 +61,9 @@ const SDK_BROWSER_SELF_IMPORTS=new Map([
     ['arcane-os/ai/browser-decisions','sdk/ai/browser-decisions.mjs'],
     ['arcane-os/ai/tool-text-stream','sdk/ai/tool-text-stream.mjs'],
     ['arcane-os/ai/twin-cloud','sdk/ai/twin-cloud.mjs'],
+    ['arcane-os/ai/roshi-models','sdk/ai/roshi-models.mjs'],
+    ['arcane-os/ai/roshi-speech','sdk/ai/roshi-speech.mjs'],
+    ['arcane-os/ai/antigravity-cli','sdk/ai/antigravity-cli.mjs'],
     ['arcane-os/ai/browser-speech',SDK_BROWSER_SPEECH_ENTRY]
 ]);
 function fail(message,code='ARCANE_IMPORT_MAP_INVALID'){

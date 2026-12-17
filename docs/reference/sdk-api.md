@@ -12790,6 +12790,698 @@ const scriptSource = await createNativeDiagnosticsSource();
 console.log(scriptSource.includes('installNativeDiagnostics'));
 ```
 
+## ROSHI_MODELS_DEFAULT_URL
+
+### Overview
+
+Canonical local HTTPS base URL (`https://roshi.models.local`) for Roshi Model Manager.
+
+### Availability and normalization
+
+**Browser and Node.** Passed as the default endpoint when no explicit localhost or LAN URL is provided.
+
+### Example
+
+```javascript
+import {ROSHI_MODELS_DEFAULT_URL} from 'arcane-os/ai/roshi-models';
+
+console.log(ROSHI_MODELS_DEFAULT_URL);
+```
+
+## resolveRoshiInferenceBase()
+
+### Overview
+
+Resolves the OpenAI-compatible inference base URL for local loopback hosts and HTTPS clinic/home LAN Roshi instances without triggering Mixed Content errors or client-local loopback confusion.
+
+### Availability and normalization
+
+**Browser and Node.** Prefers explicit `inferenceUrl` or daemon-advertised HTTPS proxy fields, falling back to `${endpoint.url}/v1` for remote LAN clients.
+
+### Example
+
+```javascript
+import {resolveRoshiInferenceBase} from 'arcane-os/ai/roshi-models';
+
+const resolved = resolveRoshiInferenceBase({
+    endpoint: {url: 'https://192.168.1.50', hostname: '192.168.1.50', loopback: false, inferenceProxyPath: '/v1'},
+    instance: {endpoint_url: 'http://127.0.0.1:8080'}
+});
+console.log(resolved.url, resolved.usesDaemonProxy);
+```
+
+## createRoshiModelsClient()
+
+### Overview
+
+Creates a lightweight HTTP discovery, task-resolution, startup, memory-planning, and collaborative VRAM lease client for Roshi Model Manager.
+
+### Availability and normalization
+
+**Browser, Native Desktop, and Android LAN with Fetch.** Supports ordered local/LAN failover endpoints, in-memory Bearer auth without echoing secrets, `POST /api/v1/tasks/ensure` without `model_id`, and `POST /api/v1/models/start`.
+
+### Example
+
+```javascript
+import {createRoshiModelsClient} from 'arcane-os/ai/roshi-models';
+
+const client = createRoshiModelsClient({
+    endpoints: ['https://roshi.models.local', {url: 'https://192.168.1.50', token: 'lan-token', localOnly: false}]
+});
+console.log(client.snapshot().candidates.length);
+```
+
+## createRoshiModelsProvider()
+
+### Overview
+
+Creates an `arcane-ai-provider/2` LLM provider integrating Roshi Model Manager collaborative VRAM leases, tight-VRAM `memoryPlan` error surfacing, SSE streaming, and `AbortSignal` cancellation.
+
+### Availability and normalization
+
+**Browser, Native Desktop, and Android LAN.** Sets `localOnly` to `true` for loopback/`.local` hosts and `false` for non-loopback LAN hosts (overridable), releases leases on `unload()`/`dispose()`/`pagehide`, and falls back cleanly when offline.
+
+### Example
+
+```javascript
+import {createRoshiModelsProvider} from 'arcane-os/ai/roshi-models';
+
+const provider = createRoshiModelsProvider({
+    appId: 'arcane-reader',
+    baseUrl: 'https://roshi.models.local'
+});
+console.log(provider.protocol, provider.role, provider.localOnly);
+```
+
+## createRoshiModelManagerProvider()
+
+### Overview
+
+Alias of [`createRoshiModelsProvider()`](#createroshimodelsprovider) returning an `arcane-ai-provider/2` LLM provider backed by Roshi Model Manager.
+
+### Availability and normalization
+
+**Browser, Native Desktop, and Android LAN.** Shares exact endpoint, lease, and streaming contracts with `createRoshiModelsProvider()`.
+
+### Example
+
+```javascript
+import {createRoshiModelManagerProvider} from 'arcane-os/ai/roshi-models';
+
+const provider = createRoshiModelManagerProvider({appId: 'clinical-brief'});
+console.log(provider.id);
+```
+
+## createRoshiModelsProvider default export
+
+### Overview
+
+Default ESM export binding for [`createRoshiModelsProvider()`](#createroshimodelsprovider) from `arcane-os/ai/roshi-models`.
+
+### Availability and normalization
+
+**Browser, Native Desktop, and Android LAN.** Identical behavior to named `createRoshiModelsProvider`.
+
+### Example
+
+```javascript
+import createRoshiModelsProvider from 'arcane-os/ai/roshi-models';
+
+const provider = createRoshiModelsProvider({appId: 'default-import'});
+console.log(provider.id);
+```
+
+## ROSHI_SPEECH_DEFAULT_URL
+
+### Overview
+
+Canonical local HTTPS base URL (`https://roshi.speech.local`) for Roshi Speech.
+
+### Availability and normalization
+
+**Browser and Node.** Used when no explicit local or LAN Roshi Speech URL is configured.
+
+### Example
+
+```javascript
+import {ROSHI_SPEECH_DEFAULT_URL} from 'arcane-os/ai/roshi-speech';
+
+console.log(ROSHI_SPEECH_DEFAULT_URL);
+```
+
+## createRoshiSpeechClient()
+
+### Overview
+
+Creates an HTTP client for Roshi Speech synthesis (`/v1/audio/speech`), voice/profile discovery, and explicit host speaker playback (`/speak`, `/stop`).
+
+### Availability and normalization
+
+**Browser, Native Desktop, and Android LAN.** Supports ordered localhost and clinic/home LAN failover candidates with in-memory Bearer authentication.
+
+### Example
+
+```javascript
+import {createRoshiSpeechClient} from 'arcane-os/ai/roshi-speech';
+
+const client = createRoshiSpeechClient({baseUrl: 'https://roshi.speech.local'});
+console.log(client.snapshot().localOnly);
+```
+
+## createRoshiSpeechProvider()
+
+### Overview
+
+Creates an `arcane-ai-provider/2` TTS provider routing `AI.fetchTTS` synthesis requests over `/v1/audio/speech` and returning playable audio `Blob` objects.
+
+### Availability and normalization
+
+**Browser, Native Desktop, and Android LAN.** Reports `ROSHI_UNAVAILABLE` cleanly when offline so `AIProviderRuntime` falls back without blocking UI rendering.
+
+### Example
+
+```javascript
+import {createRoshiSpeechProvider} from 'arcane-os/ai/roshi-speech';
+
+const ttsProvider = createRoshiSpeechProvider({baseUrl: 'https://roshi.speech.local'});
+console.log(ttsProvider.role, ttsProvider.protocol);
+```
+
+## createRoshiSpeechProvider default export
+
+### Overview
+
+Default ESM export binding for [`createRoshiSpeechProvider()`](#createroshispeechprovider) from `arcane-os/ai/roshi-speech`.
+
+### Availability and normalization
+
+**Browser, Native Desktop, and Android LAN.** Direct reference to `createRoshiSpeechProvider`.
+
+### Example
+
+```javascript
+import createRoshiSpeechProvider from 'arcane-os/ai/roshi-speech';
+
+const tts = createRoshiSpeechProvider();
+console.log(tts.id);
+```
+
+## createAntigravityCliProvider()
+
+### Overview
+
+Creates a renderer-safe `arcane-ai-provider/2` LLM provider delegating chat and streaming prompts to Native Desktop Core's `antigravity.*` service via `subscribeCoreClient()`.
+
+### Availability and normalization
+
+**Browser/WebView with Native Desktop Core.** Returns `{available: false}` cleanly from `inspect()` when running in pure Browser PWAs, Android, or desktops without `agy` installed.
+
+### Example
+
+```javascript
+import {createAntigravityCliProvider} from 'arcane-os/ai/antigravity-cli';
+
+const agyProvider = createAntigravityCliProvider({id: 'antigravity-cli'});
+console.log(agyProvider.protocol, agyProvider.localOnly);
+```
+
+## createAntigravityCliProvider default export
+
+### Overview
+
+Default ESM export binding for [`createAntigravityCliProvider()`](#createantigravitycliprovider) from `arcane-os/ai/antigravity-cli`.
+
+### Availability and normalization
+
+**Browser/WebView with Native Desktop Core.** Direct reference to `createAntigravityCliProvider`.
+
+### Example
+
+```javascript
+import createAntigravityCliProvider from 'arcane-os/ai/antigravity-cli';
+
+const provider = createAntigravityCliProvider();
+console.log(provider.id);
+```
+
+## detectAntigravityCli()
+
+### Overview
+
+Performs read-only discovery of a user-installed Google Antigravity CLI (`agy`) binary and optional desktop IDE installation without bundling or downloading software.
+
+### Availability and normalization
+
+**Node on Windows, macOS, and Linux.** Checks explicit executable paths, `PATH`, and standard user installation folders and reports `{installed, executablePath, source, desktopAppFound}`.
+
+### Example
+
+```javascript
+import {detectAntigravityCli} from 'arcane-os/antigravity/acp';
+
+const status = await detectAntigravityCli();
+console.log(status.installed, status.desktopAppFound);
+```
+
+## createAntigravityAcpSession()
+
+### Overview
+
+Owns one stdio JSON-RPC 2.0 ACP session (`agy acp`) on Native Desktop with safe model-only lockout (`toolAccess: 'none'`) by default.
+
+### Availability and normalization
+
+**Node on Windows, macOS, and Linux with user-installed `agy`.** Sends `fs` and `terminal` capabilities as `false`, rejects server tool/permission calls in model-only mode, streams `session/update` text without clipping, and drains cleanly on `dispose()`.
+
+### Example
+
+```javascript
+import {createAntigravityAcpSession} from 'arcane-os/antigravity/acp';
+
+const session = createAntigravityAcpSession({toolAccess: 'none'});
+console.log(session.status.state);
+```
+
+## openAntigravityAcpSession()
+
+### Overview
+
+Creates and connects one [`createAntigravityAcpSession()`](#createantigravityacpsession), automatically disposing child resources if initialization fails.
+
+### Availability and normalization
+
+**Node on Windows, macOS, and Linux.** Completes `initialize` before returning or cleans up child stdio cleanly.
+
+### Example
+
+```javascript
+import {openAntigravityAcpSession} from 'arcane-os/antigravity/acp';
+
+console.log(typeof openAntigravityAcpSession);
+```
+
+## createAntigravityAcpSession default export
+
+### Overview
+
+Default ESM export binding for [`createAntigravityAcpSession()`](#createantigravityacpsession) from `arcane-os/antigravity/acp`.
+
+### Availability and normalization
+
+**Node on Windows, macOS, and Linux.** Direct reference to `createAntigravityAcpSession`.
+
+### Example
+
+```javascript
+import createAntigravityAcpSession from 'arcane-os/antigravity/acp';
+
+const session = createAntigravityAcpSession();
+console.log(session.status.toolAccess);
+```
+
+## createAntigravityService()
+
+### Overview
+
+Creates the lazy Native Desktop Core service exposing `antigravity.detect`, `antigravity.status`, `antigravity.prompt`, and `antigravity.close`.
+
+### Availability and normalization
+
+**Node Native Desktop Core.** Auto-registered by packaged desktop Core builders with zero child-process spawns until explicitly invoked.
+
+### Example
+
+```javascript
+import {createAntigravityService} from 'arcane-os/core/antigravity';
+
+const service = createAntigravityService();
+console.log(service.name, Object.keys(service.methods));
+```
+
+## createAntigravityService default export
+
+### Overview
+
+Default ESM export binding for [`createAntigravityService()`](#createantigravityservice) from `arcane-os/core/antigravity`.
+
+### Availability and normalization
+
+**Node Native Desktop Core.** Direct reference to `createAntigravityService`.
+
+### Example
+
+```javascript
+import createAntigravityService from 'arcane-os/core/antigravity';
+
+const service = createAntigravityService();
+console.log(service.name);
+```
+
+## ROSHI_ENV_DEFAULT_URL
+
+### Overview
+
+Canonical local HTTPS base URL (`https://roshi.env.local`) for Roshi Environment MCP.
+
+### Availability and normalization
+
+**Browser and Node.** Default URL targeted during Roshi ecosystem discovery and setup.
+
+### Example
+
+```javascript
+import {ROSHI_ENV_DEFAULT_URL} from 'arcane-os/core/roshi-bootstrap';
+
+console.log(ROSHI_ENV_DEFAULT_URL);
+```
+
+## ROSHI_ENVIRONMENT_REPO_URL
+
+### Overview
+
+Official repository clone URL (`https://github.com/RIAEvangelist/roshi-environment-mcp.git`) used in user-confirmed installer plans.
+
+### Availability and normalization
+
+**Browser and Node.** Constant reference shared between desktop Core installers and CLI copy snippets.
+
+### Example
+
+```javascript
+import {ROSHI_ENVIRONMENT_REPO_URL} from 'arcane-os/core/roshi-bootstrap';
+
+console.log(ROSHI_ENVIRONMENT_REPO_URL);
+```
+
+## ANTIGRAVITY_DOWNLOAD_URL
+
+### Overview
+
+Official Google Antigravity URL (`https://antigravity.google`) presented in the optional guided setup flow.
+
+### Availability and normalization
+
+**Browser and Node.** Surfaces Google's free Gemini 4 Hydrogen tier and paid `agy acp` upgrade option cleanly.
+
+### Example
+
+```javascript
+import {ANTIGRAVITY_DOWNLOAD_URL} from 'arcane-os/core/roshi-bootstrap';
+
+console.log(ANTIGRAVITY_DOWNLOAD_URL);
+```
+
+## ROSHI_FIRST_CLASS_MCPS
+
+### Overview
+
+Frozen catalog of first-class Roshi MCP plugin descriptors (Model Manager, Speech, Transcription, Google Messages, Google Chat, Signal, Recorder, Server Manager, Cert Manager, Environment, Agent Board).
+
+### Availability and normalization
+
+**Browser and Node.** Merged dynamically with live `/api/v1/marketplace` and `/api/v1/services/status` state when `roshi-environment-mcp` is reachable.
+
+### Example
+
+```javascript
+import {ROSHI_FIRST_CLASS_MCPS} from 'arcane-os/core/roshi-bootstrap';
+
+console.log(ROSHI_FIRST_CLASS_MCPS.map((item) => item.id));
+```
+
+## validateCustomGitHubRepoUrl()
+
+### Overview
+
+Validates and normalizes user-entered `https://github.com/<owner>/<repo>` URLs for custom MCP selection.
+
+### Availability and normalization
+
+**Browser and Node.** Rejects non-GitHub hosts, credentials, queries, and fragments while deriving `{url, owner, repo, suggestedId, displayName}`.
+
+### Example
+
+```javascript
+import {validateCustomGitHubRepoUrl} from 'arcane-os/core/roshi-bootstrap';
+
+const repo = validateCustomGitHubRepoUrl('https://github.com/TheWizardNexus/custom-mcp');
+console.log(repo.suggestedId);
+```
+
+## normalizeMcpSelectionItem()
+
+### Overview
+
+Normalizes a single Roshi MCP ID string, GitHub repo URL string, or object descriptor into a canonical `{id, kind, displayName, repository}` entry.
+
+### Availability and normalization
+
+**Browser and Node.** Distinguishes first-class Roshi IDs (`kind: 'roshi'`) from custom GitHub repos (`kind: 'github'`).
+
+### Example
+
+```javascript
+import {normalizeMcpSelectionItem} from 'arcane-os/core/roshi-bootstrap';
+
+console.log(normalizeMcpSelectionItem('roshi-google-messages-mcp'));
+```
+
+## normalizeMcpSelectionList()
+
+### Overview
+
+Validates and deduplicates an ordered array of first-class Roshi MCP names and custom GitHub repository URLs.
+
+### Availability and normalization
+
+**Browser and Node.** Preserves first-seen selection order without dropping custom repository URLs.
+
+### Example
+
+```javascript
+import {normalizeMcpSelectionList} from 'arcane-os/core/roshi-bootstrap';
+
+const selected = normalizeMcpSelectionList([
+    'roshi-model-manager-mcp',
+    'https://github.com/TheWizardNexus/custom-mcp'
+]);
+console.log(selected.length);
+```
+
+## buildRoshiInstallPrompt()
+
+### Overview
+
+Generates an inspectable prompt for `agy`, `claude`, `codex`, `hermes`, or `openclaw` instructing installation of `RIAEvangelist/roshi-environment-mcp` first followed by all selected Roshi and custom GitHub MCPs.
+
+### Availability and normalization
+
+**Browser and Node.** Includes LAN Root CA setup instructions cleanly when `lanAccess: true`.
+
+### Example
+
+```javascript
+import {buildRoshiInstallPrompt} from 'arcane-os/core/roshi-bootstrap';
+
+const prompt = buildRoshiInstallPrompt({
+    selectedMcps: ['roshi-model-manager-mcp', 'roshi-speech-mcp'],
+    lanAccess: true
+});
+console.log(prompt);
+```
+
+## buildDirectInstallSnippets()
+
+### Overview
+
+Returns inspectable Windows PowerShell and POSIX bash install commands for `roshi-environment-mcp`.
+
+### Availability and normalization
+
+**Browser and Node.** Surfaces copyable terminal fallback instructions cleanly alongside Core-driven execution.
+
+### Example
+
+```javascript
+import {buildDirectInstallSnippets} from 'arcane-os/core/roshi-bootstrap';
+
+const snippets = buildDirectInstallSnippets();
+console.log(Boolean(snippets.windowsPowerShell && snippets.posixBash));
+```
+
+## createRoshiBootstrapController()
+
+### Overview
+
+Cross-host controller adapting automatically between Native Desktop Core and Browser PWA / Android to manage endpoint probes, MCP selection, CLI handoff previews, streamed direct Core installation, and LAN fallback.
+
+### Availability and normalization
+
+**Browser PWA, Native Desktop, and Android.** Never executes installers or CLIs without explicit `confirmed: true` caller consent.
+
+### Example
+
+```javascript
+import {createRoshiBootstrapController} from 'arcane-os/core/roshi-bootstrap';
+
+const bootstrap = createRoshiBootstrapController({appName: 'BOSS'});
+console.log(bootstrap.getState().capabilities);
+```
+
+## createRoshiBootstrapController default export
+
+### Overview
+
+Default ESM export binding for [`createRoshiBootstrapController()`](#createroshibootstrapcontroller) from `arcane-os/core/roshi-bootstrap`.
+
+### Availability and normalization
+
+**Browser PWA, Native Desktop, and Android.** Direct reference to `createRoshiBootstrapController`.
+
+### Example
+
+```javascript
+import createRoshiBootstrapController from 'arcane-os/core/roshi-bootstrap';
+
+const controller = createRoshiBootstrapController();
+controller.dispose();
+```
+
+## createRoshiBootstrapService()
+
+### Overview
+
+Creates the lazy Native Desktop Core service exposing `roshi.bootstrap.probe`, `planInstall`, `install` (streaming line logs), and `handoff`.
+
+### Availability and normalization
+
+**Node Native Desktop Core.** Uses OS Root CA plus optional Roshi Local CA, streams complete process output, honors `AbortSignal`, and requires `confirmed: true` before running subprocesses.
+
+### Example
+
+```javascript
+import {createRoshiBootstrapService} from 'arcane-os/core/roshi-bootstrap-service';
+
+const bootstrapService = createRoshiBootstrapService();
+console.log(bootstrapService.name, Object.keys(bootstrapService.methods));
+```
+
+## createRoshiBootstrapService default export
+
+### Overview
+
+Default ESM export binding for [`createRoshiBootstrapService()`](#createroshibootstrapservice) from `arcane-os/core/roshi-bootstrap-service`.
+
+### Availability and normalization
+
+**Node Native Desktop Core.** Direct reference to `createRoshiBootstrapService`.
+
+### Example
+
+```javascript
+import createRoshiBootstrapService from 'arcane-os/core/roshi-bootstrap-service';
+
+const service = createRoshiBootstrapService();
+console.log(service.name);
+```
+
+## buildActionConfirmationSummary()
+
+### Overview
+
+Formats a human-readable confirmation summary from a dry-run preview without truncating body text or recipient details.
+
+### Availability and normalization
+
+**Browser and Node.** Surfaces target MCP, account, recipient, subject, attachment paths, and message body cleanly.
+
+### Example
+
+```javascript
+import {buildActionConfirmationSummary} from 'arcane-os/core/roshi-actions';
+
+const summary = buildActionConfirmationSummary({
+    summary: {mcpId: 'roshi-google-messages-mcp', recipient: '+15551234567', body: 'Hello'}
+});
+console.log(summary);
+```
+
+## createRoshiActionClient()
+
+### Overview
+
+Cross-host permission-gated bridge for discovering installed Roshi/custom messaging MCPs and requiring a dry-run preview before user-confirmed outbound sends.
+
+### Availability and normalization
+
+**Browser PWA, Native Desktop Core, and Android LAN.** Enforces `dry_run: true` preview -> single-use `previewId` -> `confirmed: true` execution and surfaces `ROSHI_POLICY_LOCKED` / `ROSHI_AUTH_REQUIRED` honestly.
+
+### Example
+
+```javascript
+import {createRoshiActionClient} from 'arcane-os/core/roshi-actions';
+
+const actions = createRoshiActionClient();
+actions.dispose();
+```
+
+## createRoshiActionClient default export
+
+### Overview
+
+Default ESM export binding for [`createRoshiActionClient()`](#createroshiactionclient) from `arcane-os/core/roshi-actions`.
+
+### Availability and normalization
+
+**Browser PWA, Native Desktop Core, and Android LAN.** Direct reference to `createRoshiActionClient`.
+
+### Example
+
+```javascript
+import createRoshiActionClient from 'arcane-os/core/roshi-actions';
+
+const client = createRoshiActionClient();
+console.log(typeof client.previewAction);
+```
+
+## createRoshiActionsService()
+
+### Overview
+
+Creates the lazy Native Desktop Core service handling `roshi.actions.discover`, `preview`, and `confirm` over local stdio MCPs or HTTPS REST daemons.
+
+### Availability and normalization
+
+**Node Native Desktop Core.** Forces `dry_run: true` in `preview()`, validates exact payload parity and single-use `previewId` in `confirm()`, and never bypasses privacy locks or vaults.
+
+### Example
+
+```javascript
+import {createRoshiActionsService} from 'arcane-os/core/roshi-actions-service';
+
+const actionsService = createRoshiActionsService();
+console.log(actionsService.name, Object.keys(actionsService.methods));
+```
+
+## createRoshiActionsService default export
+
+### Overview
+
+Default ESM export binding for [`createRoshiActionsService()`](#createroshiactionsservice) from `arcane-os/core/roshi-actions-service`.
+
+### Availability and normalization
+
+**Node Native Desktop Core.** Direct reference to `createRoshiActionsService`.
+
+### Example
+
+```javascript
+import createRoshiActionsService from 'arcane-os/core/roshi-actions-service';
+
+const service = createRoshiActionsService();
+console.log(service.name);
+```
+
 ## Data export subpaths
 
 The package also exposes eight JSON Schemas (including `arcane-os/schemas/event-stack.json`) and its package manifest. These are data contracts, not callable JavaScript members. See [schema contracts](../architecture.md) and the files under `schemas/`.

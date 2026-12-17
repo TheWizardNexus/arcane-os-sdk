@@ -323,9 +323,9 @@ test('Pages routes are semantic, canonical, and project-path safe',async t=>{
     const pageRoutes=new Map([...canonicalPageRoutes,...compatibilityPageRoutes]);
     const actualPages=(await listHtmlFiles()).sort();
     assert.equal(staticPageRoutes.size,12);
-    assert.equal(canonicalPageRoutes.size,172);
+    assert.equal(canonicalPageRoutes.size,175);
     assert.equal(compatibilityPageRoutes.size,1);
-    assert.equal(pageRoutes.size,173);
+    assert.equal(pageRoutes.size,176);
     assert.equal(canonicalPageRoutes.get('examples/index.html'),'examples/');
     assert.equal(canonicalPageRoutes.has('examples/hello-world/index.html'),false);
     assert.equal(compatibilityPageRoutes.get('examples/hello-world/index.html'),'examples/');
@@ -393,20 +393,20 @@ test('the complete API reference is a first-party generated Pages corpus',async 
         protocol:'arcane/1'
     });
     assert.deepEqual(manifest.counts,{
-        markdownPages:61,
+        markdownPages:64,
         collectionPages:2,
         generatedPages:97,
         runtimeModulePages:95,
-        htmlPages:160,
+        htmlPages:163,
         inventories:4
     });
-    assert.equal(manifest.pages.filter(page=>page.kind==='markdown').length,61);
+    assert.equal(manifest.pages.filter(page=>page.kind==='markdown').length,64);
     assert.equal(manifest.pages.filter(page=>page.kind==='collection').length,2);
     assert.equal(manifest.pages.filter(page=>page.kind==='runtime-module').length,95);
     assert.equal(manifest.pages.filter(page=>page.kind==='generated').length,2);
-    assert.equal(new Set(manifest.pages.map(page=>page.source)).size,160);
-    assert.equal(new Set(manifest.pages.map(page=>page.output)).size,160);
-    assert.equal(new Set(manifest.pages.map(page=>page.route)).size,160);
+    assert.equal(new Set(manifest.pages.map(page=>page.source)).size,163);
+    assert.equal(new Set(manifest.pages.map(page=>page.output)).size,163);
+    assert.equal(new Set(manifest.pages.map(page=>page.route)).size,163);
     const browserWasmPages=manifest.pages.filter(page=>
         page.source==='docs/reference/ai/browser-wasm.md'
     );
@@ -462,7 +462,7 @@ test('the complete API reference is a first-party generated Pages corpus',async 
         const decodedSdk=decodeReferenceHtml(sdk);
         assert.match(landing,/href="sdk-api\/">API<\/a>/u);
         assert.match(landing,/href="ai\/browser-wasm\/">Browser-WASM AI<\/a>/u);
-        assert.match(landing,/<strong>334<\/strong>[\s\S]*73 JavaScript package entrypoints/u);
+        assert.match(landing,/<strong>370<\/strong>[\s\S]*82 JavaScript package entrypoints/u);
         assert.match(normalized,/Application default[.][\s\S]*browser-wasm-local-text-inference/u);
         assert.match(decodedNormalized,/arcane-os\/ai\/browser-wasm/u);
         assert.match(decodedNormalized,/AIProviderRuntime[.]js[\s\S]*AIRuntimeState[.]js/u);
@@ -661,7 +661,7 @@ test('the complete API reference is a first-party generated Pages corpus',async 
         assert.match(decodedSdk,/executeOperation\('import-map'/u);
         assert.match(decodedSdk,/documentPaths[\s\S]*documentCount/u);
         assert.equal(packageApi.sdkVersion,packageDocument.version);
-        assert.equal(packageApi.memberCount,334);
+        assert.equal(packageApi.memberCount,370);
         assert.deepEqual(
             packageApi.members.filter(member=>member.primaryImport==='arcane-os/ai/browser-speech').map(member=>member.name).sort(),
             ['BROWSER_SPEECH_ARTIFACT_GRAPH_PROTOCOL','BROWSER_SPEECH_ARTIFACT_PROTOCOL','createBrowserKokoroProvider','createBrowserSpeechArtifactGraph','createBrowserSpeechAuthority','createBrowserSpeechRecognitionProvider','createBrowserSpeechSynthesisProvider','createBrowserWhisperProvider','createDbopfsSpeechArtifactStore','createDigitalOceanFalTTSProvider','createTwinCloudTTSProvider','removeBrowserSpeechModelCache']
@@ -1286,8 +1286,8 @@ test('Pages workflow deploys one authenticated main static artifact',async t=>{
         assert.equal(packageDocument.files.some(entry=>entry.startsWith('site')),false);
         assert.match(robots,/Sitemap: https:\/\/thewizardnexus[.]github[.]io\/arcane-os-sdk\/sitemap[.]xml/u);
         const locations=[...sitemap.matchAll(/<loc>([^<]+)<\/loc>/gu)].map(match=>match[1]).sort();
-        assert.equal(locations.length,172);
-        assert.equal(new Set(locations).size,172);
+        assert.equal(locations.length,175);
+        assert.equal(new Set(locations).size,175);
         assert.equal(locations.filter(url=>url===`${canonicalRoot}examples/`).length,1);
         assert.equal(locations.includes(`${canonicalRoot}examples/hello-world/`),false);
         assert.equal(
@@ -1299,7 +1299,7 @@ test('Pages workflow deploys one authenticated main static artifact',async t=>{
             1
         );
         const pageRoutes=await loadPageRoutes();
-        assert.equal(pageRoutes.size,172);
+        assert.equal(pageRoutes.size,175);
         const expected=[...pageRoutes.values()].map(route=>`${canonicalRoot}${route}`).sort();
         assert.deepEqual(locations,expected);
     });

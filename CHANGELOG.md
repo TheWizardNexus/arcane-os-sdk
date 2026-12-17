@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.1.0
+
+- **Roshi Model Manager & Roshi Speech HTTP/LAN AI providers (`arcane-os/ai/roshi-models`, `arcane-os/ai/roshi-speech`)**:
+  - Cross-host `arcane-ai-provider/2` adapters working seamlessly across localhost (`.local`) and Bearer-authenticated clinic/home LAN endpoints (`endpoints` failover array, `lanUrl`, smart `localOnly` defaulting, HTTPS LAN proxy resolution in `resolveRoshiInferenceBase()`).
+  - Non-blocking health/model/task discovery (`GET /api/v1/health`, `/api/v1/status`, `/api/v1/models`, `/api/v1/tasks/resolve`), `POST /api/v1/tasks/ensure` vs explicit `POST /api/v1/models/start`, full `memoryPlan` surfacing on `ROSHI_INSUFFICIENT_VRAM`, collaborative lease renew/release (`POST /api/v1/leases`), full SSE streaming + `AbortSignal` cancellation, and `/v1/audio/speech` binary `Blob` TTS synthesis + `/speak` host controls.
+- **Optional user-installed Google Antigravity CLI (`agy acp`) desktop provider (`arcane-os/antigravity/acp`, `arcane-os/core/antigravity`, `arcane-os/ai/antigravity-cli`)**:
+  - Mirrors `arcane-os/codex/app-server` for Windows/macOS/Linux Native Desktop Core using read-only discovery (`detectAntigravityCli()`; never bundled or auto-downloaded per Google ToS).
+  - Enforces model-only lockout (`toolAccess: 'none'`, rejecting `fs/*`, `terminal/*`, and server permission requests unless explicitly opted in), cooperative `AbortSignal` -> `session/cancel` interruption, and clean unavailable reporting in Browser PWAs / Android.
+- **Cross-host Roshi MCP bootstrap, live progress UI, & first-class / custom GitHub picker (`arcane-os/core/roshi-bootstrap`, `arcane-os/core/roshi-bootstrap-service`, `roshi-setup.html`)**:
+  - Implements the 4-step user-consented ladder adapting automatically between Native Desktop (`getInstalledCoreClient()`) and Browser PWAs, including live streamed Core installer execution (`roshi.bootstrap.install`), AI CLI handoff detection (`agy`, `claude`, `codex`, `hermes`, `openclaw`), [antigravity.google](https://antigravity.google) guidance, and PWA copy-prompt + live LAN connection testing.
+  - Supports first-class Roshi MCP names (`ROSHI_FIRST_CLASS_MCPS`) plus validated custom `https://github.com/<owner>/<repo>` URLs registered via `/api/v1/catalog/custom`.
+- **Generic permission-gated Roshi MCP Action Bridge (`arcane-os/core/roshi-actions`, `arcane-os/core/roshi-actions-service`)**:
+  - Discovers installed messaging/action MCPs via `roshi-environment-mcp` and enforces mandatory `dry_run: true` preview -> single-use `previewId` with deep payload equality -> explicit `confirmed: true` send over local stdio MCP or LAN HTTPS REST while surfacing `ROSHI_POLICY_LOCKED` and `ROSHI_AUTH_REQUIRED` honestly.
+  - Lazily auto-registers `antigravity-cli`, `roshi-bootstrap`, and `roshi-actions` Core services in `coreEntrySource` without eager spawns or overriding app-defined services.
+- **Pre-init AI text-only and per-role speech opt-out**: Includes pre-initialization `AI.js` / `AIPreferenceRuntime.js` / `AIProviderRuntime.js` text-only and speech-role opt-out controls without `LOCAL_SPEACH` churn.
+
 ## 1.0.3
 
 - **Page-local PWA install auto-fade**: Automatic 10-second fade-out now hides

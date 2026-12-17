@@ -68,6 +68,9 @@ alone does not make bare module names resolve in a browser.
 | Observe committed storage changes across live application documents | [DBOPFS change subscriptions](runtime-modules.md#dbopfsjs) |
 | Cancel cold speech preparation while preserving other activation interests | [Prepared narration](ai/browser-speech.md#prepare-narration-once-and-replay-stored-audio) |
 | Own an explicitly selected native Codex App Server session | [Codex App Server](codex-app-server.md) |
+| Own an optional user-installed Antigravity CLI (`agy acp`) session on desktop Core | [Antigravity CLI ACP](antigravity-acp.md) |
+| Connect `AIProviderRuntime` to local or LAN Roshi Model Manager and Roshi Speech daemons | [Roshi HTTP & LAN AI](roshi-providers.md) |
+| Onboard Roshi MCPs cross-host and execute dry-run-previewed MCP actions | [Roshi MCP Bootstrap & Actions](roshi-bootstrap.md) |
 | Expose application-owned tools and static resources through Node STDIO | [MCP STDIO server](mcp-stdio.md) |
 | Run application-selected llama.cpp, Ollama or ONNX through Core | [Local AI through Core](local-ai.md) |
 | Observe existing renderer and Core model state, progress and failures | [Existing model observation](model-observation.md) |
@@ -198,7 +201,7 @@ the current registry channel or the package covered by this reference.
 
 | Release boundary | Exact value |
 | --- | --- |
-| npm package | `arcane-os@1.0.3` |
+| npm package | `arcane-os@1.1.0` |
 | Package source | `9e657b31f758a2c7943446533fe87afda206ac49` |
 | GitHub release | [`0.3.4`](https://github.com/TheWizardNexus/arcane-os-sdk/releases/tag/0.3.4) (tag and title are both exactly `0.3.4`) |
 | Selected package run | [Check run 33268940871](https://github.com/TheWizardNexus/arcane-os-sdk/actions/runs/33268940871) |
@@ -280,6 +283,8 @@ Ollama, Wllama, Whisper, Kokoro, native, or cloud transport:
 | Run caller-selected Whisper/Kokoro locally | [`arcane-os/ai/browser-speech`](ai/browser-speech.md) | Browser with DBOPFS, Web Locks, Workers and selected upstream sources; automatic WebNN NPU, WebGPU, then WASM loading, or an explicit backend. |
 | Use native browser recognition/voices or selected cloud TTS | [Speech provider choices](ai/browser-speech.md) | Native APIs depend on the browser and may use remote services; cloud TTS requires the application key and endpoint access. |
 | Send complete chat, System One or image requests without retained history | [`arcane-os/ai/twin-cloud`](ai/twin-cloud.md) | Node or browser with Fetch and explicit model/credentials; image results contain every returned image as a Blob. |
+| Connect `AIProviderRuntime` to local or clinic/home LAN Roshi LLMs and TTS | [`arcane-os/ai/roshi-models`, `arcane-os/ai/roshi-speech`](roshi-providers.md) | Browser PWA, Native Desktop, or Android LAN over HTTPS with collaborative VRAM leases and clean offline fallback. |
+| Run an optional user-installed `agy acp` session through Native Desktop Core | [`arcane-os/antigravity/acp`, `arcane-os/core/antigravity`, `arcane-os/ai/antigravity-cli`](antigravity-acp.md) | User-installed `agy` on desktop only with safe model-only lockout (`toolAccess:'none'`); cleanly unavailable in PWAs/Android. |
 | Add persistent history and memory | [`PersistentAIChatSession.js`](runtime-modules.md#persistentaichatsessionjs) | Browser/native WebView runtime with ChatEntity/DBOPFS and a configured chat function; `persist:false` ends retention when the operation settles. |
 | Add explicit document search/context | [`DBOPFSDocumentLibrary.js`](runtime-modules.md#dbopfsdocumentlibraryjs) | Existing DBOPFS-style adapter; search occurs only after the app calls it or deliberately wires its context builder into chat. |
 

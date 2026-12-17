@@ -18,6 +18,7 @@
   <url><loc>https://thewizardnexus.github.io/arcane-os-sdk/reference/ai/browser-speech/</loc></url>
   <url><loc>https://thewizardnexus.github.io/arcane-os-sdk/reference/ai/browser-wasm/</loc></url>
   <url><loc>https://thewizardnexus.github.io/arcane-os-sdk/reference/ai/twin-cloud/</loc></url>
+  <url><loc>https://thewizardnexus.github.io/arcane-os-sdk/reference/antigravity-acp/</loc></url>
   <url><loc>https://thewizardnexus.github.io/arcane-os-sdk/reference/arcane-ollama/</loc></url>
   <url><loc>https://thewizardnexus.github.io/arcane-os-sdk/reference/asset-versioning/</loc></url>
   <url><loc>https://thewizardnexus.github.io/arcane-os-sdk/reference/availability-and-normalization/</loc></url>
@@ -73,6 +74,8 @@
   <url><loc>https://thewizardnexus.github.io/arcane-os-sdk/reference/overview/</loc></url>
   <url><loc>https://thewizardnexus.github.io/arcane-os-sdk/reference/protocols/</loc></url>
   <url><loc>https://thewizardnexus.github.io/arcane-os-sdk/reference/pwa/</loc></url>
+  <url><loc>https://thewizardnexus.github.io/arcane-os-sdk/reference/roshi-bootstrap/</loc></url>
+  <url><loc>https://thewizardnexus.github.io/arcane-os-sdk/reference/roshi-providers/</loc></url>
   <url><loc>https://thewizardnexus.github.io/arcane-os-sdk/reference/runtime-components/</loc></url>
   <url><loc>https://thewizardnexus.github.io/arcane-os-sdk/reference/runtime-entities/</loc></url>
   <url><loc>https://thewizardnexus.github.io/arcane-os-sdk/reference/runtime-modules/</loc></url>
