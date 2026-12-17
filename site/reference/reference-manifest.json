@@ -416,8 +416,8 @@
       "kind": "runtime-module",
       "moduleClassification": "public-first-party",
       "contractCounts": {
-        "exports": 2,
-        "reviewedCallables": 2,
+        "exports": 4,
+        "reviewedCallables": 4,
         "publicMembers": 0,
         "literalCustomEvents": 0,
         "directCodedFailures": 0,

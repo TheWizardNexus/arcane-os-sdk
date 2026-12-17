@@ -52,10 +52,10 @@ form.addEventListener(
     {
         name:'AIPreferenceRuntime.js',
         classification:'public-first-party',
-        lifecycleSideEffects:'Stores an optional six-slot override in a WeakMap keyed by the user object; it never persists or mutates the user entity.',
-        paramsResults:'setAIPreferenceRuntimeOverride(user, tupleOrNull) freezes and returns a six-entry snapshot or removes it. getAIPreferencesForRuntime(user) returns the override or user.preferredModels.',
+        lifecycleSideEffects:'Stores optional in-memory six-slot preference and speech initialization option overrides in WeakMaps keyed by the user object; it never persists or mutates the user entity.',
+        paramsResults:'setAIPreferenceRuntimeOverride(user, tupleOrNullOrUndefined, optionsOrNull) freezes and returns a six-entry snapshot (or null/current tuple) and optionally stores speech initialization opt-out flags ({textOnly, speech, stt, tts}). getAIPreferencesForRuntime(user) returns the override or user.preferredModels. getAIPreferenceRuntimeOptions(user) returns a cloned option override object or null. normalizeAIPreferenceRuntimeOptions(options) validates and freezes {textOnly, speech, stt, tts}.',
         events:[],
-        errors:['TypeError for a missing owner or a non-six-entry tuple'],
+        errors:['TypeError for a missing owner, non-six-entry tuple, or invalid/conflicting runtime speech options'],
         capabilitiesCore:'Feeds runtime provider and model selection without choosing or admitting a Core model.',
         example:`const user={
     preferredModels:[
@@ -64,9 +64,9 @@ form.addEventListener(
     ]
 };
 setAIPreferenceRuntimeOverride(user,[
-    'OLLAMA','LOCAL_SPEACH','LOCAL_SPEACH','llama3.2:latest','local','local'
-]);
-console.log(getAIPreferencesForRuntime(user));`
+    'OLLAMA',null,null,'llama3.2:latest',null,null
+],normalizeAIPreferenceRuntimeOptions({textOnly:true}));
+console.log(getAIPreferencesForRuntime(user),getAIPreferenceRuntimeOptions(user));`
     },
     {
         name:'AIPreferenceTuple.js',

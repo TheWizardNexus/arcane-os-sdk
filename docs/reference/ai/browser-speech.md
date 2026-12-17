@@ -244,7 +244,10 @@ playback only. No selected route silently falls back to another engine.
 
 For speech-only construction, pass `null` for both LLM arguments:
 `new AI(null, 'LOCAL_SPEACH', 'LOCAL_SPEACH', null, ttsModel, sttModel)`.
-This leaves the LLM unselected; omitted or empty arguments preserve defaults.
+This leaves the LLM unselected; symmetrically, explicit `null` STT/TTS service
+arguments or `{textOnly: true}`, `{speech: false}`, or `{stt: false | null, tts: false | null}`
+pre-init/constructor options leave STT/TTS unselected without registering `LOCAL_SPEACH`,
+while omitted or empty arguments preserve defaults.
 The existing per-realm AI singleton is reused if already present. Import and
 construction do not prove native readiness.
 

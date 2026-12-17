@@ -23,7 +23,8 @@ export const RUNTIME_DOCUMENTED_CALLABLE_MEMBERS={
         'getSelection','hydrate','discover','dispose'
     ],
     'AIPreferenceRuntime.js':[
-        'setAIPreferenceRuntimeOverride','getAIPreferencesForRuntime'
+        'setAIPreferenceRuntimeOverride','getAIPreferencesForRuntime',
+        'getAIPreferenceRuntimeOptions','normalizeAIPreferenceRuntimeOptions'
     ],
     'AIPreferenceTuple.js':[
         'normalizeAIPreferenceTuple','aiPreferenceTuplesEqual'

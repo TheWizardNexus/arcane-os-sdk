@@ -286,7 +286,10 @@ Magpie can export audio, whereas the browser-native synthesis provider exposes
 playback only. No selected route silently falls back to another engine.</p>
 <p>For speech-only construction, pass <code>null</code> for both LLM arguments:
 <code>new AI(null, &#39;LOCAL_SPEACH&#39;, &#39;LOCAL_SPEACH&#39;, null, ttsModel, sttModel)</code>.
-This leaves the LLM unselected; omitted or empty arguments preserve defaults.
+This leaves the LLM unselected; symmetrically, explicit <code>null</code> STT/TTS service
+arguments or <code>{textOnly: true}</code>, <code>{speech: false}</code>, or <code>{stt: false | null, tts: false | null}</code>
+pre-init/constructor options leave STT/TTS unselected without registering <code>LOCAL_SPEACH</code>,
+while omitted or empty arguments preserve defaults.
 The existing per-realm AI singleton is reused if already present. Import and
 construction do not prove native readiness.</p>
 <p>After the selected STT role is ready, <code>ai.supportsTranscriptionCapture()</code>

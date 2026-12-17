@@ -40,8 +40,14 @@ A speech-only interface can construct the shared browser AI API with explicit
 `null` for both the language-model service and model:
 `new AI(null, 'LOCAL_SPEACH', 'LOCAL_SPEACH', null, ttsModel, sttModel)`.
 This leaves both LLM routes unselected from construction onward; it does not
-register or activate the historical default language provider. Select a real
-language model later through `configureProviders`. Omitted or empty constructor
+register or activate the historical default language provider. Symmetrically,
+text-only or single-role speech opt-outs pass explicit `null` for `sttService`/
+`ttsService` (for example `new AI(llmService, null, null, model, null, null)`)
+or configure `{textOnly: true}`, `{speech: false}`, or `{stt: false | null, tts: false | null}`
+via `setAIPreferenceRuntimeOverride(user, preferences, options)` or `new AI(options)`
+so `LOCAL_SPEACH` is never registered and `startProviders({startMuted: true})`
+avoids redundant mute/cancel/unload churn. Select any omitted role later through
+`configureProviders` or `setAI`. Omitted or empty constructor
 arguments keep their historical defaults, and `setAI` retains its existing
 omitted/null/empty-field semantics.
 

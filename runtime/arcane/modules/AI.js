@@ -8,7 +8,11 @@ import {
     createArcaneEventSource,
     projectArcaneDOMEvent
 } from 'arcane-os/event-manager';
-import {getAIPreferencesForRuntime} from './AIPreferenceRuntime.js';
+import {
+    getAIPreferenceRuntimeOptions,
+    getAIPreferencesForRuntime,
+    normalizeAIPreferenceRuntimeOptions
+} from './AIPreferenceRuntime.js';
 import {subscribeAIRuntimeState} from './AIRuntimeState.js';
 import {
     AI_MODEL_AUTHORITY_PROTOCOL,
@@ -1037,6 +1041,136 @@ function normalizeAISelectionOptions({signal=null,startLanguageModel=true}={}){
     return {signal,startLanguageModel};
 }
 
+const AI_CONSTRUCTOR_SLOT_KEYS=[
+    'llmService',
+    'sttService',
+    'ttsService',
+    'model',
+    'modelTTS',
+    'modelSTT'
+];
+const AI_SPEECH_INIT_OPTION_KEYS=['textOnly','speech','stt','tts'];
+const AI_SELECTION_INIT_OPTION_KEYS=['signal','startLanguageModel'];
+const AI_INIT_OPTION_KEYS=[
+    ...AI_SPEECH_INIT_OPTION_KEYS,
+    ...AI_SELECTION_INIT_OPTION_KEYS
+];
+
+function pickOwnDescriptorValues(descriptors,keys){
+    let picked;
+    for(const key of keys){
+        if(Object.hasOwn(descriptors,key)){
+            picked??={};
+            picked[key]=descriptors[key].value;
+        }
+    }
+    return picked;
+}
+
+function validateAllowedOptionKeys(record,allowedKeys,errorPrefix){
+    if(!isPlainAIRecord(record)){
+        throw new TypeError(`${errorPrefix} must be a plain object.`);
+    }
+    const descriptors=Object.getOwnPropertyDescriptors(record);
+    for(const key of Reflect.ownKeys(descriptors)){
+        if(is.symbol(key)||!allowedKeys.includes(key)){
+            throw new TypeError(`${errorPrefix} contain an unknown option.`);
+        }
+        if(!Object.hasOwn(descriptors[key],'value')){
+            throw new TypeError(`${errorPrefix}.${key} must be a data property.`);
+        }
+    }
+    return descriptors;
+}
+
+function normalizeAIInitializationArguments(args){
+    const objectMode=args.length<=1&&isPlainAIRecord(args[0]);
+    let rawValues;
+    let rawOptions;
+    if(objectMode){
+        const allowedKeys=[
+            ...AI_CONSTRUCTOR_SLOT_KEYS,
+            ...AI_INIT_OPTION_KEYS
+        ];
+        rawOptions=validateAllowedOptionKeys(
+            args[0],
+            allowedKeys,
+            'AI initialization options'
+        );
+        rawValues=AI_CONSTRUCTOR_SLOT_KEYS.map(key=>
+            Object.hasOwn(rawOptions,key)?rawOptions[key].value:''
+        );
+    }else{
+        const [
+            llmService='',
+            sttService='',
+            ttsService='',
+            model='',
+            modelTTS='',
+            modelSTT='',
+            options
+        ]=args;
+        rawValues=[llmService,sttService,ttsService,model,modelTTS,modelSTT];
+        rawOptions=options===undefined
+            ?null
+            :validateAllowedOptionKeys(
+                options,
+                AI_INIT_OPTION_KEYS,
+                'AI initialization options'
+            );
+    }
+
+    const speechOptions=rawOptions
+        ?normalizeAIPreferenceRuntimeOptions(
+            pickOwnDescriptorValues(rawOptions,AI_SPEECH_INIT_OPTION_KEYS)
+        )
+        :null;
+    const rawSelectionOptions=rawOptions
+        ?pickOwnDescriptorValues(rawOptions,AI_SELECTION_INIT_OPTION_KEYS)
+        :undefined;
+    const selectionOptions=rawSelectionOptions
+        ?normalizeAISelectionOptions(rawSelectionOptions)
+        :undefined;
+
+    const [
+        rawLlmService,
+        rawSttService,
+        rawTtsService,
+        rawModel,
+        rawModelTTS,
+        rawModelSTT
+    ]=rawValues;
+    const forceTextOnly=Boolean(
+        speechOptions?.textOnly===true||speechOptions?.speech===false
+    );
+    const speechOnly=rawLlmService===null&&rawModel===null;
+    const sttDisabled=Boolean(
+        forceTextOnly
+        ||speechOptions?.stt===false
+        ||speechOptions?.stt===null
+        ||(rawSttService===null&&(rawModelSTT===null||rawModelSTT===''))
+    );
+    const ttsDisabled=Boolean(
+        forceTextOnly
+        ||speechOptions?.tts===false
+        ||speechOptions?.tts===null
+        ||(rawTtsService===null&&(rawModelTTS===null||rawModelTTS===''))
+    );
+    const preferences=[
+        speechOnly?'':rawLlmService||'TWIN',
+        sttDisabled?'':rawSttService||'LOCAL_SPEACH',
+        ttsDisabled?'':rawTtsService||'LOCAL_SPEACH',
+        speechOnly?'':rawModel||'TWIN',
+        ttsDisabled?'':rawModelTTS||'LOCAL_SPEACH',
+        sttDisabled?'':rawModelSTT||'LOCAL_SPEACH'
+    ];
+    return {
+        preferences,
+        hasExplicitDisabledRole:speechOnly||sttDisabled||ttsDisabled,
+        selectionOptions
+    };
+}
+
 function closedRecord(value,keys,required,label){
     if(!value
         ||!is.object(value)
@@ -1388,14 +1522,7 @@ class AI {
     //audioFormat = 'wav';
     //audioType = 'audio/wav; codecs=1';
 
-    constructor(
-        llmService='',
-        sttService='',
-        ttsService='',
-        model='',
-        modelTTS='',
-        modelSTT=''
-    ) {
+    constructor(...args) {
         if(window.ai){
             return window.ai;
         }
@@ -1415,21 +1542,22 @@ class AI {
             }
         );
 
-        const speechOnly=llmService===null&&model===null;
-        const preferences=[
-            speechOnly?'':llmService||'TWIN',
-            sttService||'LOCAL_SPEACH',
-            ttsService||'LOCAL_SPEACH',
-            speechOnly?'':model||'TWIN',
-            modelTTS||'LOCAL_SPEACH',
-            modelSTT||'LOCAL_SPEACH'
-        ];
-        // Explicitly absent LLM selection must not briefly register or load a
-        // default provider. setAI retains empty entries from this initial tuple.
-        if(speechOnly)this.#preferenceTuple=preferences.slice();
-        this.setAI(
-            ...preferences
-        );
+        const {
+            preferences,
+            hasExplicitDisabledRole,
+            selectionOptions
+        }=normalizeAIInitializationArguments(args);
+        // Explicitly absent LLM or speech selections must not briefly register or
+        // load a default provider. Retain empty slots in #preferenceTuple.
+        if(hasExplicitDisabledRole)this.#preferenceTuple=completeValue(preferences.slice());
+        if(preferences.some(Boolean)){
+            this.setAI(
+                ...preferences,
+                selectionOptions
+            );
+        }else{
+            this.#configurePreferenceTuple(preferences,selectionOptions);
+        }
 
         const runtime=this;
         this.#stopOllamaReady=arcaneEvents.subscribe(
@@ -2890,6 +3018,9 @@ class AI {
     }
 
     #reconcileBuiltInSpeechReadiness(){
+        if(this.#builtInSpeechProviders.size===0){
+            return Promise.resolve([]);
+        }
         const runtime=this;
         return Promise.all(['stt','tts'].map(function reconcileBuiltInSpeechRole(role){
             const selection=runtime.#builtInSpeechSelection(role,false);
@@ -3341,6 +3472,10 @@ class AI {
             modelTTS,
             modelSTT
         ]);
+        return this.#configurePreferenceTuple(tuple,options);
+    }
+
+    #configurePreferenceTuple(tuple,options){
         this.#assertValidProviderTuple(tuple);
         this.#assertSynchronousBrowserSpeechSupersession('AI.setAI');
         const normalized=normalizeAISelectionOptions(options);
@@ -3621,12 +3756,42 @@ class AI {
         }
     }
 
+    #hasActiveSpeechControlOrAudio(){
+        return Boolean(
+            this.ttsService
+            ||this.#providerRuntime.selection('tts')
+            ||this.#configuredSpeechProviders.size>0
+            ||this.#browserSpeechConfigurationRecord
+            ||!this.muted
+            ||this.isSpeaking
+            ||this.speechActivationPending
+            ||this.currentSpeechJob
+            ||this.speechJobs.length>0
+            ||this.sourceNodes.length>0
+            ||this.audioMessageChunks
+            ||this.#streamSpeechOptions
+            ||this.#preparedSpeechPlaybacks.size>0
+            ||this.#activePreparedSpeechPlayback
+            ||this.#nativeSpeechPlaybacks.size>0
+            ||this.speechAwaitingGesture
+            ||this.speechPlaybackStarting
+            ||this.speechResumePending
+            ||this.#speechResumeContext
+            ||this.speechScheduleContext
+            ||this.speechScheduleTime>0
+            ||this.speechUnlockHandler
+        );
+    }
+
     #invalidateSpeechControl(){
+        const shouldStopAudio=this.#hasActiveSpeechControlOrAudio();
         this.#speechControlGeneration+=1;
         this.#speechActivation?.controller.abort();
         this.#speechActivation=null;
         this.muted=true;
-        this.stopAudio();
+        if(shouldStopAudio){
+            this.stopAudio();
+        }
     }
 
     #sameBrowserSpeechSelection(left,right){
@@ -5003,11 +5168,13 @@ class AI {
 
     async startProviders(options){
         const normalized=normalizeAIStartupOptions(options);
+        const shouldStopAudio=normalized.startMuted
+            &&this.#hasActiveSpeechControlOrAudio();
         const generation=++this.#speechControlGeneration;
         this.#speechActivation?.controller.abort();
         this.#speechActivation=null;
         this.muted=true;
-        if(normalized.startMuted){
+        if(shouldStopAudio){
             this.stopAudio();
         }
         const handle=await this.#providerRuntime.start(normalized);
@@ -9520,6 +9687,7 @@ function instantiateAI() {
 
     if(!window.ai){
         const preferences=getAIPreferencesForRuntime(window.user);
+        const runtimeOptions=getAIPreferenceRuntimeOptions(window.user);
 
         window.ai=new AI(
             preferences[0],
@@ -9527,7 +9695,8 @@ function instantiateAI() {
             preferences[2],
             preferences[3],
             preferences[4],
-            preferences[5]
+            preferences[5],
+            runtimeOptions??undefined
         );
 
         window.ai.ready=true;

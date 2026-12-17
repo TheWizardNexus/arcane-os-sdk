@@ -516,8 +516,12 @@ what those artifacts let a developer do.</p>
 <p>A speech-only interface explicitly passes <code>null</code> for both the first and fourth
 <code>AI</code> constructor arguments:
 <code>new AI(null, &#39;LOCAL_SPEACH&#39;, &#39;LOCAL_SPEACH&#39;, null, ttsModel, sttModel)</code>.
-This leaves the LLM unselected from construction; omitted or empty arguments
-retain their historical defaults. See <a href="../native-speech/#startup-and-status">native speech startup</a>.</p>
+This leaves the LLM unselected from construction; symmetrically, text-only or
+single-role speech opt-outs pass explicit <code>null</code> for <code>sttService</code>/<code>ttsService</code>
+or configure <code>{textOnly: true}</code>, <code>{speech: false}</code>, or <code>{stt: false | null, tts: false | null}</code>
+before singleton initialization via <code>setAIPreferenceRuntimeOverride()</code> or <code>new AI(...)</code>,
+while omitted or empty arguments retain their historical defaults. See
+<a href="../native-speech/#startup-and-status">native speech startup</a>.</p>
 <p>Portable applications start with the provider-neutral runtime rather than an
 Ollama, Wllama, Whisper, Kokoro, native, or cloud transport:</p>
 <div class="table-wrap" data-columns="3" role="region" aria-label="Scrollable reference table" tabindex="0"><table>

@@ -49,8 +49,14 @@ continues calling <code>speech.transcribe</code> without loading native librarie
 <code>null</code> for both the language-model service and model:
 <code>new AI(null, &#39;LOCAL_SPEACH&#39;, &#39;LOCAL_SPEACH&#39;, null, ttsModel, sttModel)</code>.
 This leaves both LLM routes unselected from construction onward; it does not
-register or activate the historical default language provider. Select a real
-language model later through <code>configureProviders</code>. Omitted or empty constructor
+register or activate the historical default language provider. Symmetrically,
+text-only or single-role speech opt-outs pass explicit <code>null</code> for <code>sttService</code>/
+<code>ttsService</code> (for example <code>new AI(llmService, null, null, model, null, null)</code>)
+or configure <code>{textOnly: true}</code>, <code>{speech: false}</code>, or <code>{stt: false | null, tts: false | null}</code>
+via <code>setAIPreferenceRuntimeOverride(user, preferences, options)</code> or <code>new AI(options)</code>
+so <code>LOCAL_SPEACH</code> is never registered and <code>startProviders({startMuted: true})</code>
+avoids redundant mute/cancel/unload churn. Select any omitted role later through
+<code>configureProviders</code> or <code>setAI</code>. Omitted or empty constructor
 arguments keep their historical defaults, and <code>setAI</code> retains its existing
 omitted/null/empty-field semantics.</p>
 <p><code>start(context)</code> subscribes to each configured engine and starts their loads

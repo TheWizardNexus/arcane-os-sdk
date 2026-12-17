@@ -59,7 +59,7 @@ own asynchronous work, cancellation, and backpressure.
 | --- | --- | --- | --- | --- |
 | [`AI.js`](#aijs) | esm | Provider-selectable chat, speech-to-text, text-to-speech, tool calling, structured output, streaming, bounded synthesis, and ordered audio-clock playback. | Browser + native bridge + cloud | High-level chat/speech behavior and active TTS operation failures are normalized; provider diagnostics remain mixed. |
 | [`AIModelSelectionController.js`](#aimodelselectioncontrollerjs) | esm | Binds six supplied provider/model selects with draft-safe hydration, explicit catalog discovery, and paired LLM selection. | Browser / native WebView | Mutable exact values and complete errors; storage and activation remain app-owned. |
-| [`AIPreferenceRuntime.js`](#aipreferenceruntimejs) | esm | Applies and reads non-persistent per-user AI preference overrides. | Cross-host | Normalized six-slot preference state. |
+| [`AIPreferenceRuntime.js`](#aipreferenceruntimejs) | esm | Applies and reads non-persistent per-user AI preference and speech opt-out option overrides. | Cross-host | Normalized six-slot preference state and frozen speech opt-out runtime options (`textOnly`, `speech`, `stt`, `tts`). |
 | [`AIPreferenceTuple.js`](#aipreferencetuplejs) | esm | Normalizes and compares the six provider/model preference slots. | Cross-host | Mutable slot order and normalized tuple. |
 | [`AIProviderRuntime.js`](#aiproviderruntimejs) | esm | Owns provider-neutral selection, lifecycle, routing, startup, requests, streaming, cancellation, and independent LLM/STT/TTS state. | Cross-host runtime; provider-specific availability | Normalized required provider members plus route/status contracts, with explicit local-only selection and no implicit fallback. |
 | [`AIResponseURLPolicy.js`](#airesponseurlpolicyjs) | esm | Extracts and audits links from AI Markdown, rendered HTML, CSS, srcset, bare URLs, and email text. | Cross-host | Mutable audit with exact link comparison after renderer-level decoding. |
@@ -160,8 +160,16 @@ own asynchronous work, cancellation, and backpressure.
 Explicit speech-only construction uses
 `new AI(null, 'LOCAL_SPEACH', 'LOCAL_SPEACH', null, ttsModel, sttModel)`.
 Both LLM arguments must be `null`; no default LLM is selected or activated.
+Symmetrically, explicit `null` STT/TTS service constructor arguments (with `null`
+or omitted speech models) or speech opt-out options (`{textOnly: true}`,
+`{speech: false}`, or `{stt: false | null, tts: false | null}`) passed in the
+seventh constructor parameter, the single-object constructor form `new AI(options)`,
+or pre-init `setAIPreferenceRuntimeOverride(user, preferences, options)` keep
+STT/TTS routes unselected without registering `LOCAL_SPEACH`, and skip idle
+`stopAudio()` / `setSpeechMuted(true)` startup churn.
 Omitted or empty arguments retain historical defaults, and an existing
-`window.ai` singleton is reused. Later `configureProviders` can select an LLM.
+`window.ai` singleton is reused. Later `configureProviders` or `setAI` can
+select omitted roles.
 
 Provider-selectable chat, speech-to-text, text-to-speech, tool calling,
 structured output, streaming, bounded synthesis, and ordered audio-clock
@@ -1066,17 +1074,17 @@ form.addEventListener(
 
 ### Overview
 
-Applies and reads non-persistent per-user AI preference overrides.
+Applies and reads non-persistent per-user AI preference and speech opt-out option overrides.
 
 ### Public surface
 
-`setAIPreferenceRuntimeOverride()`, `getAIPreferencesForRuntime()`.
+`setAIPreferenceRuntimeOverride()`, `getAIPreferencesForRuntime()`, `getAIPreferenceRuntimeOptions()`, `normalizeAIPreferenceRuntimeOptions()`.
 
-Exact exports: `getAIPreferencesForRuntime`, `setAIPreferenceRuntimeOverride`.
+Exact exports: `getAIPreferenceRuntimeOptions`, `getAIPreferencesForRuntime`, `normalizeAIPreferenceRuntimeOptions`, `setAIPreferenceRuntimeOverride`.
 
 ### Availability and normalization
 
-**Cross-host.** Normalized six-slot preference state. Transport: In-process only. [Deep protocol details](protocols.md).
+**Cross-host.** Normalized six-slot preference state and frozen speech opt-out runtime options (`textOnly`, `speech`, `stt`, `tts`). Transport: In-process only. [Deep protocol details](protocols.md).
 
 ### Example
 

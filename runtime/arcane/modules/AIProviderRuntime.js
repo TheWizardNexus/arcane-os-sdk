@@ -3405,7 +3405,12 @@ export class AIProviderRuntime {
         this.#assertOpen();
         this.#assertNotConfiguring();
         if (normalized.startMuted) {
-            await this.setSpeechMuted(true);
+            if (this.#hasMutePendingTTSSpeechState()) {
+                await this.setSpeechMuted(true);
+            } else {
+                this.#speechDesiredMuted = true;
+                this.#speechMuted = true;
+            }
         } else {
             this.#speechDesiredMuted = false;
         }
@@ -5415,6 +5420,22 @@ export class AIProviderRuntime {
                 'ARCANE_AI_RUNTIME_CONFIGURING'
             );
         }
+    }
+
+    #hasMutePendingTTSSpeechState() {
+        const slot = this.#slots.tts;
+        const ttsStatus = getAIRuntimeState().roles.tts;
+        return Boolean(
+            slot.selection
+            || slot.routes?.default
+            || slot.routes?.localOnly
+            || this.#roleHasOwnedWork(slot)
+            || this.#speechActivation !== null
+            || this.#speechTransitionOwners > 0
+            || !this.#speechDesiredMuted
+            || !this.#speechMuted
+            || (ttsStatus && ttsStatus.state !== 'unavailable')
+        );
     }
 
     #roleHasOwnedWork(slot) {
