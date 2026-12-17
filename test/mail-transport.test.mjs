@@ -194,3 +194,31 @@ test('MailTransport classifies HTTP 422 validation_error as non-retryable and sk
     );
     assert.equal(fetchCalled,false);
 });
+
+test('MailTransport supports authToken alias and Web Crypto HMAC request signing headers',async function authTokenAndHmacHeaders(){
+    let observedBearer;
+    await sendMailReport(baseRequest({
+        subscriptionKey:undefined,
+        authToken:'twin-v1.payload.sig',
+        fetchImpl:async function captureAuthToken(_url,options){
+            observedBearer=options.headers.Authorization;
+            return jsonResponse({requestId:'00000000-0000-4000-8000-000000000010',status:'accepted'});
+        },
+    }));
+    assert.equal(observedBearer,'Bearer twin-v1.payload.sig');
+
+    let observedHmac;
+    await sendMailReport(baseRequest({
+        subscriptionKey:undefined,
+        hmacSecret:'hmac-test-secret',
+        keyId:'rot-1',
+        timestamp:1700000000,
+        fetchImpl:async function captureHmac(_url,options){
+            observedHmac=options.headers;
+            return jsonResponse({requestId:'00000000-0000-4000-8000-000000000011',status:'accepted'});
+        },
+    }));
+    assert.equal(observedHmac['X-Mail-Timestamp'],'1700000000');
+    assert.equal(observedHmac['X-Mail-Key-Id'],'rot-1');
+    assert.match(observedHmac['X-Mail-Signature'],/^hmac-sha256=[A-Za-z0-9_-]+$/u);
+});

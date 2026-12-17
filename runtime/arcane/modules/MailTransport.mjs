@@ -210,8 +210,62 @@ function requestBodyFrom({report,serializedReport}){
     return validated;
 }
 
+function bytesToHex(bytes){
+    let hex='';
+    for(const byte of bytes){
+        hex+=byte.toString(16).padStart(2,'0');
+    }
+    return hex;
+}
+
+function bytesToBase64Url(bytes){
+    let binary='';
+    for(const byte of bytes){
+        binary+=String.fromCharCode(byte);
+    }
+    return btoa(binary).replaceAll('+','-').replaceAll('/','_').replace(/=+$/u,'');
+}
+
+async function computeMailHmacHeaders({
+    endpointUrl,
+    appName,
+    reportKey,
+    requestBody,
+    hmacSecret,
+    keyId,
+    timestamp
+}){
+    const subtle=globalThis.crypto?.subtle;
+    if(!subtle){
+        throw new MailTransportError('Web Crypto is unavailable for HMAC mail authentication',{
+            code:'MAIL_CRYPTO_UNAVAILABLE'
+        });
+    }
+    const encoder=new TextEncoder();
+    const digest=new Uint8Array(await subtle.digest('SHA-256',encoder.encode(requestBody)));
+    const resolvedTimestamp=String(timestamp??Math.floor(Date.now()/1000));
+    const canonical=`POST\n${endpointUrl.pathname}\n${appName}\n${resolvedTimestamp}\n${reportKey}\n${bytesToHex(digest)}`;
+    const cryptoKey=await subtle.importKey(
+        'raw',
+        encoder.encode(hmacSecret),
+        {name:'HMAC',hash:'SHA-256'},
+        false,
+        ['sign']
+    );
+    const signature=new Uint8Array(await subtle.sign('HMAC',cryptoKey,encoder.encode(canonical)));
+    return {
+        'X-Mail-Timestamp':resolvedTimestamp,
+        'X-Mail-Signature':`hmac-sha256=${bytesToBase64Url(signature)}`,
+        ...(is.string(keyId)&&keyId?{'X-Mail-Key-Id':keyId}:{})
+    };
+}
+
 export async function sendMailReport({
+    authToken,
     subscriptionKey,
+    hmacSecret,
+    keyId,
+    timestamp,
     appName,
     endpoint,
     fetchImpl=globalThis.fetch,
@@ -238,17 +292,36 @@ export async function sendMailReport({
     if(subscriptionKey!==undefined&&subscriptionKey!==null&&!is.string(subscriptionKey)){
         throw new TypeError('Mail subscription key must be a string');
     }
+    if(authToken!==undefined&&authToken!==null&&!is.string(authToken)){
+        throw new TypeError('Mail auth token must be a string');
+    }
+    if(hmacSecret!==undefined&&hmacSecret!==null&&!is.string(hmacSecret)){
+        throw new TypeError('Mail HMAC secret must be a string');
+    }
     if(signal!==undefined&&!(signal instanceof AbortSignal)){
         throw new TypeError('Mail signal must be an AbortSignal');
     }
     const requestBody=requestBodyFrom({report,serializedReport});
+    const bearerCredential=subscriptionKey||authToken||'';
 
     const headers={
         'Content-Type':'application/json',
         'Idempotency-Key':reportKey,
         'X-Mail-App':appName,
     };
-    if(subscriptionKey)headers.Authorization=`Bearer ${subscriptionKey}`;
+    if(bearerCredential)headers.Authorization=`Bearer ${bearerCredential}`;
+    if(hmacSecret){
+        const hmacHeaders=await computeMailHmacHeaders({
+            endpointUrl:new URL(resolvedEndpoint),
+            appName,
+            reportKey,
+            requestBody,
+            hmacSecret,
+            keyId,
+            timestamp
+        });
+        Object.assign(headers,hmacHeaders);
+    }
 
     if(signal?.aborted){
         throw new MailTransportError('Mail request was cancelled',{

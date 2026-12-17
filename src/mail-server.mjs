@@ -1,5 +1,5 @@
 import Is from 'strong-type';
-import {randomUUID} from 'node:crypto';
+import {createHash,createHmac,randomUUID,timingSafeEqual} from 'node:crypto';
 import {inspect} from 'node:util';
 import {Server} from 'node-http-server';
 
@@ -13,6 +13,24 @@ const REQUEST_ID_PATTERN=/^[a-zA-Z0-9-]+$/u;
 const PERMANENT_RATE_CODES=new Set(['daily_quota_exceeded','monthly_quota_exceeded']);
 const RETRYABLE_PROVIDER_STATUSES=new Set([408,425,429,500,502,503,504]);
 const MAX_NODE_TIMER_DELAY_MS=2_147_483_647;
+const CAPABILITY_TOKEN_PREFIXES=new Set(['amail-v1','twin-v1']);
+const DEFAULT_RATE_LIMIT_MAX=60;
+const DEFAULT_RATE_LIMIT_WINDOW_MS=60_000;
+const DEFAULT_AUTH_FAILURE_LIMIT_MAX=20;
+const DEFAULT_AUTH_FAILURE_LIMIT_WINDOW_MS=60_000;
+const DEFAULT_RATE_LIMIT_MAX_CLIENTS=4_096;
+const DEFAULT_HMAC_WINDOW_MS=300_000;
+const DEFAULT_CLOCK_SKEW_SECONDS=30;
+const DEFAULT_VERIFICATION_CACHE_TTL_MS=60_000;
+const DEFAULT_VERIFICATION_TIMEOUT_MS=10_000;
+const MAX_VERIFICATION_CACHE_ENTRIES=4_096;
+const LOOPBACK_HOSTS=new Set(['127.0.0.1','::1','[::1]','localhost']);
+const SENSITIVE_TEXT_PATTERNS=[
+    /Bearer\s+[A-Za-z0-9._~+/=-]+/giu,
+    /\b(?:amail-v1|twin-v1)\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/gu,
+    /hmac-sha256=[A-Za-z0-9+/=_-]+/giu,
+    /\bre_[A-Za-z0-9_-]{8,}/gu
+];
 
 class MailGatewayFault extends Error {
     constructor(code,{details=null,retryable=false,retryAfterMs=0,statusCode=400,uncertain=false}={}){
@@ -50,12 +68,382 @@ function completeErrorDetails(error){
     };
 }
 
-function reportMailError(message,error){
-    console.error(message,inspect(error,{
+function reportMailError(message,error,protectedSecrets=[]){
+    console.error(message,inspect(redactMailSecrets(error,protectedSecrets),{
         depth:null,
         maxArrayLength:null,
         maxStringLength:null
     }));
+}
+
+export function redactMailSecrets(value,protectedSecrets=[]){
+    const literals=[];
+    if(protectedSecrets){
+        for(const candidate of protectedSecrets){
+            if(is.string(candidate)&&candidate.length>=4){
+                literals.push(candidate);
+            }
+        }
+    }
+    literals.sort((left,right)=>right.length-left.length);
+
+    function scrubString(text){
+        let cleaned=text;
+        for(const secret of literals){
+            cleaned=cleaned.split(secret).join('[redacted]');
+        }
+        for(const pattern of SENSITIVE_TEXT_PATTERNS){
+            cleaned=cleaned.replace(pattern,'[redacted]');
+        }
+        return cleaned;
+    }
+
+    function scrubValue(input,seen=new WeakSet()){
+        if(is.string(input)) return scrubString(input);
+        if(!input||!is.object(input)) return input;
+        if(seen.has(input)) return '[circular]';
+        seen.add(input);
+        if(is.array(input)) return input.map(item=>scrubValue(item,seen));
+        const output={};
+        for(const [key,entry] of Object.entries(input)){
+            output[key]=scrubValue(entry,seen);
+        }
+        return output;
+    }
+    return scrubValue(value);
+}
+
+function collectConfigurationSecrets(configuration){
+    const secrets=[];
+    if(is.string(configuration?.apiKey)&&configuration.apiKey) secrets.push(configuration.apiKey);
+    if(configuration?.domainApiKeys instanceof Map){
+        for(const value of configuration.domainApiKeys.values()){
+            if(is.string(value)&&value) secrets.push(value);
+        }
+    }
+    const auth=configuration?.auth;
+    if(auth){
+        for(const s of auth.tokenSigningSecrets?.global??[]) secrets.push(s);
+        if(auth.tokenSigningSecrets?.scoped instanceof Map){
+            for(const list of auth.tokenSigningSecrets.scoped.values()){
+                for(const s of list) secrets.push(s);
+            }
+        }
+        for(const entry of auth.gatewayTokens??[]){
+            if(entry?.token) secrets.push(entry.token);
+        }
+        if(auth.appTokens instanceof Map){
+            for(const list of auth.appTokens.values()){
+                for(const entry of list){
+                    if(entry?.token) secrets.push(entry.token);
+                }
+            }
+        }
+        for(const entry of auth.hmacSecrets?.global??[]){
+            if(entry?.secret) secrets.push(entry.secret);
+        }
+        if(auth.hmacSecrets?.scoped instanceof Map){
+            for(const list of auth.hmacSecrets.scoped.values()){
+                for(const entry of list){
+                    if(entry?.secret) secrets.push(entry.secret);
+                }
+            }
+        }
+        if(is.string(auth.verificationAuthToken)&&auth.verificationAuthToken){
+            secrets.push(auth.verificationAuthToken);
+        }
+    }
+    return secrets;
+}
+
+function safeEqualStrings(left,right){
+    if(!is.string(left)||!is.string(right)) return false;
+    const leftBuffer=Buffer.from(left,'utf8');
+    const rightBuffer=Buffer.from(right,'utf8');
+    if(leftBuffer.length!==rightBuffer.length){
+        timingSafeEqual(rightBuffer,rightBuffer);
+        return false;
+    }
+    return timingSafeEqual(leftBuffer,rightBuffer);
+}
+
+function isLoopbackHost(host){
+    if(!is.string(host)) return false;
+    const normalized=host.trim().toLowerCase();
+    return LOOPBACK_HOSTS.has(normalized);
+}
+
+function extractRecipientDomain(address){
+    if(!is.string(address)) return null;
+    const trimmed=address.trim();
+    if(!trimmed) return null;
+    const angleMatch=/<([^<>]+)>\s*$/u.exec(trimmed);
+    const email=angleMatch?angleMatch[1].trim():trimmed;
+    const atIndex=email.lastIndexOf('@');
+    if(atIndex<=0||atIndex===email.length-1) return null;
+    return email.slice(atIndex+1).toLowerCase();
+}
+
+function normalizeRecipientConstraintList(values,label,{domain=false}={}){
+    if(values===undefined||values===null) return null;
+    const items=is.array(values)?values:is.string(values)?values.split(','):null;
+    if(!items){
+        throw configurationError(`${label} must be an array or comma-separated string.`);
+    }
+    const result=new Set();
+    for(const raw of items){
+        if(!is.string(raw)||!raw.trim()||/[\u0000-\u001f\u007f]/u.test(raw)){
+            throw configurationError(`${label} entries must be nonempty strings without control characters.`);
+        }
+        const value=domain?raw.trim().toLowerCase():raw.trim();
+        result.add(value);
+    }
+    return result;
+}
+
+function normalizeTokenList(raw,label,{secretField='token',allowAppScope=false}={}){
+    if(raw===undefined||raw===null) return [];
+    const items=is.array(raw)?raw:[raw];
+    const entries=[];
+    for(const item of items){
+        if(is.string(item)){
+            if(!item||/[\u0000-\u001f\u007f]/u.test(item)){
+                throw configurationError(`${label} entries must be nonempty strings without control characters.`);
+            }
+            entries.push({[secretField]:item});
+            continue;
+        }
+        if(item&&is.object(item)&&!is.array(item)){
+            const secretValue=item[secretField];
+            if(!is.string(secretValue)||!secretValue||/[\u0000-\u001f\u007f]/u.test(secretValue)){
+                throw configurationError(`${label} entries must supply a nonempty ${secretField}.`);
+            }
+            if(item.expiresAt!==undefined&&item.expiresAt!==null&&!is.finite(Number(item.expiresAt))){
+                throw configurationError(`${label} expiresAt must be a valid timestamp.`);
+            }
+            entries.push({
+                [secretField]:secretValue,
+                ...(is.string(item.id)&&item.id?{id:item.id}:{}),
+                ...(allowAppScope&&is.string(item.appId)&&item.appId?{appId:item.appId}:{}),
+                ...(item.expiresAt!==undefined&&item.expiresAt!==null?{expiresAt:Number(item.expiresAt)}:{}),
+                ...(item.allowedRecipients!==undefined?{
+                    allowedRecipients:normalizeRecipientConstraintList(item.allowedRecipients,`${label}.allowedRecipients`)
+                }:{}),
+                ...(item.allowedRecipientDomains!==undefined?{
+                    allowedRecipientDomains:normalizeRecipientConstraintList(item.allowedRecipientDomains,`${label}.allowedRecipientDomains`,{domain:true})
+                }:{}),
+                ...(item.allowedFromDomains!==undefined?{
+                    allowedFromDomains:normalizeRecipientConstraintList(item.allowedFromDomains,`${label}.allowedFromDomains`,{domain:true})
+                }:{})
+            });
+            continue;
+        }
+        throw configurationError(`${label} entries must be strings or descriptor objects.`);
+    }
+    return entries;
+}
+
+function normalizeScopedSecrets(raw,label,{secretField='secret',asObjects=false}={}){
+    const global=[];
+    const scoped=new Map();
+    if(raw===undefined||raw===null){
+        return {global,scoped};
+    }
+    if(is.string(raw)||is.array(raw)){
+        const list=normalizeTokenList(raw,label,{secretField});
+        for(const entry of list){
+            global.push(asObjects?entry:entry[secretField]);
+        }
+        return {global,scoped};
+    }
+    if(is.object(raw)){
+        const mapEntries=raw instanceof Map?raw.entries():Object.entries(raw);
+        for(const [scopeKey,value] of mapEntries){
+            if(!is.string(scopeKey)||!scopeKey.trim()){
+                throw configurationError(`${label} map keys must be nonempty strings.`);
+            }
+            const list=normalizeTokenList(value,`${label}[${JSON.stringify(scopeKey)}]`,{secretField});
+            if(list.length>0){
+                scoped.set(
+                    scopeKey.trim(),
+                    list.map(entry=>(asObjects?entry:entry[secretField]))
+                );
+            }
+        }
+        return {global,scoped};
+    }
+    throw configurationError(`${label} must be a string, array, or map of secrets.`);
+}
+
+export function mintMailCapabilityToken({
+    app='arcane',
+    sub='',
+    scope='mail:send',
+    allowedRecipients,
+    allowedRecipientDomains,
+    allowedFromDomains,
+    ttlSeconds=900,
+    kid,
+    signingSecret,
+    nowMs=Date.now(),
+    tokenPrefix='amail-v1'
+}={}){
+    if(!is.string(signingSecret)||!signingSecret.trim()){
+        throw configurationError('A nonempty signingSecret is required to mint a mail capability token.');
+    }
+    if(!CAPABILITY_TOKEN_PREFIXES.has(tokenPrefix)){
+        throw configurationError('tokenPrefix must be "amail-v1" or "twin-v1".');
+    }
+    if(!is.finite(ttlSeconds)||ttlSeconds<=0){
+        throw configurationError('ttlSeconds must be a positive number.');
+    }
+    const iat=Math.floor(nowMs/1000);
+    const payload={
+        ...(is.string(app)&&app.trim()?{app:app.trim()}:{}),
+        ...(is.string(sub)&&sub.trim()?{sub:sub.trim()}:{}),
+        ...(scope?{scope}:{}),
+        ...(is.string(kid)&&kid.trim()?{kid:kid.trim()}:{}),
+        ...(allowedRecipients!==undefined?{allowedRecipients:[...allowedRecipients]}:{}),
+        ...(allowedRecipientDomains!==undefined?{allowedRecipientDomains:[...allowedRecipientDomains]}:{}),
+        ...(allowedFromDomains!==undefined?{allowedFromDomains:[...allowedFromDomains]}:{}),
+        jti:randomUUID(),
+        iat,
+        exp:iat+Math.trunc(ttlSeconds)
+    };
+    const payloadB64=Buffer.from(JSON.stringify(payload),'utf8').toString('base64url');
+    const sigB64=createHmac('sha256',signingSecret.trim())
+        .update(`${tokenPrefix}.${payloadB64}`)
+        .digest('base64url');
+    return `${tokenPrefix}.${payloadB64}.${sigB64}`;
+}
+
+function candidateSecretsForToken(signingSecrets,kid,claimApp){
+    const candidates=[];
+    if(signingSecrets instanceof Map){
+        if(kid&&signingSecrets.has(kid)) candidates.push(...signingSecrets.get(kid));
+        if(claimApp&&signingSecrets.has(claimApp)) candidates.push(...signingSecrets.get(claimApp));
+        for(const list of signingSecrets.values()){
+            candidates.push(...list);
+        }
+        return candidates;
+    }
+    if(is.string(signingSecrets)) return [signingSecrets];
+    if(is.array(signingSecrets)) return signingSecrets;
+    if(signingSecrets&&is.object(signingSecrets)){
+        if(signingSecrets.scoped instanceof Map){
+            if(kid&&signingSecrets.scoped.has(kid)) candidates.push(...signingSecrets.scoped.get(kid));
+            if(claimApp&&signingSecrets.scoped.has(claimApp)) candidates.push(...signingSecrets.scoped.get(claimApp));
+        }
+        if(is.array(signingSecrets.global)) candidates.push(...signingSecrets.global);
+        if(signingSecrets.scoped instanceof Map&&!kid){
+            for(const [key,list] of signingSecrets.scoped.entries()){
+                if(key!==claimApp) candidates.push(...list);
+            }
+        }
+    }
+    return candidates;
+}
+
+export function verifyMailCapabilityToken(token,signingSecrets,{
+    nowMs=Date.now(),
+    maxTtlSeconds=null,
+    clockSkewSeconds=DEFAULT_CLOCK_SKEW_SECONDS,
+    expectedApp=null
+}={}){
+    if(!is.string(token)||!token) return null;
+    const parts=token.split('.');
+    if(parts.length!==3) return null;
+    const [prefix,payloadB64,sigB64]=parts;
+    if(!CAPABILITY_TOKEN_PREFIXES.has(prefix)||!payloadB64||!sigB64){
+        return null;
+    }
+    let claims;
+    try{
+        claims=JSON.parse(Buffer.from(payloadB64,'base64url').toString('utf8'));
+    }catch{
+        return null;
+    }
+    if(!claims||!is.object(claims)||is.array(claims)){
+        return null;
+    }
+    const kid=is.string(claims.kid)&&claims.kid?claims.kid:null;
+    const claimApp=is.string(claims.app)&&claims.app?claims.app:null;
+    const candidates=candidateSecretsForToken(signingSecrets,kid,claimApp);
+    let verified=false;
+    for(const secret of candidates){
+        if(!is.string(secret)||!secret) continue;
+        const expectedSig=createHmac('sha256',secret)
+            .update(`${prefix}.${payloadB64}`)
+            .digest('base64url');
+        if(safeEqualStrings(sigB64,expectedSig)){
+            verified=true;
+            break;
+        }
+    }
+    if(!verified) return null;
+    const nowSeconds=nowMs/1000;
+    const skew=is.finite(clockSkewSeconds)&&clockSkewSeconds>=0?clockSkewSeconds:0;
+    if(!is.finite(claims.exp)||nowSeconds>=claims.exp+skew){
+        return null;
+    }
+    if(claims.nbf!==undefined&&(!is.finite(claims.nbf)||nowSeconds+skew<claims.nbf)){
+        return null;
+    }
+    if(claims.iat!==undefined&&(!is.finite(claims.iat)||claims.iat>nowSeconds+skew)){
+        return null;
+    }
+    if(is.finite(maxTtlSeconds)&&maxTtlSeconds>0){
+        const issuedAt=is.finite(claims.iat)?claims.iat:nowSeconds;
+        if(claims.exp-issuedAt>maxTtlSeconds){
+            return null;
+        }
+    }
+    if(claims.scope!==undefined){
+        const scopes=is.array(claims.scope)
+            ?claims.scope
+            :is.string(claims.scope)?claims.scope.split(/\s+/u):[];
+        if(!scopes.includes('mail:send')&&!scopes.includes('*')){
+            return null;
+        }
+    }
+    if(is.array(claims.capabilities)&&!claims.capabilities.includes('mail:send')&&!claims.capabilities.includes('*')){
+        return null;
+    }
+    if(is.string(expectedApp)&&expectedApp&&claimApp&&claimApp.toLowerCase()!==expectedApp.toLowerCase()){
+        return null;
+    }
+    return claims;
+}
+
+export function signMailRequestHeaders({
+    method='POST',
+    path=RESEND_MAIL_PATH,
+    appName,
+    idempotencyKey,
+    body='',
+    secret,
+    timestamp=Math.floor(Date.now()/1000),
+    keyId
+}={}){
+    if(!is.string(secret)||!secret){
+        throw configurationError('An HMAC secret is required to sign a mail request.');
+    }
+    if(!is.string(appName)||!appName){
+        throw configurationError('appName is required to sign a mail request.');
+    }
+    if(!is.string(idempotencyKey)||!idempotencyKey){
+        throw configurationError('idempotencyKey is required to sign a mail request.');
+    }
+    const bodyText=is.string(body)?body:JSON.stringify(body);
+    const bodyDigest=createHash('sha256').update(bodyText,'utf8').digest('hex');
+    const canonical=`${String(method).toUpperCase()}\n${path}\n${appName}\n${String(timestamp)}\n${idempotencyKey}\n${bodyDigest}`;
+    const signature=createHmac('sha256',secret).update(canonical,'utf8').digest('base64url');
+    return {
+        'X-Mail-App':appName,
+        'X-Mail-Timestamp':String(timestamp),
+        'X-Mail-Signature':`hmac-sha256=${signature}`,
+        ...(is.string(keyId)&&keyId?{'X-Mail-Key-Id':keyId}:{})
+    };
 }
 
 function readRetryDelayMs(retryDelayMs=1_000){
@@ -133,11 +521,211 @@ function resolveProviderApiKey(configuration,effectiveFrom){
     return configuration.apiKey;
 }
 
+function parseOptionalBoolean(value,fallback,label){
+    if(value===undefined) return fallback;
+    if(!is.boolean(value)){
+        throw configurationError(`${label} must be a boolean when supplied.`);
+    }
+    return value;
+}
+
+function parseNonNegativeInteger(value,fallback,label,{min=0,max=MAX_NODE_TIMER_DELAY_MS}={}){
+    if(value===undefined||value===null) return fallback;
+    if(!is.safeInteger(value)||value<min||(max!==null&&value>max)){
+        throw configurationError(`${label} must be an integer${max===null?` of at least ${min}`:` from ${min} through ${max}`}.`);
+    }
+    return value;
+}
+
+function resolveVerificationUrl(rawUrl){
+    if(rawUrl===undefined||rawUrl===null||rawUrl==='') return null;
+    if(!is.string(rawUrl)){
+        throw configurationError('auth.verificationUrl must be a URL string.');
+    }
+    let parsed;
+    try{
+        parsed=new URL(rawUrl);
+    }catch{
+        throw configurationError('auth.verificationUrl must be a valid URL.');
+    }
+    if(parsed.protocol!=='https:'&&!(parsed.protocol==='http:'&&isLoopbackHost(parsed.hostname))){
+        throw configurationError('auth.verificationUrl must use HTTPS (or HTTP on loopback).');
+    }
+    return parsed.href;
+}
+
+function resolveMailAuthConfiguration(options){
+    const rawAuth=options.auth===undefined?{}:options.auth;
+    if(!rawAuth||!is.object(rawAuth)||is.array(rawAuth)){
+        throw configurationError('auth must be an object when supplied.');
+    }
+    const tokenSigningSecrets=normalizeScopedSecrets(
+        rawAuth.tokenSigningSecrets??options.tokenSigningSecrets,
+        'auth.tokenSigningSecrets',
+        {secretField:'secret'}
+    );
+    const gatewayTokens=normalizeTokenList(
+        rawAuth.gatewayTokens??options.gatewayTokens,
+        'auth.gatewayTokens',
+        {secretField:'token',allowAppScope:true}
+    );
+    const appTokens=normalizeScopedSecrets(
+        rawAuth.appTokens??options.appTokens,
+        'auth.appTokens',
+        {secretField:'token',asObjects:true}
+    );
+    if(appTokens.global.length>0){
+        throw configurationError('auth.appTokens must map application names to tokens.');
+    }
+    const hmacSecrets=normalizeScopedSecrets(
+        rawAuth.hmacSecrets??options.hmacSecrets,
+        'auth.hmacSecrets',
+        {secretField:'secret',asObjects:true}
+    );
+    const verificationUrl=resolveVerificationUrl(rawAuth.verificationUrl??options.verificationUrl);
+    const verificationAuthToken=rawAuth.verificationAuthToken??options.verificationAuthToken??null;
+    if(verificationAuthToken!==null&&(!is.string(verificationAuthToken)||!verificationAuthToken)){
+        throw configurationError('auth.verificationAuthToken must be a nonempty string when supplied.');
+    }
+    const verifySubscription=rawAuth.verifySubscription??options.verifySubscription;
+    if(verifySubscription!==undefined&&!is.function(verifySubscription)){
+        throw configurationError('verifySubscription must be a function when supplied.');
+    }
+    const hmacWindowMs=parseNonNegativeInteger(
+        rawAuth.hmacWindowMs??options.hmacWindowMs,
+        DEFAULT_HMAC_WINDOW_MS,
+        'auth.hmacWindowMs',
+        {min:1}
+    );
+    const maxTokenTtlSeconds=rawAuth.maxTokenTtlSeconds===undefined&&options.maxTokenTtlSeconds===undefined
+        ?null
+        :rawAuth.maxTokenTtlSeconds===null||options.maxTokenTtlSeconds===null
+            ?null
+            :parseNonNegativeInteger(
+                rawAuth.maxTokenTtlSeconds??options.maxTokenTtlSeconds,
+                null,
+                'auth.maxTokenTtlSeconds',
+                {min:1,max:null}
+            );
+    const clockSkewSeconds=parseNonNegativeInteger(
+        rawAuth.clockSkewSeconds??options.clockSkewSeconds,
+        DEFAULT_CLOCK_SKEW_SECONDS,
+        'auth.clockSkewSeconds',
+        {min:0,max:3_600}
+    );
+    const verificationCacheTtlMs=parseNonNegativeInteger(
+        rawAuth.verificationCacheTtlMs??options.verificationCacheTtlMs,
+        DEFAULT_VERIFICATION_CACHE_TTL_MS,
+        'auth.verificationCacheTtlMs',
+        {min:0}
+    );
+    const verificationTimeoutMs=parseNonNegativeInteger(
+        rawAuth.verificationTimeoutMs??options.verificationTimeoutMs,
+        DEFAULT_VERIFICATION_TIMEOUT_MS,
+        'auth.verificationTimeoutMs',
+        {min:1}
+    );
+    const allowSameIpBypass=parseOptionalBoolean(
+        rawAuth.allowSameIpBypass??options.allowSameIpBypass,
+        false,
+        'auth.allowSameIpBypass'
+    );
+    const requireRecipientPolicy=parseOptionalBoolean(
+        rawAuth.requireRecipientPolicy??options.requireRecipientPolicy,
+        false,
+        'auth.requireRecipientPolicy'
+    );
+    const hasTokenAuth=Boolean(
+        tokenSigningSecrets.global.length
+        ||tokenSigningSecrets.scoped.size
+        ||gatewayTokens.length
+        ||appTokens.scoped.size
+        ||hmacSecrets.global.length
+        ||hmacSecrets.scoped.size
+        ||verificationUrl
+    );
+    const hasSubscriptionOnly=Boolean(verifySubscription)&&!hasTokenAuth;
+    const hasAnyAuth=hasTokenAuth||Boolean(verifySubscription);
+    return {
+        allowSameIpBypass,
+        appTokens:appTokens.scoped,
+        clockSkewSeconds,
+        gatewayTokens,
+        hasAnyAuth,
+        hasHmacAuth:Boolean(hmacSecrets.global.length||hmacSecrets.scoped.size),
+        hasSubscriptionOnly,
+        hasTokenAuth,
+        hmacSecrets,
+        hmacWindowMs,
+        maxTokenTtlSeconds,
+        requireRecipientPolicy,
+        tokenSigningSecrets,
+        verificationAuthToken,
+        verificationCacheTtlMs,
+        verificationTimeoutMs,
+        verificationUrl,
+        verifySubscription
+    };
+}
+
+function resolveMailRateLimitConfiguration(options){
+    const rawRateLimit=options.rateLimit===undefined?{}:options.rateLimit;
+    if(!rawRateLimit||!is.object(rawRateLimit)||is.array(rawRateLimit)){
+        throw configurationError('rateLimit must be an object when supplied.');
+    }
+    return {
+        authFailureMax:parseNonNegativeInteger(
+            rawRateLimit.authFailureMax??options.authFailureRateLimitMax,
+            DEFAULT_AUTH_FAILURE_LIMIT_MAX,
+            'rateLimit.authFailureMax',
+            {min:0,max:null}
+        ),
+        authFailureWindowMs:parseNonNegativeInteger(
+            rawRateLimit.authFailureWindowMs??options.authFailureRateLimitWindowMs,
+            DEFAULT_AUTH_FAILURE_LIMIT_WINDOW_MS,
+            'rateLimit.authFailureWindowMs',
+            {min:1}
+        ),
+        max:parseNonNegativeInteger(
+            rawRateLimit.max??options.rateLimitMax,
+            DEFAULT_RATE_LIMIT_MAX,
+            'rateLimit.max',
+            {min:0,max:null}
+        ),
+        maxClients:parseNonNegativeInteger(
+            rawRateLimit.maxClients??options.rateLimitMaxClients,
+            DEFAULT_RATE_LIMIT_MAX_CLIENTS,
+            'rateLimit.maxClients',
+            {min:1,max:null}
+        ),
+        trustProxy:parseOptionalBoolean(
+            rawRateLimit.trustProxy??options.rateLimitTrustProxy,
+            false,
+            'rateLimit.trustProxy'
+        ),
+        windowMs:parseNonNegativeInteger(
+            rawRateLimit.windowMs??options.rateLimitWindowMs,
+            DEFAULT_RATE_LIMIT_WINDOW_MS,
+            'rateLimit.windowMs',
+            {min:1}
+        )
+    };
+}
+
 function resolveMailServerConfiguration(options={}){
     if(!options||!is.object(options)||is.array(options)){
         throw configurationError('Mail server options must be an object.');
     }
+    const devMode=parseOptionalBoolean(options.devMode,false,'devMode');
+    if(devMode&&options.host!==undefined&&!isLoopbackHost(options.host)){
+        throw configurationError('devMode is only permitted on loopback hosts (127.0.0.1, ::1, localhost).');
+    }
     const recipientAllowlist=options.recipientAllowlist??[];
+    const recipientDomainAllowlist=normalizeRecipientConstraintList(
+        options.recipientDomainAllowlist,
+        'recipientDomainAllowlist',
+        {domain:true}
+    )??new Set();
     const errorRecipients=options.errorRecipients??[];
     const allowedRecipients=new Set(recipientAllowlist);
     const fetchImpl=options.fetchImpl??globalThis.fetch;
@@ -147,32 +735,58 @@ function resolveMailServerConfiguration(options={}){
     if(options.onEvent!==undefined&&!is.function(options.onEvent)){
         throw configurationError('onEvent must be a function when supplied.');
     }
+    if(options.onAuditEvent!==undefined&&!is.function(options.onAuditEvent)){
+        throw configurationError('onAuditEvent must be a function when supplied.');
+    }
+    if(options.auditLogger!==undefined&&(!options.auditLogger||!is.object(options.auditLogger))){
+        throw configurationError('auditLogger must be an object when supplied.');
+    }
     if(options.requestIdFactory!==undefined&&!is.function(options.requestIdFactory)){
         throw configurationError('requestIdFactory must be a function when supplied.');
     }
-    if(options.verifySubscription!==undefined&&!is.function(options.verifySubscription)){
-        throw configurationError('verifySubscription must be a function when supplied.');
+    if(options.clock!==undefined&&!is.function(options.clock)){
+        throw configurationError('clock must be a function when supplied.');
+    }
+    const auth=resolveMailAuthConfiguration(options);
+    if(!devMode&&!auth.hasAnyAuth){
+        throw configurationError(
+            'Arcane Mail Gateway requires authenticated ingress (configure auth.tokenSigningSecrets, auth.gatewayTokens, auth.appTokens, auth.hmacSecrets, auth.verificationUrl, or verifySubscription), or explicitly enable devMode on a loopback host.'
+        );
+    }
+    const rateLimit=resolveMailRateLimitConfiguration(options);
+    let callerAuthentication='none';
+    if(auth.hasAnyAuth){
+        callerAuthentication=auth.hasSubscriptionOnly?'subscription':'authenticated';
+    }else if(devMode){
+        callerAuthentication='dev-mode';
     }
     return {
-        allowAnyRecipient:recipientAllowlist.length===0,
+        allowAnyRecipient:recipientAllowlist.length===0&&recipientDomainAllowlist.size===0,
         allowedOrigins:new Set(options.allowedOrigins??[]),
+        allowedRecipientDomains:recipientDomainAllowlist,
         allowedRecipients,
         apiKey:options.apiKey,
         appId:options.appId,
+        auditLogger:options.auditLogger,
+        auth,
         bodyTimeoutMs:optionalTimeoutMs(options.bodyTimeoutMs,'bodyTimeoutMs'),
+        clock:options.clock??Date.now,
+        devMode,
         domainApiKeys:resolveDomainApiKeys(options.domainApiKeys),
         errorRecipients,
         fetchImpl,
         from:options.from,
         host:options.host??'0.0.0.0',
-        callerAuthentication:options.verifySubscription?'subscription':'none',
+        callerAuthentication,
+        onAuditEvent:options.onAuditEvent,
         onEvent:options.onEvent,
         port:options.port??4433,
         providerTimeoutMs:optionalTimeoutMs(options.providerTimeoutMs,'providerTimeoutMs'),
+        rateLimit,
         requestIdFactory:options.requestIdFactory??randomUUID,
         retryableDelayMs:readRetryDelayMs(options.retryableDelayMs),
         signal:options.signal,
-        verifySubscription:options.verifySubscription
+        verifySubscription:auth.verifySubscription
     };
 }
 
@@ -209,49 +823,436 @@ function requireRequestHeader(request, headerName) {
     return headerValue;
 }
 
-async function verifyMailSubscription(request,configuration,signal){
-    const appName=requireRequestHeader(request,'x-mail-app');
-    const authorization = readRequestHeader(request, 'authorization');
-    const subscriptionKey = authorization
-        ? /^Bearer (.+)$/iu.exec(authorization)?.[1]
-        : undefined;
-    if(!subscriptionKey){
-        throw new MailGatewayFault('mail_subscription_required',{statusCode:401});
+function createSlidingWindowRateLimiter({max,windowMs,maxClients,clock}){
+    const clients=new Map();
+    function consume(key){
+        if(!max||max<=0){
+            return {allowed:true,retryAfterMs:0};
+        }
+        const now=clock();
+        let entry=clients.get(key);
+        if(!entry||now>=entry.resetAt){
+            entry={count:0,resetAt:now+windowMs};
+        }else{
+            clients.delete(key);
+        }
+        clients.set(key,entry);
+        entry.count+=1;
+        if(clients.size>maxClients){
+            clients.delete(clients.keys().next().value);
+        }
+        const allowed=entry.count<=max;
+        return {
+            allowed,
+            retryAfterMs:allowed?0:Math.max(1_000,entry.resetAt-now)
+        };
     }
-    let verified;
+    function isBlocked(key){
+        if(!max||max<=0) return {blocked:false,retryAfterMs:0};
+        const now=clock();
+        const entry=clients.get(key);
+        if(!entry||now>=entry.resetAt){
+            return {blocked:false,retryAfterMs:0};
+        }
+        const blocked=entry.count>=max;
+        return {
+            blocked,
+            retryAfterMs:blocked?Math.max(1_000,entry.resetAt-now):0
+        };
+    }
+    return {consume,isBlocked};
+}
+
+function resolveClientIp(request,trustProxy){
+    if(trustProxy){
+        const forwarded=readRequestHeader(request,'x-forwarded-for');
+        if(is.string(forwarded)&&forwarded.trim()){
+            const first=forwarded.split(',')[0].trim();
+            if(first) return first;
+        }
+    }
+    return request.socket?.remoteAddress||'unknown';
+}
+
+function extractHmacTimestampMs(rawTimestamp){
+    if(!is.string(rawTimestamp)||!rawTimestamp.trim()) return null;
+    const trimmed=rawTimestamp.trim();
+    if(/^\d+$/u.test(trimmed)){
+        const numeric=Number(trimmed);
+        if(!is.finite(numeric)) return null;
+        return trimmed.length<=11?numeric*1000:numeric;
+    }
+    const parsed=Date.parse(trimmed);
+    return is.finite(parsed)?parsed:null;
+}
+
+function verifyHmacRequestSignature({
+    method,
+    path,
+    appName,
+    timestampHeader,
+    idempotencyKey,
+    signatureHeader,
+    keyId,
+    bodyText,
+    configuration,
+    nowMs
+}){
+    const tsMs=extractHmacTimestampMs(timestampHeader);
+    if(tsMs===null||Math.abs(nowMs-tsMs)>configuration.auth.hmacWindowMs){
+        return null;
+    }
+    const rawSig=is.string(signatureHeader)?signatureHeader.trim():'';
+    const providedSig=/^hmac-sha256=(.+)$/iu.exec(rawSig)?.[1]?.trim()||rawSig;
+    if(!providedSig) return null;
+    const bodyDigest=createHash('sha256').update(bodyText,'utf8').digest('hex');
+    const canonical=`${String(method).toUpperCase()}\n${path}\n${appName}\n${timestampHeader.trim()}\n${idempotencyKey}\n${bodyDigest}`;
+    const candidateEntries=[];
+    if(configuration.auth.hmacSecrets.scoped.has(appName)){
+        candidateEntries.push(...configuration.auth.hmacSecrets.scoped.get(appName));
+    }
+    candidateEntries.push(...configuration.auth.hmacSecrets.global);
+    for(const entry of candidateEntries){
+        if(!entry?.secret) continue;
+        if(keyId&&entry.id&&entry.id!==keyId) continue;
+        if(entry.expiresAt!==undefined&&nowMs>=entry.expiresAt) continue;
+        const expectedB64=createHmac('sha256',entry.secret).update(canonical,'utf8').digest('base64url');
+        const expectedHex=createHmac('sha256',entry.secret).update(canonical,'utf8').digest('hex');
+        if(safeEqualStrings(providedSig,expectedB64)||safeEqualStrings(providedSig,expectedHex)){
+            return {
+                authenticated:true,
+                authMethod:'hmac',
+                appId:appName,
+                subjectId:entry.id||appName,
+                rateLimitKey:`hmac:${appName}:${entry.id||'default'}`,
+                allowedRecipients:entry.allowedRecipients??null,
+                allowedRecipientDomains:entry.allowedRecipientDomains??null,
+                allowedFromDomains:entry.allowedFromDomains??null
+            };
+        }
+    }
+    return null;
+}
+
+function authConstraintsFromClaims(claims){
+    return {
+        allowedRecipients:claims.allowedRecipients!==undefined
+            ?normalizeRecipientConstraintList(claims.allowedRecipients,'token.allowedRecipients')
+            :claims.recipients!==undefined
+                ?normalizeRecipientConstraintList(claims.recipients,'token.recipients')
+                :null,
+        allowedRecipientDomains:claims.allowedRecipientDomains!==undefined
+            ?normalizeRecipientConstraintList(claims.allowedRecipientDomains,'token.allowedRecipientDomains',{domain:true})
+            :null,
+        allowedFromDomains:claims.allowedFromDomains!==undefined
+            ?normalizeRecipientConstraintList(claims.allowedFromDomains,'token.allowedFromDomains',{domain:true})
+            :null
+    };
+}
+
+async function verifyRemoteSubscription({appName,subscriptionKey,configuration,signal,verificationCache}){
+    const digest=createHash('sha256').update(`${appName}\u0000${subscriptionKey}`,'utf8').digest('hex');
+    const now=configuration.clock();
+    if(configuration.auth.verificationCacheTtlMs>0){
+        const cached=verificationCache.get(digest);
+        if(cached&&now<cached.expiresAt){
+            return cached.result;
+        }
+        verificationCache.delete(digest);
+    }
+    const timeoutController=new AbortController();
+    let timedOut=false;
+    const forwardAbort=()=>timeoutController.abort(signal?.reason??new Error('Mail request cancelled.'));
+    signal?.addEventListener('abort',forwardAbort,{once:true});
+    const timer=setTimeout(()=>{
+        timedOut=true;
+        timeoutController.abort(new Error('Subscription verification timed out.'));
+    },configuration.auth.verificationTimeoutMs);
+    timer.unref?.();
+    let response;
+    let payload;
     try{
-        signal.throwIfAborted();
-        verified=await waitForResultOrAbort(configuration.verifySubscription({
-            appName,
-            subscriptionKey,
-            signal
+        const headers={'Content-Type':'application/json'};
+        if(configuration.auth.verificationAuthToken){
+            headers.Authorization=`Bearer ${configuration.auth.verificationAuthToken}`;
+        }
+        response=await waitForResultOrAbort(configuration.fetchImpl(configuration.auth.verificationUrl,{
+            method:'POST',
+            headers,
+            body:JSON.stringify({appName,subscriptionKey}),
+            redirect:'error',
+            signal:timeoutController.signal
         }),signal);
+        const text=await readProviderResponseText(response,timeoutController.signal);
+        payload=parseProviderResponse(text);
     }catch(error){
-        if(signal.aborted){
-            throw new MailGatewayFault('mail_request_cancelled',{
-                retryable:true,
-                statusCode:408
-            });
+        if(signal?.aborted){
+            throw new MailGatewayFault('mail_request_cancelled',{retryable:true,statusCode:408});
         }
         throw new MailGatewayFault('mail_subscription_verification_failed',{
-            details:completeErrorDetails(error),
+            details:timedOut?{reason:'verification_timeout'}:completeErrorDetails(error),
+            retryable:true,
+            retryAfterMs:configuration.retryableDelayMs,
+            statusCode:503
+        });
+    }finally{
+        clearTimeout(timer);
+        signal?.removeEventListener('abort',forwardAbort);
+    }
+    if(response.status>=500||response.status===408||response.status===429||payload?.status==='VERIFICATION_UNAVAILABLE'){
+        throw new MailGatewayFault('mail_subscription_verification_failed',{
+            details:{providerStatus:response.status,status:payload?.status??null},
             retryable:true,
             retryAfterMs:configuration.retryableDelayMs,
             statusCode:503
         });
     }
-    if(verified!==true){
-        throw new MailGatewayFault('mail_subscription_invalid',{statusCode:401});
+    const authorized=response.ok&&payload?.ok===true&&payload?.status==='active';
+    if(!authorized){
+        return false;
     }
-    return appName;
+    const result={
+        authorized:true,
+        appName:is.string(payload.appName)&&payload.appName?payload.appName:appName
+    };
+    if(configuration.auth.verificationCacheTtlMs>0){
+        if(verificationCache.size>=MAX_VERIFICATION_CACHE_ENTRIES){
+            verificationCache.delete(verificationCache.keys().next().value);
+        }
+        verificationCache.set(digest,{
+            result,
+            expiresAt:configuration.clock()+configuration.auth.verificationCacheTtlMs
+        });
+    }
+    return result;
 }
 
-function createCorsResponseHeaders(origin){
+async function authenticateMailRequest(request,configuration,signal,{
+    readBodyOnce,
+    verificationCache
+}){
+    const auth=configuration.auth;
+    const nowMs=configuration.clock();
+    const headerApp=readRequestHeader(request,'x-mail-app');
+    const authorization=readRequestHeader(request,'authorization');
+    const signatureHeader=readRequestHeader(request,'x-mail-signature');
+    const timestampHeader=readRequestHeader(request,'x-mail-timestamp');
+    const keyId=readRequestHeader(request,'x-mail-key-id');
+    const clientIp=resolveClientIp(request,configuration.rateLimit.trustProxy);
+
+    if(auth.allowSameIpBypass){
+        const requesterIp=request.socket?.remoteAddress;
+        const serverIp=request.socket?.localAddress;
+        if(requesterIp&&requesterIp===serverIp){
+            return {
+                authenticated:true,
+                authMethod:'same_ip',
+                appId:headerApp||configuration.appId||'same-ip',
+                subjectId:'same-ip',
+                rateLimitKey:`same_ip:${requesterIp}`,
+                bodyText:null
+            };
+        }
+    }
+
+    if(authorization!==undefined){
+        const bearerMatch=/^Bearer (.+)$/iu.exec(authorization);
+        const token=bearerMatch?.[1];
+        if(!token){
+            throw new MailGatewayFault(
+                auth.hasSubscriptionOnly?'mail_subscription_required':'mail_auth_required',
+                {statusCode:401}
+            );
+        }
+        for(const entry of auth.gatewayTokens){
+            if(entry.expiresAt!==undefined&&nowMs>=entry.expiresAt) continue;
+            if(!safeEqualStrings(token,entry.token)) continue;
+            if(entry.appId&&headerApp&&entry.appId.toLowerCase()!==headerApp.toLowerCase()){
+                throw new MailGatewayFault('mail_auth_invalid',{statusCode:401});
+            }
+            const resolvedApp=headerApp||entry.appId||configuration.appId||'gateway';
+            return {
+                authenticated:true,
+                authMethod:'gateway_token',
+                appId:resolvedApp,
+                subjectId:entry.id||resolvedApp,
+                rateLimitKey:`gateway:${entry.id||resolvedApp}`,
+                allowedRecipients:entry.allowedRecipients??null,
+                allowedRecipientDomains:entry.allowedRecipientDomains??null,
+                allowedFromDomains:entry.allowedFromDomains??null,
+                bodyText:null
+            };
+        }
+        if(headerApp&&auth.appTokens.has(headerApp)){
+            for(const entry of auth.appTokens.get(headerApp)){
+                if(entry.expiresAt!==undefined&&nowMs>=entry.expiresAt) continue;
+                if(safeEqualStrings(token,entry.token)){
+                    return {
+                        authenticated:true,
+                        authMethod:'app_token',
+                        appId:headerApp,
+                        subjectId:entry.id||headerApp,
+                        rateLimitKey:`app:${headerApp}:${entry.id||'default'}`,
+                        allowedRecipients:entry.allowedRecipients??null,
+                        allowedRecipientDomains:entry.allowedRecipientDomains??null,
+                        allowedFromDomains:entry.allowedFromDomains??null,
+                        bodyText:null
+                    };
+                }
+            }
+        }
+        const tokenPrefix=token.split('.')[0];
+        const hasSigningSecrets=auth.tokenSigningSecrets.global.length>0||auth.tokenSigningSecrets.scoped.size>0;
+        if(CAPABILITY_TOKEN_PREFIXES.has(tokenPrefix)&&hasSigningSecrets){
+            const claims=verifyMailCapabilityToken(token,auth.tokenSigningSecrets,{
+                nowMs,
+                maxTtlSeconds:auth.maxTokenTtlSeconds,
+                clockSkewSeconds:auth.clockSkewSeconds,
+                expectedApp:headerApp||null
+            });
+            if(claims){
+                const constraints=authConstraintsFromClaims(claims);
+                const resolvedApp=headerApp||claims.app||configuration.appId||'capability';
+                return {
+                    authenticated:true,
+                    authMethod:'signed_token',
+                    appId:resolvedApp,
+                    subjectId:claims.sub||claims.jti||claims.kid||resolvedApp,
+                    rateLimitKey:`token:${resolvedApp}:${claims.sub||claims.jti||clientIp}`,
+                    ...constraints,
+                    bodyText:null
+                };
+            }
+            if(!auth.verifySubscription){
+                throw new MailGatewayFault('mail_token_invalid',{statusCode:401});
+            }
+        }
+        if(auth.verifySubscription||auth.verificationUrl){
+            const appName=requireRequestHeader(request,'x-mail-app');
+            let verified;
+            if(auth.verifySubscription){
+                try{
+                    signal.throwIfAborted();
+                    verified=await waitForResultOrAbort(auth.verifySubscription({
+                        appName,
+                        subscriptionKey:token,
+                        signal
+                    }),signal);
+                }catch(error){
+                    if(signal.aborted){
+                        throw new MailGatewayFault('mail_request_cancelled',{
+                            retryable:true,
+                            statusCode:408
+                        });
+                    }
+                    throw new MailGatewayFault('mail_subscription_verification_failed',{
+                        details:completeErrorDetails(error),
+                        retryable:true,
+                        retryAfterMs:configuration.retryableDelayMs,
+                        statusCode:503
+                    });
+                }
+            }else{
+                verified=await verifyRemoteSubscription({
+                    appName,
+                    subscriptionKey:token,
+                    configuration,
+                    signal,
+                    verificationCache
+                });
+            }
+            if(verified===true){
+                return {
+                    authenticated:true,
+                    authMethod:'subscription',
+                    appId:appName,
+                    subjectId:appName,
+                    rateLimitKey:`sub:${appName}:${clientIp}`,
+                    bodyText:null
+                };
+            }
+            if(verified&&is.object(verified)&&verified.authorized===true){
+                const constraints=authConstraintsFromClaims(verified);
+                const resolvedApp=is.string(verified.appName)&&verified.appName?verified.appName:appName;
+                return {
+                    authenticated:true,
+                    authMethod:'subscription',
+                    appId:resolvedApp,
+                    subjectId:is.string(verified.subject)&&verified.subject?verified.subject:resolvedApp,
+                    rateLimitKey:`sub:${resolvedApp}:${verified.subject||clientIp}`,
+                    ...constraints,
+                    bodyText:null
+                };
+            }
+            throw new MailGatewayFault('mail_subscription_invalid',{statusCode:401});
+        }
+        if(configuration.devMode&&!auth.hasAnyAuth){
+            const resolvedApp=headerApp||configuration.appId||'dev';
+            return {
+                authenticated:true,
+                authMethod:'dev_mode',
+                appId:resolvedApp,
+                subjectId:'dev-mode',
+                rateLimitKey:`dev:${clientIp}`,
+                bodyText:null
+            };
+        }
+        throw new MailGatewayFault('mail_auth_invalid',{statusCode:401});
+    }
+
+    if(signatureHeader!==undefined&&auth.hasHmacAuth){
+        const appName=requireRequestHeader(request,'x-mail-app');
+        const idempotencyKey=requireRequestHeader(request,'idempotency-key');
+        if(!timestampHeader){
+            throw new MailGatewayFault('mail_auth_invalid',{statusCode:401});
+        }
+        const pathname=String(request.url||RESEND_MAIL_PATH).split('?')[0];
+        const bodyText=await readBodyOnce();
+        const hmacResult=verifyHmacRequestSignature({
+            method:request.method,
+            path:pathname,
+            appName,
+            timestampHeader,
+            idempotencyKey,
+            signatureHeader,
+            keyId,
+            bodyText,
+            configuration,
+            nowMs
+        });
+        if(!hmacResult){
+            throw new MailGatewayFault('mail_hmac_invalid',{statusCode:401});
+        }
+        return {...hmacResult,bodyText};
+    }
+
+    if(configuration.devMode){
+        const resolvedApp=headerApp||configuration.appId||'dev';
+        return {
+            authenticated:true,
+            authMethod:'dev_mode',
+            appId:resolvedApp,
+            subjectId:'dev-mode',
+            rateLimitKey:`dev:${clientIp}`,
+            bodyText:null
+        };
+    }
+
+    throw new MailGatewayFault(
+        auth.hasSubscriptionOnly?'mail_subscription_required':'mail_auth_required',
+        {statusCode:401}
+    );
+}
+
+function createCorsResponseHeaders(origin,{includeHmacHeaders=false}={}){
     if(!origin){
         return {};
     }
+    const allowHeaders=includeHmacHeaders
+        ?'Content-Type, Idempotency-Key, X-Mail-App, Authorization, X-Mail-Timestamp, X-Mail-Signature, X-Mail-Key-Id'
+        :'Content-Type, Idempotency-Key, X-Mail-App, Authorization';
     return {
-        'access-control-allow-headers':'Content-Type, Idempotency-Key, X-Mail-App, Authorization',
+        'access-control-allow-headers':allowHeaders,
         'access-control-allow-methods':'POST, OPTIONS',
         'access-control-allow-origin':origin,
         'access-control-expose-headers':'Retry-After',
@@ -260,13 +1261,13 @@ function createCorsResponseHeaders(origin){
     };
 }
 
-function sendJsonResponse(response,statusCode,value,{origin='',retryAfterMs=0}={}){
+function sendJsonResponse(response,statusCode,value,{origin='',retryAfterMs=0,includeHmacHeaders=false}={}){
     if(response.destroyed||response.writableEnded){
         return false;
     }
     const body=JSON.stringify(value);
     const headers={
-        ...createCorsResponseHeaders(origin),
+        ...createCorsResponseHeaders(origin,{includeHmacHeaders}),
         'content-type':'application/json; charset=utf-8'
     };
     if(statusCode===401)headers['www-authenticate']='Bearer';
@@ -278,23 +1279,26 @@ function sendJsonResponse(response,statusCode,value,{origin='',retryAfterMs=0}={
     return true;
 }
 
-function sendCorsPreflightResponse(response,origin){
+function sendCorsPreflightResponse(response,origin,{includeHmacHeaders=false}={}){
     if(response.destroyed||response.writableEnded){
         return false;
     }
-    response.writeHead(204,createCorsResponseHeaders(origin));
+    response.writeHead(204,createCorsResponseHeaders(origin,{includeHmacHeaders}));
     response.end();
     return true;
 }
 
-function sendMailFailureResponse(response,requestId,fault,origin=''){
+function sendMailFailureResponse(response,requestId,fault,origin='',protectedSecrets=[]){
     const retryAfterMs=fault.retryAfterMs;
+    const redactedDetails=fault.details===undefined||fault.details===null
+        ?fault.details
+        :redactMailSecrets(fault.details,protectedSecrets);
     return sendJsonResponse(response,fault.statusCode,{
         requestId,
         error:{
             code:fault.code,
-            message:fault.message,
-            details:fault.details,
+            message:redactMailSecrets(fault.message,protectedSecrets),
+            details:redactedDetails,
             retryable:Boolean(fault.retryable),
             uncertain:Boolean(fault.uncertain),
             ...(retryAfterMs?{retryAfterMs}:{})
@@ -312,10 +1316,10 @@ function mailFaultFromError(error){
     });
 }
 
-function createMailEventObserver(onEvent){
+function createMailEventObserver(onEvent,protectedSecrets=[]){
     const pendingObserverTasks=new Set();
     function reportObserverFailure(error){
-        reportMailError('Mail event observer failed.',error);
+        reportMailError('Mail event observer failed.',error,protectedSecrets);
     }
     function observe(event){
         let observerResult;
@@ -418,27 +1422,62 @@ function readRequestBodyText(request,{timeoutMs,signal}){
     });
 }
 
-function resolveReportRecipients(report,configuration){
+function recipientAllowedByPolicy(recipient,{allowedRecipients,allowedRecipientDomains}){
+    if(allowedRecipients?.size&&allowedRecipients.has(recipient)){
+        return true;
+    }
+    if(allowedRecipientDomains?.size){
+        const domain=extractRecipientDomain(recipient);
+        if(domain&&allowedRecipientDomains.has(domain)){
+            return true;
+        }
+    }
+    return false;
+}
+
+function resolveReportRecipients(report,configuration,authContext=null){
     const recipients=is.array(report.to)&&report.to.length===0&&report.type==='error'
         ?configuration.errorRecipients
         :report.to;
-    if(!configuration.allowAnyRecipient){
+    const hasGatewayPolicy=!configuration.allowAnyRecipient;
+    const hasTokenRecipients=Boolean(authContext?.allowedRecipients?.size||authContext?.allowedRecipientDomains?.size);
+    if(configuration.auth?.requireRecipientPolicy&&!hasGatewayPolicy&&!hasTokenRecipients){
+        throw new MailGatewayFault('mail_recipient_not_allowed',{statusCode:403});
+    }
+    if(authContext?.allowedFromDomains?.size){
+        const effectiveFrom=configuration.from!==undefined?configuration.from:report.from;
+        const fromDomain=extractMailSenderDomain(effectiveFrom);
+        if(!fromDomain||!authContext.allowedFromDomains.has(fromDomain)){
+            throw new MailGatewayFault('mail_sender_not_allowed',{statusCode:403});
+        }
+    }
+    if(hasGatewayPolicy||hasTokenRecipients){
         for(const recipientGroup of [recipients,report.cc,report.bcc]){
             if(recipientGroup===undefined)continue;
             for(const recipient of is.array(recipientGroup)?recipientGroup:[recipientGroup]){
-                if(configuration.allowedRecipients.has(recipient))continue;
-                throw new MailGatewayFault('mail_recipient_not_allowed',{statusCode:403});
+                if(hasGatewayPolicy&&!recipientAllowedByPolicy(recipient,{
+                    allowedRecipients:configuration.allowedRecipients,
+                    allowedRecipientDomains:configuration.allowedRecipientDomains
+                })){
+                    throw new MailGatewayFault('mail_recipient_not_allowed',{statusCode:403});
+                }
+                if(hasTokenRecipients&&!recipientAllowedByPolicy(recipient,{
+                    allowedRecipients:authContext.allowedRecipients,
+                    allowedRecipientDomains:authContext.allowedRecipientDomains
+                })){
+                    throw new MailGatewayFault('mail_recipient_not_allowed',{statusCode:403});
+                }
             }
         }
     }
     return recipients;
 }
 
-function prepareProviderDelivery(report,configuration){
+function prepareProviderDelivery(report,configuration,authContext=null){
     if(!report||!is.object(report)||is.array(report)){
         throw new MailGatewayFault('mail_invalid_report',{statusCode:422});
     }
-    const recipients=resolveReportRecipients(report,configuration);
+    const recipients=resolveReportRecipients(report,configuration,authContext);
     const providerRequest={...report,to:recipients};
     delete providerRequest.type;
     if(configuration.from!==undefined)providerRequest.from=configuration.from;
@@ -449,14 +1488,14 @@ function prepareProviderDelivery(report,configuration){
     };
 }
 
-function parseMailRequest(requestText,configuration){
+function parseMailRequest(requestText,configuration,authContext=null){
     let report;
     try{
         report=JSON.parse(requestText);
     }catch{
         throw new MailGatewayFault('mail_invalid_json',{statusCode:400});
     }
-    return prepareProviderDelivery(report,configuration);
+    return prepareProviderDelivery(report,configuration,authContext);
 }
 
 function parseRetryAfterMilliseconds(value,now=Date.now()){
@@ -876,7 +1915,22 @@ export function createResendMailRequestHandler(options={}){
 function createConfiguredMailHandler(configuration){
     const ownerController=new AbortController();
     const activeRequests=new Set();
-    const observer=configuration.onEvent?createMailEventObserver(configuration.onEvent):null;
+    const protectedSecrets=collectConfigurationSecrets(configuration);
+    const observer=configuration.onEvent?createMailEventObserver(configuration.onEvent,protectedSecrets):null;
+    const auditObserver=configuration.onAuditEvent?createMailEventObserver(configuration.onAuditEvent,protectedSecrets):null;
+    const rateLimiter=createSlidingWindowRateLimiter({
+        max:configuration.rateLimit.max,
+        windowMs:configuration.rateLimit.windowMs,
+        maxClients:configuration.rateLimit.maxClients,
+        clock:configuration.clock
+    });
+    const authFailureLimiter=createSlidingWindowRateLimiter({
+        max:configuration.rateLimit.authFailureMax,
+        windowMs:configuration.rateLimit.authFailureWindowMs,
+        maxClients:configuration.rateLimit.maxClients,
+        clock:configuration.clock
+    });
+    const verificationCache=new Map();
     let closePromise=null;
 
     function abortHandlerFromOwner(){
@@ -887,16 +1941,79 @@ function createConfiguredMailHandler(configuration){
         abortHandlerFromOwner();
     }
 
+    function emitAudit({
+        request,
+        requestId,
+        pathname,
+        outcome,
+        statusCode,
+        authContext,
+        appId,
+        clientIp,
+        requestOrigin,
+        idempotencyKey,
+        delivery,
+        startedAt,
+        errorCode=null
+    }){
+        if(!auditObserver&&!configuration.auditLogger) return;
+        const effectiveFrom=delivery
+            ?(configuration.from!==undefined?configuration.from:delivery.report?.from)
+            :configuration.from;
+        const record={
+            type:'mail.audit',
+            timestamp:new Date(configuration.clock()).toISOString(),
+            requestId,
+            method:request.method,
+            path:pathname,
+            outcome,
+            statusCode,
+            authMethod:authContext?.authMethod??'none',
+            appId:appId??null,
+            subjectId:authContext?.subjectId??null,
+            clientIp,
+            origin:requestOrigin||null,
+            idempotencyKey:idempotencyKey??null,
+            fromDomain:extractMailSenderDomain(effectiveFrom),
+            recipientCount:delivery?.recipientCount??0,
+            durationMs:Math.max(0,configuration.clock()-startedAt),
+            errorCode
+        };
+        if(auditObserver) auditObserver.observe(record);
+        if(configuration.auditLogger){
+            if(statusCode>=400&&is.function(configuration.auditLogger.warn)){
+                configuration.auditLogger.warn(record);
+            }else if(is.function(configuration.auditLogger.info)){
+                configuration.auditLogger.info(record);
+            }
+        }
+    }
+
     async function handleMailRequest(request,response){
         const requestId=createRequestId(configuration.requestIdFactory);
-        let appId=request.headers['x-mail-app']??configuration.appId;
-        const startedAt=configuration.onEvent?Date.now():0;
+        let appId=readRequestHeader(request,'x-mail-app')??configuration.appId;
+        const startedAt=configuration.clock();
         const requestController=new AbortController();
+        const clientIp=resolveClientIp(request,configuration.rateLimit.trustProxy);
+        const pathname=String(request.url||'/').split('?')[0];
+        const requestOrigin=readRequestHeader(request,'origin')||'';
+        let authContext=null;
         let delivery=null;
         let idempotencyKey=null;
         let origin='';
         let providerAttempted=false;
         let result=null;
+        let bodyReadPromise=null;
+
+        function readBodyOnce(){
+            if(!bodyReadPromise){
+                bodyReadPromise=readRequestBodyText(request,{
+                    signal:requestController.signal,
+                    timeoutMs:configuration.bodyTimeoutMs
+                });
+            }
+            return bodyReadPromise;
+        }
 
         function abortRequestFromHandler(){
             requestController.abort(ownerController.signal.reason);
@@ -949,7 +2066,6 @@ function createConfiguredMailHandler(configuration){
                 }
                 return;
             }
-            const requestOrigin=request.headers.origin;
             if(requestOrigin){
                 const requestAuthority = request.authority || request.headers.host;
                 const originAllowed=configuration.allowedOrigins.size>0
@@ -961,30 +2077,72 @@ function createConfiguredMailHandler(configuration){
                 }
                 origin=requestOrigin;
             }
+            const requestedHeaders=String(readRequestHeader(request,'access-control-request-headers')||'').toLowerCase();
+            const includeHmacHeaders=configuration.auth.hasHmacAuth
+                ||requestedHeaders.includes('x-mail-signature')
+                ||requestedHeaders.includes('x-mail-timestamp');
             if(request.method==='OPTIONS'){
-                sendCorsPreflightResponse(response,origin);
+                sendCorsPreflightResponse(response,origin,{includeHmacHeaders});
+                emitAudit({
+                    request,
+                    requestId,
+                    pathname,
+                    outcome:'preflight',
+                    statusCode:204,
+                    authContext,
+                    appId,
+                    clientIp,
+                    requestOrigin,
+                    idempotencyKey,
+                    delivery,
+                    startedAt
+                });
                 return;
             }
             if(request.method!=='POST'){
                 throw new MailGatewayFault('mail_method_not_allowed',{statusCode:405});
             }
-            if (configuration.verifySubscription) {
-                const requesterIp = request.socket?.remoteAddress;
-                const serverIp = request.socket?.localAddress;
-                if (!requesterIp || requesterIp !== serverIp) {
-                    appId = await verifyMailSubscription(
-                        request,
-                        configuration,
-                        requestController.signal
-                    );
+            const authFailureBlock=authFailureLimiter.isBlocked(`auth_fail:${clientIp}`);
+            if(authFailureBlock.blocked){
+                throw new MailGatewayFault('mail_rate_limit_exceeded',{
+                    retryable:true,
+                    retryAfterMs:authFailureBlock.retryAfterMs,
+                    statusCode:429
+                });
+            }
+            try{
+                authContext=await authenticateMailRequest(request,configuration,requestController.signal,{
+                    readBodyOnce,
+                    verificationCache
+                });
+                appId=authContext.appId??appId;
+            }catch(error){
+                const authFault=mailFaultFromError(error);
+                if(authFault.statusCode===401||authFault.statusCode===403){
+                    const limitResult=authFailureLimiter.consume(`auth_fail:${clientIp}`);
+                    if(!limitResult.allowed){
+                        throw new MailGatewayFault('mail_rate_limit_exceeded',{
+                            retryable:true,
+                            retryAfterMs:limitResult.retryAfterMs,
+                            statusCode:429
+                        });
+                    }
                 }
+                throw authFault;
+            }
+            const rateResult=rateLimiter.consume(authContext.rateLimitKey||`ip:${clientIp}`);
+            if(!rateResult.allowed){
+                throw new MailGatewayFault('mail_rate_limit_exceeded',{
+                    retryable:true,
+                    retryAfterMs:rateResult.retryAfterMs,
+                    statusCode:429
+                });
             }
             idempotencyKey=requireRequestHeader(request,'idempotency-key');
-            const requestText=await readRequestBodyText(request,{
-                signal:requestController.signal,
-                timeoutMs:configuration.bodyTimeoutMs
-            });
-            delivery=parseMailRequest(requestText,configuration);
+            const requestText=authContext.bodyText!==null&&authContext.bodyText!==undefined
+                ?authContext.bodyText
+                :await readBodyOnce();
+            delivery=parseMailRequest(requestText,configuration,authContext);
             providerAttempted=true;
             result=await attemptResendDelivery(
                 configuration,
@@ -1000,12 +2158,33 @@ function createConfiguredMailHandler(configuration){
                 recipientCount:delivery.recipientCount,
                 requestId
             });
+            const outcome=result.kind==='accepted'
+                ?'accepted'
+                :result.kind==='ambiguous'?'uncertain':'rejected';
+            const statusCode=result.kind==='accepted'
+                ?202
+                :result.kind==='ambiguous'?207:result.fault.statusCode;
+            emitAudit({
+                request,
+                requestId,
+                pathname,
+                outcome,
+                statusCode,
+                authContext,
+                appId,
+                clientIp,
+                requestOrigin,
+                idempotencyKey,
+                delivery,
+                startedAt,
+                errorCode:result.kind==='rejected'?result.fault.code:null
+            });
             if(configuration.onEvent)observer.observe({
                 type:'mail.request.completed',
                 appId,
                 classification:result.kind,
                 delivery,
-                durationMs:Math.max(0,Date.now()-startedAt),
+                durationMs:Math.max(0,configuration.clock()-startedAt),
                 idempotencyKey,
                 providerAttempted,
                 result,
@@ -1013,20 +2192,48 @@ function createConfiguredMailHandler(configuration){
             });
         }catch(error){
             const fault=mailFaultFromError(error);
-            sendMailFailureResponse(response,requestId,fault,origin);
+            const requestSecrets=[
+                ...protectedSecrets,
+                readRequestHeader(request,'authorization'),
+                readRequestHeader(request,'x-mail-signature')
+            ].filter(Boolean);
+            sendMailFailureResponse(response,requestId,fault,origin,requestSecrets);
             if(!request.readableEnded&&!request.destroyed){
                 request.resume();
             }
+            let outcome='rejected';
+            if(fault.statusCode===401) outcome='auth_denied';
+            else if(fault.code==='mail_origin_not_allowed') outcome='origin_denied';
+            else if(fault.statusCode===429) outcome='rate_limited';
+            else if(fault.code==='mail_recipient_not_allowed'||fault.code==='mail_sender_not_allowed') outcome='recipient_denied';
+            else if(fault.statusCode===405) outcome='method_not_allowed';
+            emitAudit({
+                request,
+                requestId,
+                pathname,
+                outcome,
+                statusCode:fault.statusCode,
+                authContext,
+                appId,
+                clientIp,
+                requestOrigin,
+                idempotencyKey,
+                delivery,
+                startedAt,
+                errorCode:fault.code
+            });
             if(configuration.onEvent)observer.observe({
                 type:'mail.request.completed',
                 appId,
                 classification:fault.uncertain?'ambiguous':fault.retryable?'retryable':'permanent',
                 delivery,
-                durationMs:Math.max(0,Date.now()-startedAt),
+                durationMs:Math.max(0,configuration.clock()-startedAt),
                 fault:{
                     code:fault.code,
-                    details:fault.details,
-                    message:fault.message,
+                    details:fault.details===undefined||fault.details===null
+                        ?fault.details
+                        :redactMailSecrets(fault.details,requestSecrets),
+                    message:redactMailSecrets(fault.message,requestSecrets),
                     retryAfterMs:fault.retryAfterMs,
                     retryable:fault.retryable,
                     statusCode:fault.statusCode,
@@ -1055,7 +2262,7 @@ function createConfiguredMailHandler(configuration){
         const operation=handleMailRequest(request,response);
         activeRequests.add(operation);
         operation.catch(function closeResponseAfterHandlerFailure(error){
-            reportMailError('Mail request handler failed.',error);
+            reportMailError('Mail request handler failed.',error,protectedSecrets);
             if(!response.destroyed){
                 response.destroy(error);
             }
@@ -1071,6 +2278,7 @@ function createConfiguredMailHandler(configuration){
         }
         await Promise.allSettled([...activeRequests]);
         if(observer)await observer.drain();
+        if(auditObserver)await auditObserver.drain();
     }
 
     function close(){
@@ -1084,6 +2292,7 @@ function createConfiguredMailHandler(configuration){
         appId:configuration.appId,
         callerAuthentication:configuration.callerAuthentication,
         close,
+        devMode:configuration.devMode,
         handle:dispatchMailRequest,
         path:RESEND_MAIL_PATH,
         protocol:RESEND_MAIL_SERVER_PROTOCOL
@@ -1106,6 +2315,9 @@ function listenForMailRequests(mailServer){
 
 export async function startResendMailServer(options={}){
     const configuration=resolveMailServerConfiguration(options);
+    if(configuration.devMode&&!isLoopbackHost(configuration.host)){
+        throw configurationError('devMode is only permitted on loopback hosts (127.0.0.1, ::1, localhost).');
+    }
     if(configuration.signal?.aborted){
         throw configuration.signal.reason??new Error('Mail server start was cancelled.');
     }
@@ -1213,6 +2425,7 @@ export async function startResendMailServer(options={}){
         callerAuthentication:configuration.callerAuthentication,
         close,
         closed:lifecycle,
+        devMode:configuration.devMode,
         host:address.address,
         lifecycle,
         mode:'mail',

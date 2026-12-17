@@ -6,9 +6,12 @@ import test from '../src/testing.mjs';
 import {temporaryDirectory, useSyntheticTls, writeSyntheticTlsFiles} from './helpers.mjs';
 import {
     createResendMailRequestHandler,
+    mintMailCapabilityToken,
     RESEND_MAIL_PATH,
     RESEND_MAIL_SERVER_PROTOCOL,
-    startResendMailServer
+    signMailRequestHeaders,
+    startResendMailServer,
+    verifyMailCapabilityToken
 } from '../src/mail-server.mjs';
 import {sendMailReport} from '../runtime/arcane/modules/MailTransport.mjs';
 
@@ -314,7 +317,19 @@ test('mail gateway exposes an exact, credential-free lifecycle contract',async f
     assert.equal(new URL(instance.origin).protocol, 'http:');
     assert.equal(instance.server.timeout,0);
     assert.equal(instance.closed,instance.lifecycle);
-    for(const secretProperty of ['apiKey','domainApiKeys','subscriptionKey','from','recipientAllowlist','allowedOrigins']){
+    for(const secretProperty of [
+        'apiKey',
+        'domainApiKeys',
+        'subscriptionKey',
+        'from',
+        'recipientAllowlist',
+        'allowedOrigins',
+        'auth',
+        'tokenSigningSecrets',
+        'gatewayTokens',
+        'appTokens',
+        'hmacSecrets'
+    ]){
         assert.equal(Object.hasOwn(instance,secretProperty),false);
     }
     const firstClose=instance.close();
@@ -392,20 +407,62 @@ test(
 );
 
 test(
-    'native HTTP1 mail accepts a same-IP request without application or subscription headers',
+    'native HTTP1 mail requires authentication on same-IP by default and supports explicit allowSameIpBypass',
     async function testHttp1SameIpSubscription(t) {
         let verificationCalls = 0;
-        const instance = await startGateway(
+        const strictInstance = await startGateway(
             t,
             {
-                verifySubscription: function countUnexpectedHttp1Verification() {
+                verifySubscription: function countHttp1Verification({appName, subscriptionKey}) {
                     verificationCalls += 1;
-                    return false;
+                    return appName === APP_ID && subscriptionKey === SUBSCRIPTION_KEY;
+                }
+            }
+        );
+        const unauthenticated = await rawRequest(
+            strictInstance,
+            {
+                body: JSON.stringify(validReport()),
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Idempotency-Key': 'same-ip-http1-denied'
+                }
+            }
+        );
+        assert.equal(unauthenticated.statusCode, 401);
+        assert.equal(unauthenticated.body.error.code, 'mail_subscription_required');
+        assert.equal(verificationCalls, 0);
+
+        const authenticated = await rawRequest(
+            strictInstance,
+            {
+                body: JSON.stringify(validReport()),
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Idempotency-Key': 'same-ip-http1-auth',
+                    'X-Mail-App': APP_ID,
+                    'Authorization': `Bearer ${SUBSCRIPTION_KEY}`
+                }
+            }
+        );
+        assert.equal(authenticated.statusCode, 202);
+        assert.equal(authenticated.body.providerId, ACCEPTED_PROVIDER_ID);
+        assert.equal(verificationCalls, 1);
+
+        const optInInstance = await startGateway(
+            t,
+            {
+                auth: {
+                    allowSameIpBypass: true,
+                    verifySubscription: function countUnexpectedHttp1Verification() {
+                        verificationCalls += 1;
+                        return false;
+                    }
                 }
             }
         );
         const accepted = await rawRequest(
-            instance,
+            optInInstance,
             {
                 body: JSON.stringify(validReport()),
                 headers: {
@@ -416,12 +473,12 @@ test(
         );
         assert.equal(accepted.statusCode, 202);
         assert.equal(accepted.body.providerId, ACCEPTED_PROVIDER_ID);
-        assert.equal(verificationCalls, 0);
+        assert.equal(verificationCalls, 1);
     }
 );
 
 test(
-    'native HTTP2 mail preserves authority CORS, same-IP subscription exemption and complete provider content',
+    'native HTTP2 mail preserves authority CORS, authenticated ingress, and complete provider content',
     async function testHttp2MailRequestContract(t) {
         const providerCalls = [];
         const requestProtocols = [];
@@ -430,9 +487,9 @@ test(
             gatewayOptions(
                 {
                     allowedOrigins: [],
-                    verifySubscription: function countUnexpectedHttp2Verification() {
+                    verifySubscription: function verifyHttp2Subscription({appName, subscriptionKey}) {
                         verificationCalls += 1;
-                        return false;
+                        return appName === APP_ID && subscriptionKey === SUBSCRIPTION_KEY;
                     },
                     fetchImpl: function captureHttp2ProviderRequest(url, options) {
                         providerCalls.push(
@@ -550,8 +607,8 @@ test(
             {...headers, authorization: '', 'x-mail-app': ''},
             JSON.stringify(report)
         );
-        assert.equal(missingSubscription.statusCode, 202);
-        assert.equal(missingSubscription.body.providerId, ACCEPTED_PROVIDER_ID);
+        assert.equal(missingSubscription.statusCode, 401);
+        assert.equal(missingSubscription.body.error.code, 'mail_subscription_required');
         const unrelatedOrigin = await requestHttp2Mail(
             client,
             {...headers, origin: ALLOWED_ORIGIN},
@@ -559,8 +616,8 @@ test(
         );
         assert.equal(unrelatedOrigin.statusCode, 403);
         assert.equal(unrelatedOrigin.body.error.code, 'mail_origin_not_allowed');
-        assert.equal(providerCalls.length, 2);
-        assert.equal(verificationCalls, 0);
+        assert.equal(providerCalls.length, 1);
+        assert.equal(verificationCalls, 2);
     }
 );
 
@@ -662,40 +719,80 @@ test(
         assert.equal(nonBoolean.body.error.code, 'mail_subscription_invalid');
         assert.equal(authenticatedProviderCalls, 1);
 
-        let unauthenticatedProviderCalls = 0;
-        const unconfiguredGateway = createGatewayHandler(
+        assert.throws(
+            function rejectUnauthenticatedConfiguration() {
+                createResendMailRequestHandler(gatewayOptions({verifySubscription: undefined}));
+            },
+            function checkAuthConfigRequired(error) {
+                return error?.code === 'ARCANE_MAIL_CONFIG_INVALID';
+            }
+        );
+
+        let devModeProviderCalls = 0;
+        const devGateway = createGatewayHandler(
             t,
             {
+                devMode: true,
+                host: '127.0.0.1',
                 verifySubscription: undefined,
-                fetchImpl: function countExplicitNoKeyProviderCall() {
-                    unauthenticatedProviderCalls += 1;
+                fetchImpl: function countDevModeProviderCall() {
+                    devModeProviderCalls += 1;
                     return defaultFetch();
                 }
             }
         );
-        assert.equal(unconfiguredGateway.callerAuthentication, 'none');
+        assert.equal(devGateway.callerAuthentication, 'dev-mode');
+        assert.equal(devGateway.devMode, true);
         const noKeyAccepted = await requestHandlerMail(
-            unconfiguredGateway,
+            devGateway,
             {subscriptionKey: null, headers: {'x-mail-app': ''}}
         );
         assert.equal(noKeyAccepted.response.status, 202);
-        const suppliedKey = await requestHandlerMail(unconfiguredGateway);
+        const suppliedKey = await requestHandlerMail(devGateway);
         assert.equal(suppliedKey.response.status, 202);
-        assert.equal(unauthenticatedProviderCalls, 2);
+        assert.equal(devModeProviderCalls, 2);
     }
 );
 
 test(
-    'mail gateway skips subscription verification only for equal nonempty connection IPs',
+    'mail gateway rejects same-IP without auth by default and isolates allowSameIpBypass to explicit opt-in',
     async function testSameIpSubscriptionBoundary(t) {
         let verificationCalls = 0;
         let providerCalls = 0;
+        const strictHandler = createGatewayHandler(
+            t,
+            {
+                verifySubscription: function rejectRequester() {
+                    verificationCalls += 1;
+                    return false;
+                },
+                fetchImpl: function countStrictProviderCall() {
+                    providerCalls += 1;
+                    return defaultFetch();
+                }
+            }
+        );
+        const strictSameIpMissing = await requestHandlerMail(
+            strictHandler,
+            {
+                headers: {'x-mail-app': ''},
+                socket: {remoteAddress: '127.0.0.1', localAddress: '127.0.0.1'},
+                subscriptionKey: null
+            }
+        );
+        assert.equal(strictSameIpMissing.response.status, 401);
+        assert.equal(strictSameIpMissing.body.error.code, 'mail_subscription_required');
+        assert.equal(providerCalls, 0);
+
         const handler = createGatewayHandler(
             t,
             {
-                verifySubscription: function rejectDifferentRequester() {
-                    verificationCalls += 1;
-                    return false;
+                auth: {
+                    allowSameIpBypass: true,
+                    verifySubscription: function rejectDifferentRequester() {
+                        verificationCalls += 1;
+                        return false;
+                    }
                 },
                 fetchImpl: function countSameIpProviderCall() {
                     providerCalls += 1;
@@ -1609,3 +1706,601 @@ test('mail gateway rejects invalid domainApiKeys configuration before binding wi
         );
     }
 });
+
+test(
+    'mail gateway rejects forged *.precrisis.ai origins without credentials and blocks arbitrary recipients',
+    async function testForgedOriginUnauthenticatedRejection(t) {
+        let providerCalls = 0;
+        const instance = await startResendMailServer({
+            allowedOrigins: [
+                'https://precrisis.ai',
+                'https://ai.precrisis.ai',
+                'https://warrior-spirit.precrisis.ai'
+            ],
+            apiKey: API_KEY,
+            auth: {
+                tokenSigningSecrets: ['signing-secret-primary-0001']
+            },
+            fetchImpl: async function countUnexpectedProviderCalls() {
+                providerCalls += 1;
+                return defaultFetch();
+            },
+            host: '127.0.0.1',
+            port: 0
+        });
+        t.after(() => instance.close());
+
+        for (const forgedOrigin of [
+            'https://precrisis.ai',
+            'https://ai.precrisis.ai',
+            'https://warrior-spirit.precrisis.ai'
+        ]) {
+            const forged = await rawRequest(instance, {
+                body: JSON.stringify(validReport({to: ['arbitrary-victim@outside.example.test']})),
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Idempotency-Key': `forged-${forgedOrigin}`,
+                    'Origin': forgedOrigin,
+                    'X-Mail-App': 'precrisis'
+                }
+            });
+            assert.equal(forged.statusCode, 401, forgedOrigin);
+            assert.equal(forged.body.error.code, 'mail_auth_required');
+            assert.equal(forged.headers['access-control-allow-origin'], forgedOrigin);
+        }
+
+        const unlistedOrigin = await rawRequest(instance, {
+            body: JSON.stringify(validReport({to: ['arbitrary-victim@outside.example.test']})),
+            headers: {
+                'Content-Type': 'application/json',
+                'Idempotency-Key': 'forged-evil-origin',
+                'Origin': 'https://evil.precrisis.ai.attacker.test',
+                'X-Mail-App': 'precrisis'
+            }
+        });
+        assert.equal(unlistedOrigin.statusCode, 403);
+        assert.equal(unlistedOrigin.body.error.code, 'mail_origin_not_allowed');
+        assert.equal(unlistedOrigin.headers['access-control-allow-origin'], undefined);
+
+        const noOrigin = await rawRequest(instance, {
+            body: JSON.stringify(validReport({to: ['arbitrary-victim@outside.example.test']})),
+            headers: {
+                'Content-Type': 'application/json',
+                'Idempotency-Key': 'no-origin-unauth'
+            }
+        });
+        assert.equal(noOrigin.statusCode, 401);
+        assert.equal(providerCalls, 0);
+    }
+);
+
+test(
+    'mail gateway devMode is strictly loopback-only and fails closed on public hosts',
+    async function testDevModeLoopbackOnly(t) {
+        await assert.rejects(
+            startResendMailServer({
+                apiKey: API_KEY,
+                devMode: true,
+                port: 0
+            }),
+            error => error?.code === 'ARCANE_MAIL_CONFIG_INVALID' && error.message.includes('loopback')
+        );
+        await assert.rejects(
+            startResendMailServer({
+                apiKey: API_KEY,
+                devMode: true,
+                host: '0.0.0.0',
+                port: 0
+            }),
+            error => error?.code === 'ARCANE_MAIL_CONFIG_INVALID'
+        );
+
+        const localDev = await startResendMailServer({
+            apiKey: API_KEY,
+            devMode: true,
+            fetchImpl: defaultFetch,
+            host: '127.0.0.1',
+            port: 0
+        });
+        t.after(() => localDev.close());
+        assert.equal(localDev.callerAuthentication, 'dev-mode');
+        assert.equal(localDev.devMode, true);
+    }
+);
+
+test(
+    'mail gateway authenticates browser and native callers via signed capability tokens and supports secret rotation',
+    async function testSignedCapabilityTokensAndRotation(t) {
+        const oldSecret = 'old-signing-secret-0001';
+        const newSecret = 'new-signing-secret-0002';
+        const retiredSecret = 'retired-signing-secret-0003';
+        let nowMs = 1_700_000_000_000;
+        const providerCalls = [];
+
+        const instance = await startResendMailServer({
+            allowedOrigins: ['https://ai.precrisis.ai'],
+            apiKey: API_KEY,
+            auth: {
+                maxTokenTtlSeconds: 3600,
+                tokenSigningSecrets: [newSecret, oldSecret]
+            },
+            clock: () => nowMs,
+            fetchImpl: async function captureAuthorizedCall(_url, options) {
+                providerCalls.push(JSON.parse(options.body));
+                return defaultFetch();
+            },
+            host: '127.0.0.1',
+            port: 0
+        });
+        t.after(() => instance.close());
+        assert.equal(instance.callerAuthentication, 'authenticated');
+
+        const browserToken = mintMailCapabilityToken({
+            app: 'precrisis',
+            sub: 'sub_browser_123',
+            ttlSeconds: 900,
+            signingSecret: oldSecret,
+            tokenPrefix: 'twin-v1',
+            nowMs
+        });
+        const browserAccepted = await rawRequest(instance, {
+            body: JSON.stringify(validReport()),
+            headers: {
+                'Content-Type': 'application/json',
+                'Idempotency-Key': 'browser-signed-token-1',
+                'Origin': 'https://ai.precrisis.ai',
+                'X-Mail-App': 'precrisis',
+                'Authorization': `Bearer ${browserToken}`
+            }
+        });
+        assert.equal(browserAccepted.statusCode, 202);
+        assert.equal(browserAccepted.headers['access-control-allow-origin'], 'https://ai.precrisis.ai');
+
+        const nativeToken = mintMailCapabilityToken({
+            app: 'precrisis',
+            sub: 'native-cli-worker',
+            ttlSeconds: 600,
+            signingSecret: newSecret,
+            tokenPrefix: 'amail-v1',
+            nowMs
+        });
+        const nativeAccepted = await rawRequest(instance, {
+            body: JSON.stringify(validReport()),
+            headers: {
+                'Content-Type': 'application/json',
+                'Idempotency-Key': 'native-signed-token-1',
+                'Authorization': `Bearer ${nativeToken}`
+            }
+        });
+        assert.equal(nativeAccepted.statusCode, 202);
+        assert.equal(providerCalls.length, 2);
+
+        const expiredToken = mintMailCapabilityToken({
+            app: 'precrisis',
+            ttlSeconds: 60,
+            signingSecret: newSecret,
+            nowMs: nowMs - 120_000
+        });
+        const expiredResult = await rawRequest(instance, {
+            body: JSON.stringify(validReport()),
+            headers: {
+                'Content-Type': 'application/json',
+                'Idempotency-Key': 'expired-signed-token',
+                'Authorization': `Bearer ${expiredToken}`
+            }
+        });
+        assert.equal(expiredResult.statusCode, 401);
+        assert.equal(expiredResult.body.error.code, 'mail_token_invalid');
+
+        const overTtlToken = mintMailCapabilityToken({
+            app: 'precrisis',
+            ttlSeconds: 7200,
+            signingSecret: newSecret,
+            nowMs
+        });
+        const overTtlResult = await rawRequest(instance, {
+            body: JSON.stringify(validReport()),
+            headers: {
+                'Content-Type': 'application/json',
+                'Idempotency-Key': 'over-ttl-signed-token',
+                'Authorization': `Bearer ${overTtlToken}`
+            }
+        });
+        assert.equal(overTtlResult.statusCode, 401);
+
+        const retiredToken = mintMailCapabilityToken({
+            app: 'precrisis',
+            ttlSeconds: 600,
+            signingSecret: retiredSecret,
+            nowMs
+        });
+        const retiredResult = await rawRequest(instance, {
+            body: JSON.stringify(validReport()),
+            headers: {
+                'Content-Type': 'application/json',
+                'Idempotency-Key': 'retired-signed-token',
+                'Authorization': `Bearer ${retiredToken}`
+            }
+        });
+        assert.equal(retiredResult.statusCode, 401);
+
+        const wrongAppResult = await rawRequest(instance, {
+            body: JSON.stringify(validReport()),
+            headers: {
+                'Content-Type': 'application/json',
+                'Idempotency-Key': 'mismatched-app-signed-token',
+                'X-Mail-App': 'BOSS',
+                'Authorization': `Bearer ${nativeToken}`
+            }
+        });
+        assert.equal(wrongAppResult.statusCode, 401);
+        assert.equal(Boolean(verifyMailCapabilityToken(nativeToken, [newSecret], {nowMs})), true);
+        assert.equal(providerCalls.length, 2);
+    }
+);
+
+test(
+    'mail gateway supports native HMAC request signing, rotation, preflight headers, and MailTransport HMAC delivery',
+    async function testHmacRequestSigningAndTransport(t) {
+        const oldHmacSecret = 'hmac-secret-old-0001';
+        const newHmacSecret = 'hmac-secret-new-0002';
+        let nowMs = 1_700_000_000_000;
+        const providerCalls = [];
+
+        const instance = await startResendMailServer({
+            allowedOrigins: ['https://ai.precrisis.ai'],
+            apiKey: API_KEY,
+            auth: {
+                hmacSecrets: {
+                    precrisis: [
+                        {id: 'key-2', secret: newHmacSecret},
+                        {id: 'key-1', secret: oldHmacSecret}
+                    ]
+                },
+                hmacWindowMs: 300_000
+            },
+            clock: () => nowMs,
+            fetchImpl: async function captureHmacCalls(_url, options) {
+                providerCalls.push(JSON.parse(options.body));
+                return defaultFetch();
+            },
+            host: '127.0.0.1',
+            port: 0
+        });
+        t.after(() => instance.close());
+
+        const preflight = await fetch(instance.url, {
+            method: 'OPTIONS',
+            headers: {
+                Origin: 'https://ai.precrisis.ai',
+                'Access-Control-Request-Method': 'POST',
+                'Access-Control-Request-Headers': 'content-type, idempotency-key, x-mail-app, x-mail-timestamp, x-mail-signature'
+            }
+        });
+        assert.equal(preflight.status, 204);
+        assert.match(preflight.headers.get('access-control-allow-headers'), /X-Mail-Signature/u);
+        assert.match(preflight.headers.get('access-control-allow-headers'), /X-Mail-Timestamp/u);
+
+        const bodyString = JSON.stringify(validReport());
+        const signedHeaders = signMailRequestHeaders({
+            appName: 'precrisis',
+            body: bodyString,
+            idempotencyKey: 'hmac-native-1',
+            keyId: 'key-1',
+            secret: oldHmacSecret,
+            timestamp: Math.floor(nowMs / 1000)
+        });
+        const hmacAccepted = await rawRequest(instance, {
+            body: bodyString,
+            headers: {
+                'Content-Type': 'application/json',
+                'Idempotency-Key': 'hmac-native-1',
+                ...signedHeaders
+            }
+        });
+        assert.equal(hmacAccepted.statusCode, 202);
+
+        const tampered = await rawRequest(instance, {
+            body: JSON.stringify(validReport({to: ['attacker@evil.example.test']})),
+            headers: {
+                'Content-Type': 'application/json',
+                'Idempotency-Key': 'hmac-native-1',
+                ...signedHeaders
+            }
+        });
+        assert.equal(tampered.statusCode, 401);
+        assert.equal(tampered.body.error.code, 'mail_hmac_invalid');
+
+        const staleHeaders = signMailRequestHeaders({
+            appName: 'precrisis',
+            body: bodyString,
+            idempotencyKey: 'hmac-native-stale',
+            keyId: 'key-2',
+            secret: newHmacSecret,
+            timestamp: Math.floor((nowMs - 600_000) / 1000)
+        });
+        const staleRejected = await rawRequest(instance, {
+            body: bodyString,
+            headers: {
+                'Content-Type': 'application/json',
+                'Idempotency-Key': 'hmac-native-stale',
+                ...staleHeaders
+            }
+        });
+        assert.equal(staleRejected.statusCode, 401);
+
+        const transportResult = await sendMailReport({
+            appName: 'precrisis',
+            endpoint: instance.url,
+            hmacSecret: newHmacSecret,
+            keyId: 'key-2',
+            report: validReport(),
+            reportKey: 'hmac-transport-1',
+            timestamp: Math.floor(nowMs / 1000)
+        });
+        assert.equal(transportResult.sent, true);
+        assert.equal(providerCalls.length, 2);
+    }
+);
+
+test(
+    'mail gateway supports gatewayTokens/appTokens rotation and remote verificationUrl with TTL cache',
+    async function testTokenRotationAndRemoteVerification(t) {
+        let verifyCalls = 0;
+        let verifierMode = 'active';
+        let nowMs = 1_700_000_000_000;
+        const rotatedGatewayNew = 'gw-token-new-0001';
+        const rotatedGatewayOld = 'gw-token-old-0002';
+        const appToken = 'app-token-boss-0003';
+        const activeSubKey = 'sub_active_remote_0004';
+        const verificationUrl = 'https://verification.example.test/check';
+
+        const instance = await startResendMailServer({
+            apiKey: API_KEY,
+            auth: {
+                appTokens: {BOSS: [appToken]},
+                gatewayTokens: [rotatedGatewayNew, rotatedGatewayOld],
+                verificationCacheTtlMs: 30_000,
+                verificationUrl
+            },
+            clock: () => nowMs,
+            fetchImpl: async function routeFetch(url, options) {
+                if (url === verificationUrl) {
+                    verifyCalls += 1;
+                    if (verifierMode === 'unavailable') {
+                        return jsonResponse({ok: false, status: 'VERIFICATION_UNAVAILABLE'}, {status: 503});
+                    }
+                    const payload = JSON.parse(options.body);
+                    if (payload.appName === 'precrisis' && payload.subscriptionKey === activeSubKey) {
+                        return jsonResponse({ok: true, appName: 'precrisis', status: 'active'});
+                    }
+                    return jsonResponse({ok: false, status: 'canceled'}, {status: 403});
+                }
+                return defaultFetch();
+            },
+            host: '127.0.0.1',
+            port: 0
+        });
+        t.after(() => instance.close());
+
+        for (const [index, token] of [rotatedGatewayNew, rotatedGatewayOld].entries()) {
+            const res = await rawRequest(instance, {
+                body: JSON.stringify(validReport()),
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Idempotency-Key': `gw-rot-${index}`,
+                    'Authorization': `Bearer ${token}`
+                }
+            });
+            assert.equal(res.statusCode, 202);
+        }
+
+        const appRes = await rawRequest(instance, {
+            body: JSON.stringify(validReport()),
+            headers: {
+                'Content-Type': 'application/json',
+                'Idempotency-Key': 'app-token-1',
+                'X-Mail-App': 'BOSS',
+                'Authorization': `Bearer ${appToken}`
+            }
+        });
+        assert.equal(appRes.statusCode, 202);
+
+        const subRes1 = await rawRequest(instance, {
+            body: JSON.stringify(validReport()),
+            headers: {
+                'Content-Type': 'application/json',
+                'Idempotency-Key': 'sub-remote-1',
+                'X-Mail-App': 'precrisis',
+                'Authorization': `Bearer ${activeSubKey}`
+            }
+        });
+        assert.equal(subRes1.statusCode, 202);
+        const subRes2 = await rawRequest(instance, {
+            body: JSON.stringify(validReport()),
+            headers: {
+                'Content-Type': 'application/json',
+                'Idempotency-Key': 'sub-remote-2',
+                'X-Mail-App': 'precrisis',
+                'Authorization': `Bearer ${activeSubKey}`
+            }
+        });
+        assert.equal(subRes2.statusCode, 202);
+        assert.equal(verifyCalls, 1);
+
+        const badSub = await rawRequest(instance, {
+            body: JSON.stringify(validReport()),
+            headers: {
+                'Content-Type': 'application/json',
+                'Idempotency-Key': 'sub-remote-bad',
+                'X-Mail-App': 'precrisis',
+                'Authorization': 'Bearer sub_invalid_999'
+            }
+        });
+        assert.equal(badSub.statusCode, 401);
+        assert.equal(badSub.body.error.code, 'mail_subscription_invalid');
+
+        verifierMode = 'unavailable';
+        nowMs += 31_000;
+        const outage = await rawRequest(instance, {
+            body: JSON.stringify(validReport()),
+            headers: {
+                'Content-Type': 'application/json',
+                'Idempotency-Key': 'sub-remote-outage',
+                'X-Mail-App': 'precrisis',
+                'Authorization': `Bearer ${activeSubKey}`
+            }
+        });
+        assert.equal(outage.statusCode, 503);
+        assert.equal(outage.body.error.retryable, true);
+    }
+);
+
+test(
+    'mail gateway enforces rate limits, recipient authorization, and redacted audit metadata',
+    async function testRateLimitingRecipientPolicyAndAuditRedaction(t) {
+        const signingSecret = 'audit-signing-secret-0001';
+        const secretBody = 'CONFIDENTIAL CLINICAL BODY MUST NOT BE AUDITED';
+        const secretSubject = 'CONFIDENTIAL SUBJECT MUST NOT BE AUDITED';
+        const auditRecords = [];
+        const loggerRecords = [];
+        let providerCalls = 0;
+
+        const instance = await startResendMailServer({
+            allowedOrigins: ['https://ai.precrisis.ai'],
+            apiKey: API_KEY,
+            auditLogger: {
+                info: record => loggerRecords.push(record),
+                warn: record => loggerRecords.push(record)
+            },
+            auth: {
+                tokenSigningSecrets: [signingSecret]
+            },
+            fetchImpl: async function countSafeProviderCalls() {
+                providerCalls += 1;
+                return defaultFetch();
+            },
+            host: '127.0.0.1',
+            onAuditEvent: record => auditRecords.push(record),
+            port: 0,
+            rateLimit: {
+                authFailureMax: 2,
+                authFailureWindowMs: 60_000,
+                max: 2,
+                windowMs: 60_000
+            },
+            recipientDomainAllowlist: ['authorized.example.test']
+        });
+        t.after(() => instance.close());
+
+        const scopedToken = mintMailCapabilityToken({
+            app: 'precrisis',
+            sub: 'user_42',
+            allowedRecipients: ['only-me@authorized.example.test'],
+            allowedFromDomains: ['mail.precrisis.ai'],
+            signingSecret
+        });
+
+        // 1. Token-scoped recipient rejection
+        const wrongRecipient = await rawRequest(instance, {
+            body: JSON.stringify(validReport({
+                from: 'PreCrisis <session@mail.precrisis.ai>',
+                to: ['someone-else@authorized.example.test'],
+                subject: secretSubject,
+                text: secretBody
+            })),
+            headers: {
+                'Content-Type': 'application/json',
+                'Idempotency-Key': 'scope-recipient-deny',
+                'Authorization': `Bearer ${scopedToken}`
+            }
+        });
+        assert.equal(wrongRecipient.statusCode, 403);
+        assert.equal(wrongRecipient.body.error.code, 'mail_recipient_not_allowed');
+
+        // 2. Valid scoped send succeeds (consumes 2nd authenticated slot in rate limiter)
+        const allowedSend = await rawRequest(instance, {
+            body: JSON.stringify(validReport({
+                from: 'PreCrisis <session@mail.precrisis.ai>',
+                to: ['only-me@authorized.example.test'],
+                subject: secretSubject,
+                text: secretBody
+            })),
+            headers: {
+                'Content-Type': 'application/json',
+                'Idempotency-Key': 'scope-recipient-allow',
+                'Origin': 'https://ai.precrisis.ai',
+                'Authorization': `Bearer ${scopedToken}`
+            }
+        });
+        assert.equal(allowedSend.statusCode, 202);
+        assert.equal(providerCalls, 1);
+
+        // 3. Authenticated burst exceeds rateLimit.max (2) -> 429
+        const rateLimited = await rawRequest(instance, {
+            body: JSON.stringify(validReport({
+                from: 'PreCrisis <session@mail.precrisis.ai>',
+                to: ['only-me@authorized.example.test']
+            })),
+            headers: {
+                'Content-Type': 'application/json',
+                'Idempotency-Key': 'rate-limit-3',
+                'Authorization': `Bearer ${scopedToken}`
+            }
+        });
+        assert.equal(rateLimited.statusCode, 429);
+        assert.equal(rateLimited.body.error.code, 'mail_rate_limit_exceeded');
+        assert.equal(rateLimited.body.error.retryable, true);
+        assert.ok(Number(rateLimited.headers['retry-after']) >= 1);
+
+        // 4. Auth failure throttling (authFailureMax: 2), even with spoofed X-Forwarded-For
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+            const fail = await rawRequest(instance, {
+                body: JSON.stringify(validReport()),
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Idempotency-Key': `brute-${attempt}`,
+                    'Origin': 'https://ai.precrisis.ai',
+                    'X-Forwarded-For': `198.51.100.${attempt + 1}`
+                }
+            });
+            assert.equal(fail.statusCode, 401);
+        }
+        const bruteBlocked = await rawRequest(instance, {
+            body: JSON.stringify(validReport()),
+            headers: {
+                'Content-Type': 'application/json',
+                'Idempotency-Key': 'brute-3',
+                'Origin': 'https://ai.precrisis.ai',
+                'X-Forwarded-For': '198.51.100.99'
+            }
+        });
+        assert.equal(bruteBlocked.statusCode, 429);
+        assert.equal(bruteBlocked.body.error.code, 'mail_rate_limit_exceeded');
+        assert.equal(providerCalls, 1);
+
+        await instance.close();
+        assert.ok(auditRecords.length >= 6);
+        assert.equal(loggerRecords.length, auditRecords.length);
+
+        const acceptedAudit = auditRecords.find(entry => entry.idempotencyKey === 'scope-recipient-allow');
+        assert.equal(acceptedAudit.outcome, 'accepted');
+        assert.equal(acceptedAudit.authMethod, 'signed_token');
+        assert.equal(acceptedAudit.appId, 'precrisis');
+        assert.equal(acceptedAudit.subjectId, 'user_42');
+        assert.equal(acceptedAudit.fromDomain, 'mail.precrisis.ai');
+        assert.equal(acceptedAudit.recipientCount, 1);
+
+        const serializedAudit = JSON.stringify({auditRecords, loggerRecords});
+        for (const forbidden of [
+            API_KEY,
+            signingSecret,
+            scopedToken,
+            secretBody,
+            secretSubject,
+            'only-me@authorized.example.test'
+        ]) {
+            assert.equal(serializedAudit.includes(forbidden), false, `Audit leaked ${forbidden}`);
+        }
+    }
+);
