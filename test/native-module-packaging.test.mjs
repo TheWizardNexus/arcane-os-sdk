@@ -371,11 +371,12 @@ for (const moduleFormat of ['import-map', 'native']) {
                 );
                 const transformers = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.0/';
                 const onnx = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/';
+                const onnxSource = 'https://cdn.jsdelivr.net/gh/microsoft/onnxruntime@8d85527a010e294a26b274749f74294b2a32cec5/';
                 assert.deepEqual(calls, [
                     `${transformers}dist/transformers.min.js`,
                     `${onnx}dist/ort-wasm-simd-threaded.asyncify.mjs`,
                     `${onnx}dist/ort-wasm-simd-threaded.asyncify.wasm`,
-                    `${transformers}LICENSE`, `${onnx}LICENSE`
+                    `${transformers}LICENSE`, `${onnxSource}LICENSE`
                 ]);
                 const distribution = `${selected.browserPath}/ai/decisions-runtime`;
                 const offline = pwa
@@ -547,4 +548,33 @@ test('decision package cancellation joins distribution work before removing its 
     assert.equal(settled, 5);
     assert.equal(await readFile(path.join(previous.outputRoot, 'ARCANE_APP_RELEASE.json'), 'utf8'), original);
     assert.deepEqual(await readdir(path.dirname(previous.outputRoot)), ['app']);
+});
+
+test('decision package acquisition falls back when primary ONNX-RUNTIME-LICENSE returns 404', async function decisionLicenseFallback(context) {
+    const selected = await installedDecisionFixture(context);
+    const onnxCommit = '8d85527a010e294a26b274749f74294b2a32cec5';
+    const primaryLicense = `https://cdn.jsdelivr.net/gh/microsoft/onnxruntime@${onnxCommit}/LICENSE`;
+    const fallbackLicense = `https://raw.githubusercontent.com/microsoft/onnxruntime/${onnxCommit}/LICENSE`;
+    const mitLicense = 'MIT License\n\nCopyright (c) Microsoft Corporation\n';
+    const originalFetch = globalThis.fetch;
+    context.after(function restoreFetch() { globalThis.fetch = originalFetch; });
+    const calls = [];
+    globalThis.fetch = async function licenseFallback(url) {
+        calls.push(url);
+        if (url === primaryLicense) {
+            return new Response('404 Not Found', {status: 404, statusText: 'Not Found'});
+        }
+        return new Response(url === fallbackLicense ? mitLicense : 'Complete distribution fixture\n');
+    };
+    const release = await packageApp(
+        {
+            workspaceRoot: selected.workspaceRoot, appId: 'native-example',
+            outputDirectory: 'dist/extension/app', moduleFormat: 'native', browserPwa: false, browserDecisions: true
+        }
+    );
+    const relativeLicense = `${selected.browserPath}/ai/decisions-runtime/ONNX-RUNTIME-LICENSE`;
+    assert.ok(calls.includes(primaryLicense));
+    assert.ok(calls.includes(fallbackLicense));
+    assert.ok(release.files.includes(relativeLicense));
+    assert.equal(await readFile(path.join(release.outputRoot, relativeLicense), 'utf8'), mitLicense);
 });
