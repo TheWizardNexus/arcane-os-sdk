@@ -11,6 +11,16 @@ import {normalizeMemoryContent} from '../modules/MemoryRecords.js';
 
 const is = new Is(false);
 
+function resolveDBOPFS(){
+    if(typeof dbopfs!=='undefined'&&dbopfs)return dbopfs;
+    return globalThis.window?.dbopfs??globalThis.dbopfs;
+}
+
+function resolveAI(){
+    if(typeof ai!=='undefined'&&ai)return ai;
+    return globalThis.window?.ai??globalThis.ai;
+}
+
 function plainRecord(value){
     if(!value||!is.object(value)||is.array(value))return false;
     const prototype=Object.getPrototypeOf(value);
@@ -641,7 +651,7 @@ class ChatEntity{
         const appended=this.#appendMessage(message,{persist});
         if(extractMemory&&persist&&this.persist){
             return Promise.resolve(appended).then(result=>{
-                this.#queueMemoryUpdate(messages=>ai.fetch(messages));
+                this.#queueMemoryUpdate(messages=>resolveAI().fetch(messages));
                 return result;
             });
         }
@@ -721,7 +731,7 @@ class ChatEntity{
     addTurn({
         assistantMessage,
         extractMemory=true,
-        memoryRequest=messages=>ai.fetch(messages),
+        memoryRequest=messages=>resolveAI().fetch(messages),
         messagePersist=true,
         name=this.aiName,
         requestMessage,
@@ -833,7 +843,7 @@ class ChatEntity{
 
         await this.#persistenceQueue;
 
-        const content = await dbopfs.get(
+        const content = await resolveDBOPFS().get(
             this.#tableName,
             this.fileName
         );
@@ -872,7 +882,7 @@ class ChatEntity{
         return this.transcript;
     }
 
-    async getMemoriesAboutUser({request=messages=>ai.fetch(messages)}={}){
+    async getMemoriesAboutUser({request=messages=>resolveAI().fetch(messages)}={}){
         if(!is.function(request)){
             throw new TypeError('Memory request must be a function.');
         }
@@ -929,7 +939,7 @@ ${JSON.stringify(transcript)}`
             return false;
         }
 
-        return dbopfs.set(
+        return resolveDBOPFS().set(
             'memories',
             `memory-${this.fileName}`,
             {
@@ -986,7 +996,7 @@ ${JSON.stringify(transcript)}`
             .join('\n')+'\n';
 
         try{
-            await dbopfs.set(
+            await resolveDBOPFS().set(
                 this.#tableName,
                 this.fileName,
                 content
@@ -1120,7 +1130,7 @@ ${JSON.stringify(transcript)}`
                 const durableIndex=durableSnapshot.length-durableRecords.length;
                 const lastDurableIndex=durableSnapshot.length-1;
                 if(this.#persistedMessageCount===durableIndex){
-                    await dbopfs.set(
+                    await resolveDBOPFS().set(
                         this.#tableName,
                         this.fileName,
                         durableRecords.map(record=>JSON.stringify(record)).join('\n')+'\n',

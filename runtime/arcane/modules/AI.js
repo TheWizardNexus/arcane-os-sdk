@@ -1523,8 +1523,9 @@ class AI {
     //audioType = 'audio/wav; codecs=1';
 
     constructor(...args) {
-        if(window.ai){
-            return window.ai;
+        const hostWindow=globalThis.window;
+        if(hostWindow?.ai){
+            return hostWindow.ai;
         }
 
         this.#events=createArcaneEventSource(
@@ -1678,7 +1679,10 @@ class AI {
                 })
             }
         );
-        projectArcaneDOMEvent(window,occurrence);
+        const hostWindow=globalThis.window;
+        if(hostWindow){
+            projectArcaneDOMEvent(hostWindow,occurrence);
+        }
         return occurrence;
     }
 
@@ -5376,11 +5380,14 @@ class AI {
         }
 
         await this.#assertAndroidSpeechBridge(this.sttService);
+        if(!is.function(globalThis.fetch)){
+            throw new TypeError('Browser fetch is unavailable.');
+        }
         const formData=new FormData();
         formData.append('file',audio);
         formData.append('model',model);
         formData.append('response_format','text');
-        const response=await fetch(
+        const response=await globalThis.fetch(
             this.urlSTT,
             {
                 method:'POST',
@@ -5457,9 +5464,12 @@ class AI {
         }
 
         await this.#assertAndroidSpeechBridge(this.ttsService);
+        if(!is.function(globalThis.fetch)){
+            throw new TypeError('Browser fetch is unavailable.');
+        }
         let response;
         try{
-            response=await fetch(
+            response=await globalThis.fetch(
                 this.urlTTS,
                 {
                     method:'POST',
@@ -8501,8 +8511,9 @@ class AI {
             return this.audioContext;
         }
 
+        const hostWindow=globalThis.window;
         const AudioContext=globalThis.AudioContext||globalThis.webkitAudioContext
-            ||window.AudioContext||window.webkitAudioContext;
+            ||hostWindow?.AudioContext||hostWindow?.webkitAudioContext;
 
         if(!is.function(AudioContext)){
             throw new TypeError('Audio playback is unavailable in this browser.');
@@ -9478,7 +9489,10 @@ class AI {
                     })
                 }
             );
-            projectArcaneDOMEvent(window,occurrence);
+            const hostWindow=globalThis.window;
+            if(hostWindow){
+                projectArcaneDOMEvent(hostWindow,occurrence);
+            }
         }catch(reportingError){
             arcaneLogging.error(
                 'AI speech failure could not be published to the runtime event boundary.',
@@ -9553,7 +9567,7 @@ class AI {
         });
 
         const runtime=this;
-        const target=window;
+        const target=globalThis.window;
 
         this.speechAwaitingGesture=true;
         this.#speechUnlockContext=audioContext;
@@ -9569,12 +9583,12 @@ class AI {
             return runtime.resumeAudio(audioContext);
         };
 
-        target.addEventListener?.(
+        target?.addEventListener?.(
             'pointerdown',
             this.speechUnlockHandler,
             {capture:true,once:true}
         );
-        target.addEventListener?.(
+        target?.addEventListener?.(
             'keydown',
             this.speechUnlockHandler,
             {capture:true,once:true}
@@ -9589,12 +9603,13 @@ class AI {
 
     #clearSpeechUnlock(){
         if(this.speechUnlockHandler){
-            window.removeEventListener?.(
+            const target=globalThis.window;
+            target?.removeEventListener?.(
                 'pointerdown',
                 this.speechUnlockHandler,
                 true
             );
-            window.removeEventListener?.(
+            target?.removeEventListener?.(
                 'keydown',
                 this.speechUnlockHandler,
                 true
@@ -9610,10 +9625,11 @@ class AI {
 installAIUserReadyRegistration();
 
 function installAIUserReadyRegistration(){
-    if(typeof window==='undefined'||!window){
+    const hostWindow=globalThis.window;
+    if(!hostWindow){
         return null;
     }
-    if(window.user?.ready){
+    if(hostWindow.user?.ready){
         instantiateAI();
         return null;
     }
@@ -9657,7 +9673,7 @@ function installAIUserReadyRegistration(){
     unsubscribe=arcaneEvents.subscribe(
         'user-entity-loaded',
         function initializeAIFromCanonicalUser(){
-            if(!window.user?.ready)return;
+            if(!globalThis.window?.user?.ready)return;
             registration.dispose();
             instantiateAI();
         }
@@ -9672,7 +9688,7 @@ function installAIUserReadyRegistration(){
             writable:true
         }
     );
-    if(window.user?.ready){
+    if(globalThis.window?.user?.ready){
         registration.dispose();
         instantiateAI();
         return null;
@@ -9681,15 +9697,16 @@ function installAIUserReadyRegistration(){
 }
 
 function instantiateAI() {
-    if(!window.user?.ready){
+    const hostWindow=globalThis.window;
+    if(!hostWindow?.user?.ready){
         return;
     }
 
-    if(!window.ai){
-        const preferences=getAIPreferencesForRuntime(window.user);
-        const runtimeOptions=getAIPreferenceRuntimeOptions(window.user);
+    if(!hostWindow.ai){
+        const preferences=getAIPreferencesForRuntime(hostWindow.user);
+        const runtimeOptions=getAIPreferenceRuntimeOptions(hostWindow.user);
 
-        window.ai=new AI(
+        hostWindow.ai=new AI(
             preferences[0],
             preferences[1],
             preferences[2],
@@ -9699,9 +9716,9 @@ function instantiateAI() {
             runtimeOptions??undefined
         );
 
-        window.ai.ready=true;
+        hostWindow.ai.ready=true;
 
-        window.ai[AI_PUBLISH_READY]();
+        hostWindow.ai[AI_PUBLISH_READY]();
 
     }
 }

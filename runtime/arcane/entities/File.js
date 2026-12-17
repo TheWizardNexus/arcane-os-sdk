@@ -4,6 +4,11 @@ import MD from '../modules/MD.js';
 
 const is = new Is(false);
 
+function resolveDBOPFS(){
+    if(typeof dbopfs!=='undefined'&&dbopfs)return dbopfs;
+    return globalThis.window?.dbopfs??globalThis.dbopfs;
+}
+
 class FileEntity {
 
     #tableName = '';
@@ -48,7 +53,7 @@ class FileEntity {
     }
 
     async open() {
-        const file = await dbopfs.readFile(
+        const file = await resolveDBOPFS().readFile(
             this.#tableName,
             this.#fileName
         );
@@ -145,7 +150,7 @@ class FileEntity {
         // DataView, or string. Other values such as numbers, booleans, arrays,
         // or plain objects should be converted first with String(), JSON.stringify(),
         // or wrapped in a Blob before writing.
-        return dbopfs.writeFile(
+        return resolveDBOPFS().writeFile(
             this.#tableName,
             this.#fileName,
             fileData

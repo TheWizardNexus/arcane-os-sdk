@@ -3,14 +3,18 @@ import {hasConversationEntry,hasUserEntry} from './ChatRecords.js';
 import {hasMemoryContent} from './MemoryRecords.js';
 import {arcaneEvents} from 'arcane-os/event-manager';
 
-async function clearEmptyChatsAndMemories(){
-    await waitForDBOPFS();
+function resolveDBOPFS(){
+    return globalThis.window?.dbopfs??globalThis.dbopfs;
+}
 
-    const chatFileNames=await dbopfs.getAllKeys('chats');
+async function clearEmptyChatsAndMemories(){
+    const database=await waitForDBOPFS();
+
+    const chatFileNames=await database.getAllKeys('chats');
     const emptyChats=[];
 
     for(let i=0;i<chatFileNames.length;i++){
-        const chat=await dbopfs.get(
+        const chat=await database.get(
             'chats',
             chatFileNames[i],
             true
@@ -21,14 +25,14 @@ async function clearEmptyChatsAndMemories(){
         }
     }
 
-    const memoryFileNames=await dbopfs.getAllKeys('memories');
+    const memoryFileNames=await database.getAllKeys('memories');
     const associatedMemories=new Set(
         emptyChats.map(chatFileName=>`memory-${chatFileName}`)
     );
     const emptyMemories=new Set();
 
     for(let i=0;i<memoryFileNames.length;i++){
-        const memory=await dbopfs.get(
+        const memory=await database.get(
             'memories',
             memoryFileNames[i],
             true
@@ -42,8 +46,8 @@ async function clearEmptyChatsAndMemories(){
         }
     }
 
-    const chatResults=await dbopfs.deleteMany('chats',emptyChats);
-    const memoryResults=await dbopfs.deleteMany(
+    const chatResults=await database.deleteMany('chats',emptyChats);
+    const memoryResults=await database.deleteMany(
         'memories',
         Array.from(emptyMemories)
     );
@@ -65,8 +69,9 @@ async function clearEmptyChatsAndMemories(){
 }
 
 function waitForDBOPFS(){
-    if(window.dbopfs?.ready){
-        return Promise.resolve(window.dbopfs);
+    const existing=resolveDBOPFS();
+    if(existing?.ready){
+        return Promise.resolve(existing);
     }
 
     return new Promise(
@@ -74,12 +79,13 @@ function waitForDBOPFS(){
             let settled=false;
             let unsubscribe;
             function ready(){
-                if(settled||window.dbopfs?.ready!==true){
+                const current=resolveDBOPFS();
+                if(settled||current?.ready!==true){
                     return;
                 }
                 settled=true;
                 unsubscribe?.();
-                resolve(window.dbopfs);
+                resolve(current);
             }
 
             unsubscribe=arcaneEvents.subscribe(
@@ -87,7 +93,7 @@ function waitForDBOPFS(){
                 ready
             );
 
-            if(window.dbopfs?.ready){
+            if(resolveDBOPFS()?.ready){
                 ready();
             }
         }
