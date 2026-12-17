@@ -21,6 +21,14 @@ function timeGuardError(code,reason,message,ErrorConstructor=Error){
     return error;
 }
 
+function hostWindow(){
+    return globalThis.window;
+}
+
+function hostUser(){
+    return hostWindow()?.user??globalThis.user;
+}
+
 class TimeGuard {
     #events;
 
@@ -35,8 +43,9 @@ class TimeGuard {
     #lastSuccessfulTime = 0;
 
     constructor() {
-        if (window.timeguard) {
-            return window.timeguard;
+        const targetWindow=hostWindow();
+        if (targetWindow?.timeguard) {
+            return targetWindow.timeguard;
         }
 
         this.#events=createArcaneEventSource(this,{
@@ -57,8 +66,9 @@ class TimeGuard {
     }
 
     #loadTime() {
-        this.#storedTime = window.user?.current_time || 0;
-        this.#lastSuccessfulTime = window.user?.last_successful_time || 0;
+        const user=hostUser();
+        this.#storedTime = user?.current_time || 0;
+        this.#lastSuccessfulTime = user?.last_successful_time || 0;
 
         return true;
     }
@@ -106,7 +116,10 @@ class TimeGuard {
         }
 
         this.#storedTime = time;
-        window.user.current_time = time;
+        const user=hostUser();
+        if(user){
+            user.current_time = time;
+        }
 
         return true;
     }
@@ -116,7 +129,10 @@ class TimeGuard {
         this.#checkTime(time);
 
         this.#lastSuccessfulTime = time;
-        window.user.last_successful_time = time;
+        const user=hostUser();
+        if(user){
+            user.last_successful_time = time;
+        }
 
         return true;
     }
@@ -148,14 +164,18 @@ class TimeGuard {
                 }
             }
         );
-        projectArcaneDOMEvent(window,occurrence);
+        const targetWindow=hostWindow();
+        if(targetWindow){
+            projectArcaneDOMEvent(targetWindow,occurrence);
+        }
     }
 
     dispose(){
         if(this.#disposed)return false;
         this.#disposed=true;
         this.ready=false;
-        if(window.timeguard===this)delete window.timeguard;
+        const targetWindow=hostWindow();
+        if(targetWindow?.timeguard===this)delete targetWindow.timeguard;
         return this.#events.dispose();
     }
 
@@ -165,7 +185,12 @@ class TimeGuard {
 }
 
 function connectTimeGuardToUser(){
-    if(window.user?.ready){
+    const targetWindow=hostWindow();
+    if(!targetWindow){
+        return;
+    }
+
+    if(hostUser()?.ready){
         instantiateTimeGuard();
         return;
     }
@@ -180,17 +205,22 @@ function connectTimeGuardToUser(){
 
 function instantiateTimeGuard() {
     userReadyUnsubscribe=null;
-    if(!window.user?.ready){
+    const targetWindow=hostWindow();
+    if(!targetWindow){
+        return;
+    }
+
+    if(!hostUser()?.ready){
         connectTimeGuardToUser();
         return;
     }
 
-    if(!window.timeguard){
-        window.timeguard = new TimeGuard();
+    if(!targetWindow.timeguard){
+        targetWindow.timeguard = new TimeGuard();
 
-        window.timeguard.ready = true;
+        targetWindow.timeguard.ready = true;
 
-        window.timeguard[PUBLISH_TIME_GUARD_READY]();
+        targetWindow.timeguard[PUBLISH_TIME_GUARD_READY]();
 
     }
 }

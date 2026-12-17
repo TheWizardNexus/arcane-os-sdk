@@ -357,7 +357,8 @@ export default class Theme{
         return base;
     }
 
-    apply(root=document.documentElement){
+    apply(root=globalThis.document?.documentElement){
+        if(!root) return this;
         Theme.clear(root);
         for(const [key,value] of Object.entries(this.tokens)) root.style.setProperty(tokenMap.get(key).property,value);
         if(this.extendedTokens){
@@ -370,7 +371,8 @@ export default class Theme{
         return this;
     }
 
-    static clear(root=document.documentElement){
+    static clear(root=globalThis.document?.documentElement){
+        if(!root) return null;
         for(const property of allOwnedProperties) root.style.removeProperty(property);
         root.removeAttribute('data-arcane-skin');
         return root;

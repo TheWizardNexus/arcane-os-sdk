@@ -140,7 +140,7 @@ class UserEntity {
     static #clientId = `user-tab-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
 
     static #hostWindow(){
-        return typeof window!=='undefined'?window:globalThis.window;
+        return globalThis.window;
     }
 
     static #storage(){

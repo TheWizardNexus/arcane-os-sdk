@@ -11,7 +11,8 @@ export function createAppearancePreferenceStore(options={}){
     return new PreferenceStore({namespace:'arcane',schema:appearancePreferenceSchema,...options});
 }
 
-export function applyAppearancePreferences(values={},root=document.documentElement){
+export function applyAppearancePreferences(values={},root=globalThis.document?.documentElement){
+    if(!root) return values;
     const scheme=values['appearance.colorScheme'];
     if(scheme==='light'||scheme==='dark') root.dataset.colorScheme=scheme; else root.removeAttribute('data-color-scheme');
     root.dataset.density=values['appearance.density']||'comfortable';
@@ -23,6 +24,6 @@ export function applyAppearancePreferences(values={},root=document.documentEleme
 export async function loadAndApplyAppearancePreferences(options={}){
     const store=options.store||createAppearancePreferenceStore(options);
     const values=await store.load();
-    applyAppearancePreferences(values,options.root||document.documentElement);
+    applyAppearancePreferences(values,options.root||globalThis.document?.documentElement);
     return {store,values};
 }
