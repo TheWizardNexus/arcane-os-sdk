@@ -131,12 +131,14 @@ test('local decision materialization acquires the complete selected upstream clo
     });
     const transformers='https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.0/';
     const onnx='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/';
+    const onnxCommit='8d85527a010e294a26b274749f74294b2a32cec5';
+    const onnxSource=`https://cdn.jsdelivr.net/gh/microsoft/onnxruntime@${onnxCommit}/`;
     assert.deepEqual(calls,[
         `${transformers}dist/transformers.min.js`,
         `${onnx}dist/ort-wasm-simd-threaded.asyncify.mjs`,
         `${onnx}dist/ort-wasm-simd-threaded.asyncify.wasm`,
         `${transformers}LICENSE`,
-        `${onnx}LICENSE`
+        `${onnxSource}LICENSE`
     ]);
     assert.equal(result.browserDecisions.transformersVersion,'4.3.0');
     assert.equal(result.browserDecisions.onnxRuntimeVersion,'1.31.0-dev.20260914-8d85527a0');
@@ -220,4 +222,70 @@ test('decision distribution cancellation joins every pending acquisition before 
     await rejected;
     assert.equal(settled,5);
     assert.deepEqual(await readdir(selected.workspaceRoot),[]);
+});
+
+test('decision distribution falls back across ONNX-RUNTIME-LICENSE candidates on 404 and preserves failure when exhausted',async t=>{
+    const onnxCommit='8d85527a010e294a26b274749f74294b2a32cec5';
+    const primaryLicense=`https://cdn.jsdelivr.net/gh/microsoft/onnxruntime@${onnxCommit}/LICENSE`;
+    const fallbackLicense=`https://raw.githubusercontent.com/microsoft/onnxruntime/${onnxCommit}/LICENSE`;
+    const mitLicense='MIT License\n\nCopyright (c) Microsoft Corporation\n';
+    const originalFetch=globalThis.fetch;
+    t.after(()=>{globalThis.fetch=originalFetch;});
+
+    const fallbackSelected=await fixture(t);
+    const fallbackCalls=[];
+    const fallbackEvents=[];
+    globalThis.fetch=async function licenseFallback(url){
+        fallbackCalls.push(url);
+        if(url===primaryLicense){
+            return new Response('404 Not Found',{status:404,statusText:'Not Found'});
+        }
+        return new Response(url===fallbackLicense?mitLicense:'complete upstream fixture\n');
+    };
+    const result=await materializeWorkspaceRuntimeContent({
+        ...fallbackSelected,
+        browserDecisions:true,
+        onEvent(event){
+            if(event.type==='workspace.decisions.progress')fallbackEvents.push(event);
+        }
+    });
+    assert.ok(fallbackCalls.includes(primaryLicense));
+    assert.ok(fallbackCalls.includes(fallbackLicense));
+    assert.equal(
+        await readFile(path.join(result.browserDecisions.directory,'ONNX-RUNTIME-LICENSE'),'utf8'),
+        mitLicense
+    );
+    const licenseEvent=fallbackEvents.find(event=>event.file==='ONNX-RUNTIME-LICENSE');
+    assert.equal(licenseEvent?.url,fallbackLicense);
+
+    const exhaustedSelected=await fixture(t);
+    const destination=path.join(exhaustedSelected.workspaceRoot,'arcane');
+    await mkdir(destination);
+    await writeFile(path.join(destination,'preserved.txt'),'complete previous runtime\n');
+    const exhaustedCalls=[];
+    const exhaustedBody='Upstream LICENSE mirror unavailable\n';
+    globalThis.fetch=async function allLicenseCandidatesFail(url){
+        exhaustedCalls.push(url);
+        if(url===primaryLicense){
+            return new Response('primary missing',{status:404,statusText:'Not Found'});
+        }
+        if(url===fallbackLicense){
+            return new Response(exhaustedBody,{status:404,statusText:'Not Found'});
+        }
+        return new Response('complete upstream fixture\n');
+    };
+    let failure;
+    await assert.rejects(
+        materializeWorkspaceRuntimeContent({...exhaustedSelected,browserDecisions:true}),
+        error=>{failure=error;return true;}
+    );
+    assert.deepEqual(
+        exhaustedCalls.filter(url=>url===primaryLicense||url===fallbackLicense),
+        [primaryLicense,fallbackLicense]
+    );
+    assert.equal(failure.code,'ARCANE_DECISION_DISTRIBUTION_DOWNLOAD_FAILED');
+    assert.equal(failure.response.status,404);
+    assert.equal(failure.response.url,fallbackLicense);
+    assert.equal(new TextDecoder().decode(failure.response.content),exhaustedBody);
+    assert.equal(await readFile(path.join(destination,'preserved.txt'),'utf8'),'complete previous runtime\n');
 });

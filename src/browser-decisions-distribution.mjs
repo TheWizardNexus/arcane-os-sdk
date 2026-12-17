@@ -15,15 +15,53 @@ async function emit(onEvent, event) {
     if (is.function(onEvent)) await onEvent(event);
 }
 
+async function fetchDistributionFile(urls, signal) {
+    let lastError;
+    for (let index = 0; index < urls.length; index += 1) {
+        const url = urls[index];
+        throwIfAborted(signal);
+        let response;
+        try {
+            response = await fetch(url, {signal});
+        } catch (error) {
+            if (signal.aborted) throw error;
+            lastError = error;
+            if (index + 1 < urls.length) continue;
+            throw error;
+        }
+        const content = new Uint8Array(await response.arrayBuffer());
+        throwIfAborted(signal);
+        if (response.ok) return {url, content};
+        const error = new Error(`Browser decision distribution returned HTTP ${response.status} ${response.statusText}.`);
+        error.code = 'ARCANE_DECISION_DISTRIBUTION_DOWNLOAD_FAILED';
+        error.response = {
+            url: response.url || url,
+            status: response.status,
+            statusText: response.statusText,
+            headers: [...response.headers],
+            content
+        };
+        lastError = error;
+        if (index + 1 < urls.length) continue;
+        throw error;
+    }
+    throw lastError;
+}
+
 export async function materializeBrowserDecisions(destination, signal, onEvent) {
     const transformers = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.0/';
     const onnx = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/';
+    const onnxCommit = '8d85527a010e294a26b274749f74294b2a32cec5';
+    const onnxSource = `https://cdn.jsdelivr.net/gh/microsoft/onnxruntime@${onnxCommit}/`;
+    const onnxRawSource = `https://raw.githubusercontent.com/microsoft/onnxruntime/${onnxCommit}/`;
     const files = [
-        {name: 'transformers.min.js', url: `${transformers}dist/transformers.min.js`},
-        {name: 'ort-wasm-simd-threaded.asyncify.mjs', url: `${onnx}dist/ort-wasm-simd-threaded.asyncify.mjs`},
-        {name: 'ort-wasm-simd-threaded.asyncify.wasm', url: `${onnx}dist/ort-wasm-simd-threaded.asyncify.wasm`},
-        {name: 'TRANSFORMERS-LICENSE', url: `${transformers}LICENSE`},
-        {name: 'ONNX-RUNTIME-LICENSE', url: `${onnx}LICENSE`}
+        {name: 'transformers.min.js', urls: [`${transformers}dist/transformers.min.js`]},
+        {name: 'ort-wasm-simd-threaded.asyncify.mjs', urls: [`${onnx}dist/ort-wasm-simd-threaded.asyncify.mjs`]},
+        {name: 'ort-wasm-simd-threaded.asyncify.wasm', urls: [`${onnx}dist/ort-wasm-simd-threaded.asyncify.wasm`]},
+        {name: 'TRANSFORMERS-LICENSE', urls: [`${transformers}LICENSE`]},
+        // onnxruntime-web's npm tarball omits a LICENSE file (package.json: MIT,
+        // __commit.txt: 8d85527a...); fetch the MIT LICENSE from that upstream commit.
+        {name: 'ONNX-RUNTIME-LICENSE', urls: [`${onnxSource}LICENSE`, `${onnxRawSource}LICENSE`]}
     ];
     const controller = new AbortController();
     function cancelDistribution() {
@@ -42,21 +80,7 @@ export async function materializeBrowserDecisions(destination, signal, onEvent) 
         await mkdir(destination, {recursive: true});
         async function acquireDistributionFile(file) {
             try {
-                throwIfAborted(controller.signal);
-                const response = await fetch(file.url, {signal: controller.signal});
-                const content = new Uint8Array(await response.arrayBuffer());
-                if (!response.ok) {
-                    const error = new Error(`Browser decision distribution returned HTTP ${response.status} ${response.statusText}.`);
-                    error.code = 'ARCANE_DECISION_DISTRIBUTION_DOWNLOAD_FAILED';
-                    error.response = {
-                        url: response.url,
-                        status: response.status,
-                        statusText: response.statusText,
-                        headers: [...response.headers],
-                        content
-                    };
-                    throw error;
-                }
+                const {url, content} = await fetchDistributionFile(file.urls, controller.signal);
                 throwIfAborted(controller.signal);
                 // Upstream distribution content is opaque, including its own
                 // imports and license text. No SDK source rewriting applies.
@@ -65,7 +89,7 @@ export async function materializeBrowserDecisions(destination, signal, onEvent) 
                 completed += 1;
                 await emit(
                     onEvent,
-                    {type: 'workspace.decisions.progress', file: file.name, url: file.url, completed, total: files.length}
+                    {type: 'workspace.decisions.progress', file: file.name, url, completed, total: files.length}
                 );
             } catch (error) {
                 controller.abort(error);
