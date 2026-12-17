@@ -265,6 +265,14 @@ async function serveMailGateway(options){
             ? recipientAllowlist
             : mailRecipientOptions(errorTo,'errorRecipients');
         const origins=configuredMailOption(options,serverSettings,'origins','origin');
+        const devMode=configuredMailOption(options,serverSettings,'devMode');
+        const recipientDomainAllowlist=configuredMailOption(options,serverSettings,'recipientDomainAllowlist');
+        const rateLimit=configuredMailOption(options,serverSettings,'rateLimit');
+        const mergedAuth=(serverSettings?.auth||options.auth)
+            ?{...(serverSettings?.auth??{}),...(options.auth??{})}
+            :undefined;
+        const onAuditEvent=options.onAuditEvent
+            ??(options.onEvent?function emitMailAuditEvent(record){options.onEvent(record);}:undefined);
         return await startServer({
             apiKey,
             ...(domainApiKeys===undefined?{}:{domainApiKeys}),
@@ -272,17 +280,23 @@ async function serveMailGateway(options){
             allowedOrigins:origins===undefined
                 ?[]
                 :is.array(origins)?[...origins]:[origins],
+            ...(options.auditLogger===undefined?{}:{auditLogger:options.auditLogger}),
+            ...(mergedAuth===undefined?{}:{auth:mergedAuth}),
             bodyTimeoutMs:configuredMailOption(options,serverSettings,'bodyTimeoutMs'),
             certPath:serverSettings.certPath,
+            ...(devMode===undefined?{}:{devMode}),
             errorRecipients,
             fetchImpl:options.fetchImpl,
             from:configuredMailOption(options,serverSettings,'from'),
             host:configuredMailOption(options,serverSettings,'host')??'0.0.0.0',
             keyPath:serverSettings.keyPath,
+            ...(onAuditEvent===undefined?{}:{onAuditEvent}),
             onEvent:options.onEvent,
             port:configuredMailOption(options,serverSettings,'port'),
             providerTimeoutMs:configuredMailOption(options,serverSettings,'providerTimeoutMs','requestTimeout'),
+            ...(rateLimit===undefined?{}:{rateLimit}),
             recipientAllowlist,
+            ...(recipientDomainAllowlist===undefined?{}:{recipientDomainAllowlist}),
             requestIdFactory:options.requestIdFactory,
             retryableDelayMs:configuredMailOption(options,serverSettings,'retryableDelayMs'),
             signal:options.signal,

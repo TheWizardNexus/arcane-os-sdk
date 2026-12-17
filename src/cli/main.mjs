@@ -50,6 +50,7 @@ const FLAG_OPTIONS=new Set([
     'overwrite',
     'secret-stdin',
     'report-stdin',
+    'dev-mode',
     'help',
     'version'
 ]);
@@ -89,7 +90,7 @@ Usage:
   ${CLI_NAME} mail key status [profile]
   ${CLI_NAME} mail key delete [profile]
   ${CLI_NAME} mail send [--profile <profile>] [--from <address>] --report-key <id> --report-stdin [--request-timeout <ms>]
-  ${CLI_NAME} mail serve [--profile <profile>] [--from <address>] [--app <label>] [--origin <origin>] [--allow-to <addresses>] [--host 0.0.0.0] [--port 4433] [--request-timeout <ms>]
+  ${CLI_NAME} mail serve [--profile <profile>] [--from <address>] [--app <label>] [--origin <origin>] [--allow-to <addresses>] [--host 0.0.0.0] [--port 4433] [--request-timeout <ms>] [--dev-mode]
     HTTPS/HTTP2; arcane.config.json.mail supplies settings; .arcane.env.json supplies keys.
 
 Development:
@@ -503,6 +504,9 @@ function operationOptions(command,parsed,cwd){
     if(command!=='mail'&&flags.has('report-stdin')){
         usage('--report-stdin is supported only by mail send.');
     }
+    if(command!=='mail'&&flags.has('dev-mode')){
+        usage('--dev-mode is supported only by mail serve.');
+    }
     if(values['apps-root']!==undefined&&!['new','init'].includes(command)){
         usage('--apps-root is supported only by new and init.');
     }
@@ -680,6 +684,9 @@ function operationOptions(command,parsed,cwd){
             if(flags.has('report-stdin')){
                 usage('--report-stdin is supported only by mail send.');
             }
+            if(flags.has('dev-mode')){
+                usage('--dev-mode is supported only by mail serve.');
+            }
             return {
                 action:`key-${action}`,
                 cwd,
@@ -706,6 +713,7 @@ function operationOptions(command,parsed,cwd){
                 host:values.host,
                 port:readPort(values.port),
                 requestTimeout:readMailRequestTimeout(values['request-timeout']),
+                ...(flags.has('dev-mode')?{devMode:true}:{}),
             };
         }
         if(area==='send'){
@@ -717,6 +725,9 @@ function operationOptions(command,parsed,cwd){
                 ||values['allow-to']!==undefined||values.host!==undefined
                 ||values.port!==undefined){
                 usage('mail send does not accept gateway server options.');
+            }
+            if(flags.has('dev-mode')){
+                usage('--dev-mode is supported only by mail serve.');
             }
             if(!values['report-key']){
                 usage('mail send requires --report-key <value>.');
@@ -891,7 +902,7 @@ function serverSummary(result){
 async function waitForServer(result,signal,reporter){
     const readyMessage=[
         `${result.target==='mail'?'Mail':'Development'} server ready at ${result.url}`,
-        ...(result.target==='mail'?[`Subscription verification: ${result.callerAuthentication==='subscription'?'configured':'disabled'}`]:[]),
+        ...(result.target==='mail'?[`Caller authentication: ${result.callerAuthentication==='dev-mode'?'dev-mode (loopback only)':result.callerAuthentication==='authenticated'||result.callerAuthentication==='subscription'?'configured':'disabled'}`]:[]),
         ...(result.httpUrl && result.protocol !== 'http:' ? [`HTTP redirect: ${result.httpUrl}`] : []),
         ...(result.networkUrls??[]).map(function networkAddress(url){return `Network: ${url}`;})
     ].join('\n');

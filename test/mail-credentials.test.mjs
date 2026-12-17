@@ -523,3 +523,62 @@ test(
         );
     }
 );
+
+test(
+    'readMailConfiguration merges non-secret auth/rateLimit settings with .arcane.env.json secrets and blocks secrets in arcane.config.json',
+    async function mailAuthConfigurationSeparation(context) {
+        const cwd = await temporaryDirectory(context);
+        await writeFile(
+            path.join(cwd, 'arcane.config.json'),
+            JSON.stringify({
+                mail: {
+                    auth: {
+                        verificationUrl: 'https://verification.example.test/check',
+                        maxTokenTtlSeconds: 3600
+                    },
+                    rateLimit: {
+                        max: 30,
+                        windowMs: 60000
+                    },
+                    recipientDomainAllowlist: ['example.test']
+                }
+            })
+        );
+        await writeFile(
+            path.join(cwd, '.arcane.env.json'),
+            JSON.stringify({
+                mail: {
+                    apiKey: 're_synthetic_key',
+                    auth: {
+                        tokenSigningSecrets: ['signing-1', 'signing-2'],
+                        gatewayTokens: ['gw-1']
+                    }
+                }
+            })
+        );
+        const config = await readMailConfiguration({cwd, action: 'serve'});
+        assert.deepEqual(config.auth, {
+            verificationUrl: 'https://verification.example.test/check',
+            maxTokenTtlSeconds: 3600,
+            tokenSigningSecrets: ['signing-1', 'signing-2'],
+            gatewayTokens: ['gw-1']
+        });
+        assert.deepEqual(config.rateLimit, {max: 30, windowMs: 60000});
+        assert.deepEqual(config.recipientDomainAllowlist, ['example.test']);
+
+        await writeFile(
+            path.join(cwd, 'arcane.config.json'),
+            JSON.stringify({
+                mail: {
+                    auth: {
+                        tokenSigningSecrets: ['must-not-live-in-tracked-config']
+                    }
+                }
+            })
+        );
+        await assert.rejects(
+            readMailConfiguration({cwd, action: 'serve'}),
+            error => error.code === ERROR_CODES.usage && error.message.includes('.arcane.env.json')
+        );
+    }
+);

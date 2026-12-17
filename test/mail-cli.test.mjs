@@ -1134,6 +1134,7 @@ test(
         await writeSyntheticTlsFiles(cwd, {certPath: 'fullchain.pem', keyPath: 'private-key.pem'});
         const defaultSecret = 're_synthetic_default_integration';
         const precrisisSecret = 're_synthetic_precrisis_integration';
+        const gatewayToken = 'gw_synthetic_integration_token';
         await writeFile(
             path.join(cwd, 'arcane.config.json'),
             JSON.stringify({
@@ -1144,7 +1145,8 @@ test(
                         'mail.precrisis.ai': 'precrisis'
                     },
                     certPath: 'fullchain.pem',
-                    keyPath: 'private-key.pem'
+                    keyPath: 'private-key.pem',
+                    origins: ['https://ai.precrisis.ai']
                 }
             })
         );
@@ -1155,6 +1157,9 @@ test(
                     apiKey: defaultSecret,
                     profiles: {
                         precrisis: {apiKey: precrisisSecret}
+                    },
+                    auth: {
+                        gatewayTokens: [gatewayToken]
                     }
                 }
             })
@@ -1183,21 +1188,25 @@ test(
             return server.close();
         });
 
+        assert.equal(server.callerAuthentication, 'authenticated');
         assert.equal(Object.hasOwn(server, 'apiKey'), false);
         assert.equal(Object.hasOwn(server, 'domainApiKeys'), false);
 
         const {default: http} = await import('node:http');
-        function postMail(report, idempotencyKey) {
+        function postMail(report, idempotencyKey, {token = gatewayToken, origin} = {}) {
             return new Promise(function performLocalPost(resolve, reject) {
+                const headers = {
+                    'Content-Type': 'application/json',
+                    'Idempotency-Key': idempotencyKey
+                };
+                if (token) headers.Authorization = `Bearer ${token}`;
+                if (origin) headers.Origin = origin;
                 const request = http.request({
                     hostname: server.host,
                     port: server.port,
                     path: server.path,
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Idempotency-Key': idempotencyKey
-                    }
+                    headers
                 }, function readLocalResponse(response) {
                     const chunks = [];
                     response.on('data', chunk => chunks.push(chunk));
@@ -1212,6 +1221,14 @@ test(
                 request.end(JSON.stringify(report));
             });
         }
+
+        const forgedUnauthenticated = await postMail({
+            from: 'PreCrisis <session@mail.precrisis.ai>',
+            to: ['inbox@example.test'],
+            subject: 'Forged origin must fail',
+            text: 'Unauthorized body'
+        }, 'integration-forged-origin', {token: null, origin: 'https://ai.precrisis.ai'});
+        assert.equal(forgedUnauthenticated.status, 401);
 
         const displayNameResponse = await postMail({
             from: 'PreCrisis <session@mail.precrisis.ai>',
@@ -1249,8 +1266,59 @@ test(
         assert.equal(outboundAuth[1].body.from, 'clinical@MAIL.PRECRISIS.AI');
         assert.equal(outboundAuth[2].body.from, 'TWiN <connect@mail.thewizardnexus.com>');
 
+        const auditEvents = events.filter(event => event.type === 'mail.audit');
+        assert.equal(auditEvents.length, 4);
+        const serializedAudit = JSON.stringify(auditEvents);
+        assert.equal(serializedAudit.includes(gatewayToken), false);
+        assert.equal(serializedAudit.includes('Sent via precrisis'), false);
+
         const serialized = JSON.stringify({events, displayNameResponse, bareResponse, fallbackResponse});
         assert.equal(serialized.includes(defaultSecret), false);
         assert.equal(serialized.includes(precrisisSecret), false);
+        assert.equal(serialized.includes(gatewayToken), false);
+    }
+);
+
+test(
+    'mail serve --dev-mode forwards devMode explicitly and rejects --dev-mode on mail send',
+    async function mailServeDevModeFlag() {
+        const stdout = memoryStream();
+        const stderr = memoryStream();
+        let captured;
+        const exitCode = await runCli(
+            ['mail', 'serve', '--host', '127.0.0.1', '--dev-mode', '--output', 'ndjson'],
+            {
+                stdout: stdout.stream,
+                stderr: stderr.stream,
+                execute: async function captureDevMode(_command, options) {
+                    captured = options;
+                    return {
+                        target: 'mail',
+                        mode: 'mail',
+                        host: '127.0.0.1',
+                        port: 4433,
+                        url: 'https://127.0.0.1:4433/v1/mail',
+                        callerAuthentication: 'dev-mode',
+                        lifecycle: Promise.resolve(),
+                        close: async function closeDev() {}
+                    };
+                }
+            }
+        );
+        assert.equal(exitCode, 0, stderr.read());
+        assert.equal(captured.devMode, true);
+
+        const invalidExit = await runCli(
+            ['mail', 'send', '--report-key', 'k1', '--report-stdin', '--dev-mode', '--output', 'ndjson'],
+            {
+                stdin: Readable.from(['{}']),
+                stdout: memoryStream().stream,
+                stderr: memoryStream().stream,
+                execute: async function unexpected() {
+                    assert.fail('must not execute');
+                }
+            }
+        );
+        assert.equal(invalidExit, 1);
     }
 );

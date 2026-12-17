@@ -200,7 +200,8 @@ export async function readMailConfiguration(options = {}) {
     const configuration = {profile: location.profile};
     for (const name of [
         'host', 'port', 'origins', 'from', 'appId', 'recipientAllowlist',
-        'errorRecipients', 'bodyTimeoutMs', 'providerTimeoutMs', 'retryableDelayMs'
+        'recipientDomainAllowlist', 'errorRecipients', 'bodyTimeoutMs',
+        'providerTimeoutMs', 'retryableDelayMs', 'devMode', 'rateLimit'
     ]) {
         if (mailSettings[name] !== undefined) configuration[name] = mailSettings[name];
     }
@@ -209,6 +210,51 @@ export async function readMailConfiguration(options = {}) {
     }
     // Sending a report does not consume listener certificate or domain-routing configuration.
     if (options.action === 'send') return configuration;
+
+    const configAuth = mailSettings.auth;
+    if (configAuth !== undefined) {
+        if (!configAuth || !is.object(configAuth) || is.array(configAuth)) {
+            throw new ArcaneError(ERROR_CODES.usage, `mail.auth in ${configPath} must be an object.`);
+        }
+        for (const secretField of ['tokenSigningSecrets', 'gatewayTokens', 'appTokens', 'hmacSecrets', 'verificationAuthToken']) {
+            if (Object.hasOwn(configAuth, secretField)) {
+                throw new ArcaneError(
+                    ERROR_CODES.usage,
+                    `Secret mail.auth.${secretField} belongs in ${envPath}, not ${configPath}.`
+                );
+            }
+        }
+    }
+    const secretMail = secrets.mail;
+    if (secretMail !== undefined && (!secretMail || !is.object(secretMail) || is.array(secretMail))) {
+        throw new ArcaneError(ERROR_CODES.usage, `mail in ${envPath} must be an object.`);
+    }
+    const secretAuth = secretMail?.auth;
+    if (secretAuth !== undefined && (!secretAuth || !is.object(secretAuth) || is.array(secretAuth))) {
+        throw new ArcaneError(ERROR_CODES.usage, `mail.auth in ${envPath} must be an object.`);
+    }
+    const mergedAuth = {
+        ...(configAuth ?? {}),
+        ...(secretAuth ?? {}),
+        ...(secrets.MAIL_TOKEN_SIGNING_SECRETS !== undefined && secretAuth?.tokenSigningSecrets === undefined
+            ? {tokenSigningSecrets: secrets.MAIL_TOKEN_SIGNING_SECRETS}
+            : {}),
+        ...(secrets.MAIL_GATEWAY_TOKENS !== undefined && secretAuth?.gatewayTokens === undefined
+            ? {gatewayTokens: secrets.MAIL_GATEWAY_TOKENS}
+            : {}),
+        ...(secrets.MAIL_APP_TOKENS !== undefined && secretAuth?.appTokens === undefined
+            ? {appTokens: secrets.MAIL_APP_TOKENS}
+            : {}),
+        ...(secrets.MAIL_HMAC_SECRETS !== undefined && secretAuth?.hmacSecrets === undefined
+            ? {hmacSecrets: secrets.MAIL_HMAC_SECRETS}
+            : {}),
+        ...(secrets.MAIL_VERIFICATION_AUTH_TOKEN !== undefined && secretAuth?.verificationAuthToken === undefined
+            ? {verificationAuthToken: secrets.MAIL_VERIFICATION_AUTH_TOKEN}
+            : {})
+    };
+    if (Object.keys(mergedAuth).length > 0) {
+        configuration.auth = mergedAuth;
+    }
     const rawDomainProfiles = options.domainProfiles !== undefined
         ? options.domainProfiles
         : mailSettings.domainProfiles;
