@@ -108,6 +108,7 @@ user expressly selects them, or when required for a selected release output.
 | Local Whisper/Kokoro, native browser recognition and voices, or selected cloud speech | [Speech provider guide](docs/reference/ai/browser-speech.md) |
 | Editable live transcription, ordered speech playback and printed conversations | [Chat](docs/reference/runtime-components.md#chathtml), [SpeechPlayback](docs/reference/runtime-modules.md#speechplaybackjs) |
 | Complete saved conversations, request-only turns, document retrieval and stored Markdown images | [Chat sessions](docs/reference/runtime-modules.md#persistentaichatsessionjs), [document library](docs/reference/runtime-modules.md#dbopfsdocumentlibraryjs), [MarkdownMedia](docs/reference/runtime-modules.md#markdownmediajs) |
+| Reusable UTF-8 Git text snapshots from a selected revision with bare-cache reuse | [`createGitTextSnapshot`](docs/reference/git-text-snapshot.md) |
 | Windows, Linux or Android development output from the same app | [Native target matrix](docs/platform-targets.md) |
 
 Provider and platform availability are documented at each surface. Applications
