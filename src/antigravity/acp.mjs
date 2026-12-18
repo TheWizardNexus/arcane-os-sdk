@@ -117,7 +117,7 @@ export function createAntigravityAcpSession({
     args = ['acp'],
     cwd = process.cwd(),
     env,
-    clientInfo = {name: 'arcane_sdk', title: 'Arcane SDK', version: '1.1.0'},
+    clientInfo = {name: 'arcane_sdk', title: 'Arcane SDK', version: '1.1.1'},
     protocolVersion = 1,
     toolAccess = 'none',
     clientCapabilities,

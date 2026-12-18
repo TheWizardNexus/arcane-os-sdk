@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.1.1
+
+- **Native portable Core registration recursion fix (`src/native/portable-layout.mjs`)**:
+  - Capture `originalRegister` before reassigning `register = recordAndRegister`
+    in generated `coreEntrySource` wrappers so native Core startups no longer hit
+    `RangeError: Maximum call stack size exceeded`.
+- **Browser decisions ONNX Runtime license resolution (`src/browser-decisions-distribution.mjs`)**:
+  - Add multi-candidate `fetchDistributionFile(urls, signal)` resolution for
+    `ONNX-RUNTIME-LICENSE` against the `__commit.txt`-pinned `microsoft/onnxruntime`
+    commit (`cdn.jsdelivr.net/gh/...` with `raw.githubusercontent.com` fallback),
+    preserving `ARCANE_DECISION_DISTRIBUTION_DOWNLOAD_FAILED` diagnostics on exhaustion.
+- **Authenticated mail gateway ingress, rate limits, rotation & audit redaction (`src/mail-server.mjs`, `src/mail-credentials.mjs`, `src/mail.mjs`, `runtime/arcane/modules/MailTransport.mjs`, `src/cli/main.mjs`)**:
+  - Enforce authenticated mail ingress, rate limiting, credential rotation, and
+    redacted audit telemetry across server and CLI entrypoints.
+- **Bounded error-telemetry retries & terminal outbox pruning (`runtime/arcane/modules/MailOutbox.mjs`, `runtime/arcane/modules/Mail.js`, `runtime/arcane/modules/Errors.js`)**:
+  - Add exponential outbox retry backoff (`10s` to `5m` cap, honoring `Retry-After`),
+    drain cooldown and near-expiry `reconciliation_required` transitions, throttled
+    terminal pruning (`30d` / `100` cap), and `Errors.js` incident deduplication / burst throttling.
+- **Isomorphic `globalThis` runtime compatibility (`runtime/arcane/modules/*`, `runtime/arcane/entities/*`)**:
+  - Replace unsafe direct `window`, `document`, and `fetch` references with
+    feature-detected `globalThis` fallbacks across `TimeGuard.js`, `AI.js`,
+    `DataMaintenance.js`, `ChartLibrary.js`, `AppearancePreferences.js`, `User.js`,
+    `File.js`, `Chat.js`, and `Theme.js` for clean headless Node imports.
+- **Shared `.markdown` component layout parity (`runtime/arcane/css/layout.css`, `chat.html`, `markdown-editor.html`, `voice-transcription.html`)**:
+  - Add shared `.markdown` layout rules and align component markup parity.
+
 ## 1.1.0
 
 - **Roshi Model Manager & Roshi Speech HTTP/LAN AI providers (`arcane-os/ai/roshi-models`, `arcane-os/ai/roshi-speech`)**:
