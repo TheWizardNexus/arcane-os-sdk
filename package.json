@@ -1,6 +1,6 @@
 {
   "name": "arcane-os",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Arcane OS JavaScript SDK, project-local CLI, browser runtime, and repository-portable application packager.",
   "type": "module",
   "main": "./src/index.mjs",

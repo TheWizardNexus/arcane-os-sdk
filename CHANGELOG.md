@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.2
+
+- **Continuous voice capture local-only fallback fix (`runtime/arcane/components/voice-transcription.html`, `test/voice-transcription-live-output.test.mjs`)**:
+  - Map component `capture.mode: 'continuous'` to `mode: 'segments'` when falling back to `new ContinuousVoiceCapture(...)` (local-only Whisper or custom `transcribe` callbacks where `providerRuntime.createTranscriptionCapture` is unused), preventing `TypeError: Voice capture mode must be segments or pcm.` while preserving caller timing and activity-threshold options.
+- **Git text snapshot documentation link (`README.md`)**:
+  - Link `createGitTextSnapshot` (`docs/reference/git-text-snapshot.md`) in the README capabilities list.
+
 ## 1.1.1
 
 - **Native portable Core registration recursion fix (`src/native/portable-layout.mjs`)**:
