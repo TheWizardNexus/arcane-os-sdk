@@ -451,7 +451,12 @@
                 ?providerRuntime.createTranscriptionCapture(captureOptions):null;
             session.native=Boolean(session.capture);
             if(!session.capture){
-                session.capture=new ContinuousVoiceCapture(captureOptions);
+                // Component capture.mode is 'manual' | 'continuous', whereas
+                // ContinuousVoiceCapture validates 'segments' | 'pcm'.
+                session.capture=new ContinuousVoiceCapture({
+                    ...captureOptions,
+                    mode:'segments'
+                });
             }else{
                 session.capture.done.then(function nativeRecognitionEnded(){
                     if(!isCurrentContinuousSession(session)) return;

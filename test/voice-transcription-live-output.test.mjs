@@ -3,6 +3,7 @@ import {readFile} from 'node:fs/promises';
 import Is from 'strong-type';
 
 import test from '../src/testing.mjs';
+import ContinuousVoiceCapture from '../runtime/arcane/modules/ContinuousVoiceCapture.js';
 import {
     appendTranscription,
     normalizeVoiceOptions
@@ -172,10 +173,13 @@ function createVoiceFixture(settings = {}) {
         MD: MarkdownDouble,
         providerRuntime: {
             createTranscriptionCapture(callbacks) {
+                if (settings.createTranscriptionCapture) {
+                    return settings.createTranscriptionCapture(callbacks);
+                }
                 return new CaptureDouble(callbacks);
             }
         },
-        ContinuousVoiceCapture: CaptureDouble,
+        ContinuousVoiceCapture: settings.ContinuousVoiceCapture ?? CaptureDouble,
         arcaneLogging: {error(...details) { errors.push(details); }},
         window: new EventTarget(),
         events,
@@ -184,7 +188,7 @@ function createVoiceFixture(settings = {}) {
         options: {
             initialValue: settings.initialValue ?? '',
             separator: settings.separator ?? '\n\n',
-            capture: {mode: 'continuous'},
+            capture: settings.capture ?? {mode: 'continuous'},
             persist: settings.persist ?? true,
             transcribe: settings.transcribe,
             onSave(input) {
@@ -444,4 +448,62 @@ test('custom audio transcription retains its route and displays only returned te
     assert.equal(fixture.host.value, fixture.output);
     assert.equal(fixture.saved[0].transcript, fixture.output);
     fixture.component.destroy();
+});
+
+test('local-only continuous fallback constructs ContinuousVoiceCapture with segments mode', async function testLocalContinuousFallbackMode() {
+    const receivedOptions = [];
+    let starts = 0;
+    let cancels = 0;
+    class ValidatedContinuousCapture extends ContinuousVoiceCapture {
+        constructor(captureOptions) {
+            super(captureOptions);
+            receivedOptions.push(captureOptions);
+        }
+        start() {
+            starts += 1;
+            return Promise.resolve(true);
+        }
+        cancel() {
+            cancels += 1;
+            return Promise.resolve(true);
+        }
+    }
+
+    const customCapture = {
+        mode: 'continuous',
+        preRollMs: 800,
+        quietMs: 1200,
+        chunkMs: 15000,
+        activityThreshold: 0.05
+    };
+    const localOnlyFixture = createVoiceFixture({
+        capture: customCapture,
+        createTranscriptionCapture() {
+            return null;
+        },
+        ContinuousVoiceCapture: ValidatedContinuousCapture
+    });
+    assert.equal(await localOnlyFixture.component.start(), true);
+    assert.deepEqual(localOnlyFixture.errors, []);
+    assert.equal(localOnlyFixture.component.session.native, false);
+    assert.equal(receivedOptions.length, 1);
+    assert.equal(receivedOptions[0].mode, 'segments');
+    assert.equal(receivedOptions[0].preRollMs, 800);
+    assert.equal(receivedOptions[0].quietMs, 1200);
+    assert.equal(receivedOptions[0].chunkMs, 15000);
+    assert.equal(receivedOptions[0].activityThreshold, 0.05);
+    localOnlyFixture.component.destroy();
+
+    const customTranscribeFixture = createVoiceFixture({
+        capture: customCapture,
+        transcribe() { return 'ok'; },
+        ContinuousVoiceCapture: ValidatedContinuousCapture
+    });
+    assert.equal(await customTranscribeFixture.component.start(), true);
+    assert.deepEqual(customTranscribeFixture.errors, []);
+    assert.equal(receivedOptions.length, 2);
+    assert.equal(receivedOptions[1].mode, 'segments');
+    customTranscribeFixture.component.destroy();
+    assert.equal(starts, 2);
+    assert.equal(cancels, 2);
 });
