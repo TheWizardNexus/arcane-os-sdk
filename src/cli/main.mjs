@@ -788,17 +788,17 @@ const NATIVE_REQUESTS={
     'macos-arm64':{
         platform:'macos',architecture:'arm64',defaultFormat:'app',formats:new Set(['app']),
         defaultSigning:'unsigned-local-test',defaultProfileId:null,
-        signingModes:new Set(['unsigned-local-test'])
+        signingModes:new Set(['unsigned-local-test','development','production'])
     },
     'macos-x64':{
         platform:'macos',architecture:'x64',defaultFormat:'app',formats:new Set(['app']),
         defaultSigning:'unsigned-local-test',defaultProfileId:null,
-        signingModes:new Set(['unsigned-local-test'])
+        signingModes:new Set(['unsigned-local-test','development','production'])
     },
     'windows-x64':{
         platform:'windows',architecture:'x64',defaultFormat:'exe',formats:new Set(['exe']),
         defaultSigning:'unsigned-local-test',defaultProfileId:null,
-        signingModes:new Set(['unsigned-local-test'])
+        signingModes:new Set(['unsigned-local-test','development','production'])
     },
     'windows-msix':{
         platform:'windows',architecture:'x64',defaultFormat:'msix',formats:new Set(['msix']),

@@ -510,3 +510,57 @@ test(
         await assertContents(fixture.hostDirectory, fixture.assets);
     }
 );
+
+test(
+    'Windows provider wires production signtool signing, manifest verification, and fail-closed tamper/policy checks',
+    async function windowsProductionSigning(t) {
+        const fixture = await createFixture(t);
+        const provider = createWindowsNativeProvider({hostDirectory: fixture.hostDirectory});
+        const prodTarget = {...target, signing: 'production'};
+        const thumbprint = '0123456789abcdef0123456789abcdef01234567';
+
+        // Production mode without thumbprint fails closed before publishing output
+        await assert.rejects(
+            provider.build({...fixture.request, targetRequest: prodTarget}),
+            {code: ERROR_CODES.usage}
+        );
+        assert.deepEqual(await readdir(fixture.outputRoot), []);
+
+        // Production mode with valid thumbprint + injected signtool runner succeeds & verifies
+        const invoked = [];
+        const events = [];
+        const built = await provider.build({
+            ...fixture.request,
+            targetRequest: prodTarget,
+            toolchain: {
+                signing: {
+                    certThumbprint: thumbprint,
+                    timestampUrl: 'https://timestamp.digicert.com',
+                    signtoolPath: 'C:\\WindowsKits\\signtool.exe',
+                    execute: true,
+                    runner: async (exe, args) => {
+                        invoked.push({exe, args});
+                        return {code: 0};
+                    }
+                }
+            },
+            onEvent: event => events.push(event)
+        });
+        assert.equal(built.manifest.signing.mode, 'production');
+        assert.equal(built.manifest.signing.provider, 'signtool-authenticode');
+        assert.equal(built.manifest.signing.executed, true);
+        assert.ok(invoked.length >= 4);
+        assert.ok(events.some(e => e.type === 'native.signing.completed'));
+
+        const verified = await provider.verify({artifact: built, targetRequest: prodTarget});
+        assert.equal(verified.signingVerification.ok, true);
+
+        // Single-byte tamper in published .exe causes verify() to fail closed
+        const exePath = path.join(built.target.rootDir, built.manifest.host.executable);
+        await writeFile(exePath, Buffer.from('tampered-binary-bytes'));
+        await assert.rejects(
+            provider.verify({artifact: built, targetRequest: prodTarget}),
+            {code: ERROR_CODES.policyDenied}
+        );
+    }
+);

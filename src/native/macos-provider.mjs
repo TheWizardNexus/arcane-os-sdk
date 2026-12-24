@@ -10,6 +10,16 @@ import {createPortableNativeProvider} from './portable-provider.mjs';
 import {assemblePortable} from './portable-assembly.mjs';
 import {publishNativeOutput} from './publish-output.mjs';
 import {outputFile, writeOutput} from './portable-layout.mjs';
+import {
+    buildSigningExecutionPlan,
+    discoverSigningToolchain,
+    executeSigningPlan,
+    SHA256SUMS_FILENAME,
+    SIGNING_MANIFEST_FILENAME,
+    SIGNING_PROTOCOL,
+    verifySignedDirectory,
+    writeSignedReleaseFiles
+} from '../signing/artifact-signing.mjs';
 
 const is = new Is(false);
 const PROTOCOL = 'arcane-native-builder/1';
@@ -25,8 +35,13 @@ function macosTarget(value) {
     return {...value};
 }
 
+function signingModeOf(target) {
+    if (target?.signing && typeof target.signing === 'object') return target.signing.mode || 'unsigned-local-test';
+    return target?.signing || 'unsigned-local-test';
+}
+
 function portableRequest(target) {
-    return {...target, target: 'portable', format: 'portable'};
+    return {...target, target: 'portable', format: 'portable', signing: 'unsigned-local-test', signingProfileId: null};
 }
 
 async function emit(onEvent, event) {
@@ -247,6 +262,49 @@ export function createMacOSNativeProvider({services, hostDirectory} = {}) {
                 const files = [...artifact.manifest.files];
                 await copyHostAssets(host, root, files, signal);
                 await writeFile(plist, infoPlist(request.appDescriptor), {flag: 'wx', signal});
+                const signingMode = signingModeOf(target);
+                const signingConfig = request.toolchain?.signing ?? {};
+                let signingRecord = null;
+                let signingPlan = null;
+                if (signingMode === 'development' || signingMode === 'production') {
+                    const toolchain = await discoverSigningToolchain();
+                    const macosIdentity = signingConfig.macosIdentity
+                        ?? process.env.ARCANE_MACOS_SIGN_IDENTITY
+                        ?? null;
+                    const macosEntitlementsPath = signingConfig.macosEntitlementsPath
+                        ?? process.env.ARCANE_MACOS_ENTITLEMENTS
+                        ?? null;
+                    signingPlan = await buildSigningExecutionPlan({
+                        rootDir: root,
+                        targetKind: 'arcane-app',
+                        signingMode,
+                        provider: 'macos-codesign',
+                        selfSigned: Boolean(signingConfig.selfSigned),
+                        timestampUrl: null,
+                        macosIdentity,
+                        macosEntitlementsPath,
+                        codesignPath: signingConfig.codesignPath ?? toolchain.codesignPath,
+                        signal
+                    });
+                    const shouldExecute = signingConfig.execute === true || process.env.ARCANE_SIGN_EXECUTE === '1';
+                    if (shouldExecute) {
+                        await executeSigningPlan(signingPlan, {
+                            dryRun: false,
+                            cwd: bundleRoot,
+                            signal,
+                            ...(signingConfig.runner ? {runner: signingConfig.runner} : {})
+                        });
+                    }
+                    signingRecord = {
+                        protocol: SIGNING_PROTOCOL,
+                        mode: signingMode,
+                        provider: 'macos-codesign',
+                        executed: shouldExecute,
+                        stepCount: signingPlan.steps.length,
+                        manifestFile: SIGNING_MANIFEST_FILENAME,
+                        sha256SumsFile: SHA256SUMS_FILENAME
+                    };
+                }
                 const manifest = {
                     ...artifact.manifest, kind: 'arcane-macos-native', target,
                     host: {
@@ -254,9 +312,35 @@ export function createMacOSNativeProvider({services, hostDirectory} = {}) {
                         coreExecutable: 'runtime/node', coreEntry: 'runtime/arcane-core.mjs',
                         bundleIdentifier: `org.arcane.${request.appDescriptor.id}`, infoPlist: '../Info.plist'
                     },
+                    ...(signingRecord ? {signing: signingRecord} : {}),
                     files
                 };
                 await writeFile(path.join(root, MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`, {signal});
+                if (signingRecord) {
+                    const written = await writeSignedReleaseFiles({
+                        rootDir: root,
+                        targetKind: 'arcane-app',
+                        artifactId: request.appDescriptor.id,
+                        artifactVersion: request.appDescriptor.version,
+                        publisher: request.appDescriptor.publisher?.name || 'The Wizard Nexus',
+                        signingMode,
+                        provider: 'macos-codesign',
+                        selfSigned: Boolean(signingConfig.selfSigned),
+                        timestampUrl: null,
+                        privateKeyPem: signingConfig.privateKeyPem ?? null,
+                        signal
+                    });
+                    signingRecord.merkleDigest = written.manifest.merkleDigest;
+                    await emit(onEvent, {
+                        type: 'native.signing.completed',
+                        target: target.target,
+                        appId: request.appDescriptor.id,
+                        signingMode,
+                        provider: 'macos-codesign',
+                        executed: signingRecord.executed,
+                        merkleDigest: written.manifest.merkleDigest
+                    });
+                }
                 throwIfAborted(signal);
                 const publishedBundle = await publishNativeOutput({
                     sourceRoot: bundleRoot, outputRoot: path.dirname(portableRoot), appId: request.appDescriptor.id, bundle: true, signal,
@@ -265,17 +349,49 @@ export function createMacOSNativeProvider({services, hostDirectory} = {}) {
                             outputRoot: path.join(finalBundle, 'Contents', 'Resources'), bundleRoot: finalBundle});
                     }
                 });
-                return {...artifact, target: {...target, rootDir: path.join(publishedBundle, 'Contents', 'Resources')}, bundleRoot: publishedBundle, manifest};
+                return {
+                    ...artifact,
+                    target: {...target, rootDir: path.join(publishedBundle, 'Contents', 'Resources')},
+                    bundleRoot: publishedBundle,
+                    manifest,
+                    ...(signingPlan ? {signingPlan} : {})
+                };
             } catch (error) {
                 return removeOwnedDirectories(assembly ? [portableRoot, assembly] : [portableRoot], error);
             }
         },
-        async verify({artifact, targetRequest, signal, onEvent} = {}) {
+        async verify({artifact, targetRequest, toolchain, signal, onEvent} = {}) {
             throwIfAborted(signal);
             const target = macosTarget(targetRequest);
             const result = await portable.verify({artifact, targetRequest: portableRequest(target), signal});
             const root = await requireBundle(result.outputRoot);
-            const verified = {...result, target: target.target, executable: true, bundleRoot: path.dirname(path.dirname(root))};
+            let signingVerification = null;
+            if (result.manifest?.signing) {
+                const publicKeyPem = toolchain?.signing?.publicKeyPem ?? null;
+                signingVerification = await verifySignedDirectory({
+                    rootDir: root,
+                    publicKeyPem,
+                    requireSignature: Boolean(publicKeyPem),
+                    allowedModes: [result.manifest.signing.mode],
+                    expectedTargetKind: 'arcane-app',
+                    checkExtraFiles: true,
+                    signal
+                });
+                if (!signingVerification.ok) {
+                    throw new ArcaneError(
+                        ERROR_CODES.policyDenied,
+                        `macOS signed artifact integrity verification failed: ${signingVerification.errors.join(' ')}`,
+                        {details: signingVerification}
+                    );
+                }
+            }
+            const verified = {
+                ...result,
+                target: target.target,
+                executable: true,
+                bundleRoot: path.dirname(path.dirname(root)),
+                ...(signingVerification ? {signingVerification} : {})
+            };
             await emit(onEvent, {type: 'native.verified', target: target.target, outputRoot: root});
             throwIfAborted(signal);
             return verified;

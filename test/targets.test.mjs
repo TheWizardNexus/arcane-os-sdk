@@ -224,9 +224,12 @@ test('target registry distinguishes browser availability from native pairing req
         assert.deepEqual(targets.find(item=>item.id===target).platforms,['macos']);
     }
     assert.deepEqual(targets.find(target=>target.id==='windows-x64').formats,['exe']);
-    assert.deepEqual(targets.find(target=>target.id==='windows-x64').signingModes,['unsigned-local-test']);
+    assert.deepEqual(targets.find(target=>target.id==='windows-x64').signingModes,['unsigned-local-test','development','production']);
     assert.deepEqual(targets.find(target=>target.id==='windows-msix').formats,['msix']);
     assert.deepEqual(targets.find(target=>target.id==='windows-msix').signingModes,['unsigned-local-test']);
+    for (const target of ['macos-arm64', 'macos-x64']) {
+        assert.deepEqual(targets.find(item=>item.id===target).signingModes,['unsigned-local-test','development','production']);
+    }
     assert.deepEqual(targets.find(target=>target.id==='linux-x64').formats,['deb']);
     assert.deepEqual(targets.find(target=>target.id==='linux-x64').signingModes,['unsigned-local-test']);
     assert.deepEqual(targets.find(target=>target.id==='linux-arm64').formats,['deb']);

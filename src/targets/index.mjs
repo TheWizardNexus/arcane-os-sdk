@@ -25,7 +25,7 @@ const DEFINITIONS=[
     },
     {
         id:'windows-x64',displayName:'Windows x64 executable',status:'pairing-required',
-        platforms:['windows'],architectures:['x64'],formats:['exe'],signingModes:['unsigned-local-test'],
+        platforms:['windows'],architectures:['x64'],formats:['exe'],signingModes:['unsigned-local-test','development','production'],
         reason:'Windows output requires an Arcane OS native provider.'
     },
     {
@@ -35,12 +35,12 @@ const DEFINITIONS=[
     },
     {
         id:'macos-arm64',displayName:'macOS Apple silicon application',status:'pairing-required',
-        platforms:['macos'],architectures:['arm64'],formats:['app'],signingModes:['unsigned-local-test'],
+        platforms:['macos'],architectures:['arm64'],formats:['app'],signingModes:['unsigned-local-test','development','production'],
         reason:'macOS output uses the SDK provider with the selected architecture host asset.'
     },
     {
         id:'macos-x64',displayName:'macOS Intel application',status:'pairing-required',
-        platforms:['macos'],architectures:['x64'],formats:['app'],signingModes:['unsigned-local-test'],
+        platforms:['macos'],architectures:['x64'],formats:['app'],signingModes:['unsigned-local-test','development','production'],
         reason:'macOS output uses the SDK provider with the selected architecture host asset.'
     },
     {

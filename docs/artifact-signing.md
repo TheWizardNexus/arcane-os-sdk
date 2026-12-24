@@ -48,6 +48,12 @@ arcane sign verify --dir ./dist/roshi-agent-board-mcp --public-key ../private-ke
 
 # 5. Preview (or run with --execute) native Windows signtool.exe signing over native binaries
 arcane sign plan --dir ./build/windows-x64/my-app --signing production --provider signtool-authenticode --cert-thumbprint <40-hex-thumbprint> --timestamp-url https://timestamp.digicert.com --output json
+
+# 6. Build and verify desktop apps directly with --signing development or --signing production
+# Windows (uses signtool.exe via ARCANE_WINDOWS_CERT_THUMBPRINT, ARCANE_SIGN_TIMESTAMP_URL, ARCANE_SIGN_EXECUTE=1):
+arcane build --target windows-x64 --signing production
+# macOS (uses codesign via ARCANE_MACOS_SIGN_IDENTITY, ARCANE_MACOS_ENTITLEMENTS, ARCANE_SIGN_EXECUTE=1):
+arcane build --target macos-arm64 --signing production
 ```
 
 ## 4. Security Boundaries

@@ -262,3 +262,52 @@ test('macOS run rejects a mismatched actual host before starting a process', asy
     const selected = target(process.platform === 'darwin' && process.arch === 'arm64' ? 'x64' : 'arm64');
     await assert.rejects(defaultProvider.run({targetRequest: selected}), {code: ERROR_CODES.nativeRunUnsupported});
 });
+
+test('macOS provider wires codesign signing, rejects ad-hoc production identity, and detects tampering in verify()', async function macosSigning(t) {
+    const fixture = await createFixture(t);
+    const provider = createMacOSNativeProvider({hostDirectory: fixture.hostDirectory});
+    const prodTarget = {...target('arm64'), signing: 'production'};
+
+    // Production mode rejects ad-hoc "-" identity before publishing output
+    await assert.rejects(
+        provider.build({
+            ...fixture.request,
+            targetRequest: prodTarget,
+            toolchain: {signing: {macosIdentity: '-'}}
+        }),
+        {code: ERROR_CODES.policyDenied}
+    );
+    assert.deepEqual(await readdir(fixture.outputRoot), []);
+
+    // Production mode with Developer ID identity executes codesign via runner and verifies cleanly
+    const invoked = [];
+    const built = await provider.build({
+        ...fixture.request,
+        targetRequest: prodTarget,
+        toolchain: {
+            signing: {
+                macosIdentity: 'Developer ID Application: The Wizard Nexus',
+                codesignPath: '/usr/bin/codesign',
+                execute: true,
+                runner: async (exe, args) => {
+                    invoked.push({exe, args});
+                    return {code: 0};
+                }
+            }
+        }
+    });
+    assert.equal(built.manifest.signing.mode, 'production');
+    assert.equal(built.manifest.signing.provider, 'macos-codesign');
+    assert.equal(built.manifest.signing.executed, true);
+    assert.equal(invoked.length, 2); // sign + verify
+
+    const verified = await provider.verify({artifact: built, targetRequest: prodTarget});
+    assert.equal(verified.signingVerification.ok, true);
+
+    // Tampering with signed bundle file fails verify() closed
+    await writeFile(path.join(built.target.rootDir, 'runtime', 'node'), Buffer.from('tampered-node'));
+    await assert.rejects(
+        provider.verify({artifact: built, targetRequest: prodTarget}),
+        {code: ERROR_CODES.policyDenied}
+    );
+});

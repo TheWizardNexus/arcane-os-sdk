@@ -20,7 +20,9 @@ const NATIVE_TARGETS={
     },
     'windows-x64':{
         platforms:new Set(['windows']),architectures:new Set(['x64']),format:'exe',
-        signingMode:'unsigned-local-test',signingProfileId:null
+        signingMode:'unsigned-local-test',
+        signingModes:new Set(['unsigned-local-test','development','production']),
+        signingProfileId:null
     },
     'windows-msix':{
         platforms:new Set(['windows']),architectures:new Set(['x64']),format:'msix',
@@ -28,11 +30,15 @@ const NATIVE_TARGETS={
     },
     'macos-arm64':{
         platforms:new Set(['macos']),architectures:new Set(['arm64']),format:'app',
-        signingMode:'unsigned-local-test',signingProfileId:null
+        signingMode:'unsigned-local-test',
+        signingModes:new Set(['unsigned-local-test','development','production']),
+        signingProfileId:null
     },
     'macos-x64':{
         platforms:new Set(['macos']),architectures:new Set(['x64']),format:'app',
-        signingMode:'unsigned-local-test',signingProfileId:null
+        signingMode:'unsigned-local-test',
+        signingModes:new Set(['unsigned-local-test','development','production']),
+        signingProfileId:null
     },
     'linux-x64':{
         platforms:new Set(['linux']),architectures:new Set(['x64']),format:'deb',
@@ -106,8 +112,9 @@ function selectedTargetRequest(value){
     const nestedSigning=isObject(value.signing);
     const signing=nestedSigning?value.signing.mode:value.signing;
     const signingProfileId=(nestedSigning?value.signing.profileId:value.signingProfileId)??null;
-    if(signing!==definition.signingMode){
-        fail(`Target ${value.target} requires signing mode ${definition.signingMode}.`,ERROR_CODES.targetUnavailable);
+    const allowedModes=definition.signingModes??new Set([definition.signingMode]);
+    if(!allowedModes.has(signing)){
+        fail(`Target ${value.target} requires signing mode ${[...allowedModes].join(', ')}.`,ERROR_CODES.targetUnavailable);
     }
     if(signingProfileId!==definition.signingProfileId){
         fail(`Target ${value.target} has a different signing profile.`,ERROR_CODES.targetUnavailable);

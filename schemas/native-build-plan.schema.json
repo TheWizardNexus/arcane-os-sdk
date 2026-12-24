@@ -110,6 +110,14 @@
         "signingProfileId": { "type": "null" }
       }
     },
+    "signableDesktopTargetRequest": {
+      "type": "object",
+      "required": ["target", "platform", "architecture", "format", "signing", "signingProfileId"],
+      "properties": {
+        "signing": { "enum": ["unsigned-local-test", "development", "production"] },
+        "signingProfileId": { "type": "null" }
+      }
+    },
     "targetRequest": {
       "oneOf": [
         {
@@ -127,7 +135,7 @@
         },
         {
           "allOf": [
-            { "$ref": "#/$defs/unsignedTargetRequest" },
+            { "$ref": "#/$defs/signableDesktopTargetRequest" },
             {
               "properties": {
                 "target": { "const": "windows-x64" },
@@ -179,7 +187,7 @@
         },
         {
           "allOf": [
-            { "$ref": "#/$defs/unsignedTargetRequest" },
+            { "$ref": "#/$defs/signableDesktopTargetRequest" },
             {
               "properties": {
                 "target": { "const": "macos-arm64" },
@@ -192,7 +200,7 @@
         },
         {
           "allOf": [
-            { "$ref": "#/$defs/unsignedTargetRequest" },
+            { "$ref": "#/$defs/signableDesktopTargetRequest" },
             {
               "properties": {
                 "target": { "const": "macos-x64" },

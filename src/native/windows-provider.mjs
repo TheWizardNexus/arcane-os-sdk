@@ -11,6 +11,17 @@ import {assemblePortable} from './portable-assembly.mjs';
 import {publishNativeOutput} from './publish-output.mjs';
 import {outputFile, writeOutput} from './portable-layout.mjs';
 import {createWindowsApplicationIcon} from './windows-icon.mjs';
+import {
+    buildSigningExecutionPlan,
+    DEFAULT_TIMESTAMP_URLS,
+    discoverSigningToolchain,
+    executeSigningPlan,
+    SHA256SUMS_FILENAME,
+    SIGNING_MANIFEST_FILENAME,
+    SIGNING_PROTOCOL,
+    verifySignedDirectory,
+    writeSignedReleaseFiles
+} from '../signing/artifact-signing.mjs';
 
 const is = new Is(false);
 const PROTOCOL = 'arcane-native-builder/1';
@@ -39,8 +50,13 @@ function windowsTarget(value) {
     return {...value};
 }
 
+function signingModeOf(target) {
+    if (target?.signing && typeof target.signing === 'object') return target.signing.mode || 'unsigned-local-test';
+    return target?.signing || 'unsigned-local-test';
+}
+
 function portableRequest(target) {
-    return {...target, target: 'portable', format: 'portable'};
+    return {...target, target: 'portable', format: 'portable', signing: 'unsigned-local-test', signingProfileId: null};
 }
 
 function applicationExecutable(application) {
@@ -291,6 +307,49 @@ export function createWindowsNativeProvider({services, hostDirectory} = {}) {
                 const executable = applicationExecutable(request.appDescriptor);
                 await copyHostAssets(host, root, files, signal, executable);
                 const branding = await applyApplicationIcon(request, root, files, executable);
+                const signingMode = signingModeOf(target);
+                const signingConfig = request.toolchain?.signing ?? {};
+                let signingRecord = null;
+                let signingPlan = null;
+                if (signingMode === 'development' || signingMode === 'production') {
+                    const toolchain = await discoverSigningToolchain();
+                    const timestampUrl = signingConfig.timestampUrl
+                        ?? process.env.ARCANE_SIGN_TIMESTAMP_URL
+                        ?? (signingMode === 'production' ? DEFAULT_TIMESTAMP_URLS.digicert : null);
+                    const certThumbprint = signingConfig.certThumbprint
+                        ?? process.env.ARCANE_WINDOWS_CERT_THUMBPRINT
+                        ?? null;
+                    signingPlan = await buildSigningExecutionPlan({
+                        rootDir: root,
+                        targetKind: 'arcane-app',
+                        signingMode,
+                        provider: 'signtool-authenticode',
+                        selfSigned: Boolean(signingConfig.selfSigned),
+                        timestampUrl,
+                        certThumbprint,
+                        signtoolPath: signingConfig.signtoolPath ?? toolchain.signtoolPath,
+                        signal
+                    });
+                    const shouldExecute = signingConfig.execute === true || process.env.ARCANE_SIGN_EXECUTE === '1';
+                    if (shouldExecute) {
+                        await executeSigningPlan(signingPlan, {
+                            dryRun: false,
+                            cwd: root,
+                            signal,
+                            ...(signingConfig.runner ? {runner: signingConfig.runner} : {})
+                        });
+                    }
+                    signingRecord = {
+                        protocol: SIGNING_PROTOCOL,
+                        mode: signingMode,
+                        provider: 'signtool-authenticode',
+                        executed: shouldExecute,
+                        stepCount: signingPlan.steps.length,
+                        timestampUrl: signingPlan.timestampUrl,
+                        manifestFile: SIGNING_MANIFEST_FILENAME,
+                        sha256SumsFile: SHA256SUMS_FILENAME
+                    };
+                }
                 const manifest = {
                     ...artifact.manifest,
                     kind: 'arcane-windows-native',
@@ -302,9 +361,35 @@ export function createWindowsNativeProvider({services, hostDirectory} = {}) {
                         coreLoader: 'runtime/arcane-core-loader.cjs',
                         ...branding
                     },
+                    ...(signingRecord ? {signing: signingRecord} : {}),
                     files
                 };
                 await writeFile(path.join(root, MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`, {signal});
+                if (signingRecord) {
+                    const written = await writeSignedReleaseFiles({
+                        rootDir: root,
+                        targetKind: 'arcane-app',
+                        artifactId: request.appDescriptor.id,
+                        artifactVersion: request.appDescriptor.version,
+                        publisher: request.appDescriptor.publisher?.name || 'The Wizard Nexus',
+                        signingMode,
+                        provider: 'signtool-authenticode',
+                        selfSigned: Boolean(signingConfig.selfSigned),
+                        timestampUrl: signingPlan.timestampUrl,
+                        privateKeyPem: signingConfig.privateKeyPem ?? null,
+                        signal
+                    });
+                    signingRecord.merkleDigest = written.manifest.merkleDigest;
+                    await emit(onEvent, {
+                        type: 'native.signing.completed',
+                        target: 'windows-x64',
+                        appId: request.appDescriptor.id,
+                        signingMode,
+                        provider: 'signtool-authenticode',
+                        executed: signingRecord.executed,
+                        merkleDigest: written.manifest.merkleDigest
+                    });
+                }
                 throwIfAborted(signal);
                 const output = await publishNativeOutput({
                     sourceRoot: root, outputRoot: path.dirname(root), appId: request.appDescriptor.id, signal,
@@ -312,17 +397,47 @@ export function createWindowsNativeProvider({services, hostDirectory} = {}) {
                         await emit(onEvent, {type: 'native.payload.completed', target: 'windows-x64', appId: request.appDescriptor.id, outputRoot});
                     }
                 });
-                return {...artifact, target: {...target, rootDir: output}, manifest};
+                return {
+                    ...artifact,
+                    target: {...target, rootDir: output},
+                    manifest,
+                    ...(signingPlan ? {signingPlan} : {})
+                };
             } catch (error) {
                 return removeOwnedDirectory(root, error);
             }
         },
-        async verify({artifact, targetRequest, signal, onEvent} = {}) {
+        async verify({artifact, targetRequest, toolchain, signal, onEvent} = {}) {
             throwIfAborted(signal);
             const target = windowsTarget(targetRequest);
             const result = await portable.verify({artifact, targetRequest: portableRequest(target), signal});
             await requireHostDirectory(result.outputRoot, result.manifest.host.executable);
-            const verified = {...result, target: 'windows-x64', executable: true};
+            let signingVerification = null;
+            if (result.manifest?.signing) {
+                const publicKeyPem = toolchain?.signing?.publicKeyPem ?? null;
+                signingVerification = await verifySignedDirectory({
+                    rootDir: result.outputRoot,
+                    publicKeyPem,
+                    requireSignature: Boolean(publicKeyPem),
+                    allowedModes: [result.manifest.signing.mode],
+                    expectedTargetKind: 'arcane-app',
+                    checkExtraFiles: true,
+                    signal
+                });
+                if (!signingVerification.ok) {
+                    throw new ArcaneError(
+                        ERROR_CODES.policyDenied,
+                        `Windows signed artifact integrity verification failed: ${signingVerification.errors.join(' ')}`,
+                        {details: signingVerification}
+                    );
+                }
+            }
+            const verified = {
+                ...result,
+                target: 'windows-x64',
+                executable: true,
+                ...(signingVerification ? {signingVerification} : {})
+            };
             await emit(onEvent, {type: 'native.verified', target: 'windows-x64', outputRoot: result.outputRoot});
             throwIfAborted(signal);
             return verified;
