@@ -35,6 +35,9 @@ test('integrated native selection distinguishes SDK providers from checkout prov
     assert.doesNotThrow(()=>assertIntegratedNativeToolchain({
         ...selected,target:'windows-x64',providerSource:'sdk-package'
     }));
+    assert.doesNotThrow(()=>assertIntegratedNativeToolchain({
+        ...selected,target:'windows-msix',providerSource:'sdk-package'
+    }));
     assert.throws(()=>assertIntegratedNativeToolchain({
         ...selected,target:'linux-x64',providerSource:'sdk-package'
     }),/same Arcane OS checkout/u);

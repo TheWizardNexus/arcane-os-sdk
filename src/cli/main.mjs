@@ -37,7 +37,14 @@ const VALUE_OPTIONS=new Set([
     'allow-to',
     'report-key',
     'request-timeout',
-    'output'
+    'output',
+    'store-identity',
+    'store-publisher',
+    'store-publisher-display-name',
+    'store-display-name',
+    'store-description',
+    'store-application-id',
+    'store-version'
 ]);
 const FLAG_OPTIONS=new Set([
     'git',
@@ -510,6 +517,29 @@ function operationOptions(command,parsed,cwd){
     if(values['apps-root']!==undefined&&!['new','init'].includes(command)){
         usage('--apps-root is supported only by new and init.');
     }
+    const storeOptionEntries=[
+        ['store-identity','identityName'],
+        ['store-publisher','publisher'],
+        ['store-publisher-display-name','publisherDisplayName'],
+        ['store-display-name','displayName'],
+        ['store-description','description'],
+        ['store-application-id','applicationId'],
+        ['store-version','version']
+    ];
+    const hasStoreOptions=storeOptionEntries.some(([option])=>values[option]!==undefined);
+    if(hasStoreOptions&&!['build','native-doctor'].includes(command)){
+        usage('Microsoft Store options (--store-*) are supported only by build and native-doctor.');
+    }
+    if(hasStoreOptions&&values.target!=='windows-msix'){
+        usage('Microsoft Store options (--store-*) require --target windows-msix.');
+    }
+    const windowsStore=hasStoreOptions
+        ?Object.fromEntries(
+            storeOptionEntries
+                .filter(([option])=>values[option]!==undefined)
+                .map(([option,field])=>[field,values[option]])
+        )
+        :undefined;
 
     if(command==='new'){
         const appId=positionals[0];
@@ -620,6 +650,7 @@ function operationOptions(command,parsed,cwd){
             outputRoot:values['output-root']?path.resolve(cwd,values['output-root']):undefined,
             format:values.format,
             signing:values.signing,
+            ...(windowsStore===undefined?{}:{windowsStore}),
             dryRun:flags.has('dry-run')
         };
     }
@@ -630,7 +661,8 @@ function operationOptions(command,parsed,cwd){
             target:values.target,
             arcaneRoot:values['arcane-root']?path.resolve(cwd,values['arcane-root']):undefined,
             format:values.format,
-            signing:values.signing
+            signing:values.signing,
+            ...(windowsStore===undefined?{}:{windowsStore})
         };
     }
     if(command==='run'){
@@ -766,6 +798,11 @@ const NATIVE_REQUESTS={
         defaultSigning:'unsigned-local-test',defaultProfileId:null,
         signingModes:new Set(['unsigned-local-test'])
     },
+    'windows-msix':{
+        platform:'windows',architecture:'x64',defaultFormat:'msix',formats:new Set(['msix']),
+        defaultSigning:'unsigned-local-test',defaultProfileId:null,
+        signingModes:new Set(['unsigned-local-test'])
+    },
     'linux-x64':{
         platform:'linux',architecture:'x64',defaultFormat:'deb',formats:new Set(['deb']),
         defaultSigning:'unsigned-local-test',defaultProfileId:null,
@@ -840,7 +877,7 @@ async function pairNativeProvider(command,options,loadProvider,{signal,onEvent}=
         usage(`${command} requires one native target.`);
     }
     const targetRequest=createNativeTargetRequest(options);
-    if(!options.arcaneRoot&&!['portable','windows-x64','macos-arm64','macos-x64'].includes(options.target)){
+    if(!options.arcaneRoot&&!['portable','windows-x64','windows-msix','macos-arm64','macos-x64'].includes(options.target)){
         usage(`${command} for target ${options.target} requires --arcane-root <directory>.`);
     }
     const loaded=await loadProvider({

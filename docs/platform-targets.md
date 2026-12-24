@@ -43,6 +43,10 @@ npm exec -- arcane build --target portable
 npm exec -- arcane build --target windows-x64
 npm exec -- arcane run --target windows-x64
 
+# In an app scaffolded with --target windows-msix (Microsoft Store MSIX):
+npm exec -- arcane native-doctor --target windows-msix
+npm exec -- arcane build --target windows-msix
+
 # In an app scaffolded with --target linux-x64:
 npm exec -- arcane build --target linux-x64 --arcane-root "../Arcane OS"
 npm exec -- arcane run --target linux-x64 --arcane-root "../Arcane OS"
@@ -67,7 +71,7 @@ from its installed npm dependency. After `npm install`, run
 browser maps are present. The initial scaffold reports that map as pending while
 the SDK dependency is absent. The scaffold includes the raster icon required
 by the current native platform. Use the
-matching scaffold target (`portable`, `windows-x64`, `macos-arm64`, `macos-x64`, `linux-x64`, `linux-arm64`,
+matching scaffold target (`portable`, `windows-x64`, `windows-msix`, `macos-arm64`, `macos-x64`, `linux-x64`, `linux-arm64`,
 or `android-arm64`) before running the corresponding command.
 
 `native-prepare` remains a standalone diagnostic. The normal build recipe omits
@@ -96,6 +100,7 @@ for the complete compatibility and breaking-change rule.
 | `browser` | `directory` | Available |
 | `portable` | `portable` directory | SDK package provider by default; explicit checkout override retained; not executable |
 | `windows-x64` | `exe` bundle | SDK package provider and matching precompiled release host by default; explicit checkout override retained |
+| `windows-msix` | `msix` package | SDK package provider, matching Windows x64 release host, and Windows SDK `makeappx.exe`; see [Microsoft Store MSIX](microsoft-store-msix.md) |
 | `macos-arm64` | `.app` bundle | SDK provider source; needs a matching selected or published Apple silicon host asset |
 | `macos-x64` | `.app` bundle | SDK provider source; needs a matching selected or published Intel host asset |
 | `linux-x64` | `deb` | Available with explicit `--arcane-root`; unsigned local development only |
@@ -138,6 +143,8 @@ ARM64 build, readiness, cancellation, uninstall, and absence behavior. Both reco
 are development evidence, not production readiness.
 
 Android AAB output, release signing, store publishing, and update continuity are
-deferred. Windows and Linux production signing, installation, and update
-acceptance also remain separate promotion work. The SDK never copies
-proprietary application source into the Arcane checkout to bypass the boundary.
+deferred. Microsoft Store `.msix` packaging is available via `windows-msix` (see
+[Microsoft Store MSIX Packaging](microsoft-store-msix.md)) for Partner Center
+zero-cost Store re-signing. Standalone Windows EXE and Linux production signing,
+installation, and update acceptance remain separate promotion work. The SDK never
+copies proprietary application source into the Arcane checkout to bypass the boundary.

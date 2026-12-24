@@ -481,7 +481,7 @@ function synthesizedDescriptor(packageManifest,nativeDescriptor){
             features:[]
         },
         targets:nativeDescriptor!==undefined
-            ?['android-arm64','browser','linux-arm64','linux-x64','macos-arm64','macos-x64','portable','windows-x64']
+            ?['android-arm64','browser','linux-arm64','linux-x64','macos-arm64','macos-x64','portable','windows-msix','windows-x64']
             :['browser']
     },{appId:packageManifest.id});
 }
@@ -523,6 +523,9 @@ export async function refreshAppPackageProjection({workspaceRoot, appId, signal,
     if (packageManifest.outputDirectory !== undefined) {
         projection.outputDirectory = packageManifest.outputDirectory;
     }
+    if (packageManifest.windowsStore !== undefined) {
+        projection.windowsStore = structuredClone(packageManifest.windowsStore);
+    }
     const packageProjection = packageManifest.pwa === undefined ? packageManifest : {
         ...packageManifest,
         pwa: normalizePwaConfig(packageManifest.pwa)
@@ -554,6 +557,7 @@ export async function loadAppDescriptor({workspaceRoot,appRoot,appId,packageMani
             ...(packageManifest.pwa===undefined?{}:{pwa:normalizePwaConfig(packageManifest.pwa)})
         };
         delete packageProjection.outputDirectory;
+        delete packageProjection.windowsStore;
         if(!isDeepStrictEqual(projection,packageProjection)){
             fail(`${APP_DESCRIPTOR_NAME} does not project exactly to arcane-package.json.`);
         }

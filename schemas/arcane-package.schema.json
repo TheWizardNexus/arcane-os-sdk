@@ -48,6 +48,9 @@
       "$ref": "#/$defs/relativePath",
       "description": "Final package directory relative to the workspace, with no appended app ID. Omission preserves dist/<id>. This directory is replaced when packaging succeeds; source layout and app identity remain unchanged."
     },
+    "windowsStore": {
+      "$ref": "#/$defs/windowsStore"
+    },
     "strategy": {
       "enum": [
         "static",
@@ -368,6 +371,49 @@
               }
             }
           }
+        }
+      }
+    },
+    "windowsStore": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional Microsoft Store MSIX packaging metadata used by the windows-msix target.",
+      "properties": {
+        "identityName": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 50,
+          "pattern": "^[A-Za-z0-9.-]+$"
+        },
+        "publisher": {
+          "type": "string",
+          "minLength": 4,
+          "pattern": "^CN=.+$"
+        },
+        "publisherDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "applicationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z][A-Za-z0-9]*$"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
         }
       }
     }

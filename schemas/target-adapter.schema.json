@@ -74,6 +74,7 @@
           "directory",
           "portable",
           "exe",
+          "msix",
           "app",
           "appimage",
           "deb",

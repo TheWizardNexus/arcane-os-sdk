@@ -922,7 +922,7 @@ export function assertIntegratedNativeToolchain({
     workspaceMode,workspaceRoot,toolchainRoot,target,providerSource='arcane-checkout'
 }={}){
     if(workspaceMode!=='integrated')return;
-    if(providerSource==='sdk-package'&&['portable','windows-x64','macos-arm64','macos-x64'].includes(target))return;
+    if(providerSource==='sdk-package'&&['portable','windows-x64','windows-msix','macos-arm64','macos-x64'].includes(target))return;
     if(!is.string(toolchainRoot)||!sameCanonicalPath(workspaceRoot,toolchainRoot)){
         throw new ArcaneError(
             ERROR_CODES.policyDenied,
@@ -1198,6 +1198,7 @@ async function executePairedNativeBuild(options,adapter,{
         protectedRoots,
         outputRoot,
         targetRequest:options.targetRequest,
+        ...(options.windowsStore===undefined?{}:{windowsStore:options.windowsStore}),
         signal,
         onEvent
     });
@@ -1283,10 +1284,12 @@ export async function runApplication(options={}){
         ?{...options,target:'browser'}
         :options;
     const {target,adapter}=targetSelection(selectedOptions);
-    if(target==='portable'){
+    if(target==='portable'||target==='windows-msix'){
         throw new ArcaneError(
             ERROR_CODES.nativeRunUnsupported,
-            'The portable target is a verified directory payload and cannot be launched. Select an executable target such as windows-x64 or linux-x64.'
+            target==='windows-msix'
+                ?'The windows-msix target produces a Microsoft Store MSIX package and cannot be launched directly. Use windows-x64 to run the executable locally.'
+                :'The portable target is a verified directory payload and cannot be launched. Select an executable target such as windows-x64 or linux-x64.'
         );
     }
     const targetDescription=await adapter.describe();

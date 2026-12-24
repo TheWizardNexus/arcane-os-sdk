@@ -18,7 +18,9 @@ Keep the lockfile and explicitly refresh and compare its resolution and the
 installed SDK with npm's published version before materializing or building;
 see [Consumer updates](consumer-updates.md). A separate
 global installer, standalone SDK executable, NuGet package, Homebrew formula,
-or OS package is not part of this release surface.
+or OS package is not part of this release surface. For distributing Arcane
+applications through the Microsoft Store, see
+[Microsoft Store MSIX Packaging](microsoft-store-msix.md).
 
 The user's standing instruction selects publication when a coherent SDK change
 is complete. Publish every ready change that preserves required functionality

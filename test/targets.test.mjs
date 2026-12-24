@@ -213,7 +213,7 @@ test('target registry distinguishes browser availability from native pairing req
     const targets=listTargets();
     assert.deepEqual(
         targets.map(target=>target.id),
-        ['browser','portable','windows-x64','macos-arm64','macos-x64','linux-x64','linux-arm64','android-arm64']
+        ['browser','portable','windows-x64','windows-msix','macos-arm64','macos-x64','linux-x64','linux-arm64','android-arm64']
     );
     assert.equal(targets[0].status,'available');
     assert.equal(targets[1].status,'pairing-required');
@@ -225,6 +225,8 @@ test('target registry distinguishes browser availability from native pairing req
     }
     assert.deepEqual(targets.find(target=>target.id==='windows-x64').formats,['exe']);
     assert.deepEqual(targets.find(target=>target.id==='windows-x64').signingModes,['unsigned-local-test']);
+    assert.deepEqual(targets.find(target=>target.id==='windows-msix').formats,['msix']);
+    assert.deepEqual(targets.find(target=>target.id==='windows-msix').signingModes,['unsigned-local-test']);
     assert.deepEqual(targets.find(target=>target.id==='linux-x64').formats,['deb']);
     assert.deepEqual(targets.find(target=>target.id==='linux-x64').signingModes,['unsigned-local-test']);
     assert.deepEqual(targets.find(target=>target.id==='linux-arm64').formats,['deb']);
@@ -241,7 +243,7 @@ test('target registry distinguishes browser availability from native pairing req
     assert.deepEqual(await getTargetAdapter('browser').prepare(),{
         target:'browser',status:'available',ready:true,required:false
     });
-    for(const targetId of ['portable','windows-x64','macos-arm64','macos-x64','linux-x64','linux-arm64','android-arm64']){
+    for(const targetId of ['portable','windows-x64','windows-msix','macos-arm64','macos-x64','linux-x64','linux-arm64','android-arm64']){
         assert.equal(targets.find(target=>target.id===targetId).status,'pairing-required');
     }
 });
@@ -251,7 +253,7 @@ test('public target descriptors use the declared schema platforms and formats',a
     const nativeBuilder={
         protocol:'arcane-native-builder/1',
         describe:async function selectedTargets(){
-            return {protocol:'arcane-native-builder/1',targets:['portable','macos-arm64','macos-x64']};
+            return {protocol:'arcane-native-builder/1',targets:['portable','windows-msix','macos-arm64','macos-x64']};
         },
         doctor:async function unusedDoctor(){assert.fail('No runtime diagnosis in the descriptor contract.');},
         prepare:async function unusedPreparation(){assert.fail('No preparation in the descriptor contract.');},
@@ -260,7 +262,7 @@ test('public target descriptors use the declared schema platforms and formats',a
         run:async function unusedRun(){assert.fail('No execution in the descriptor contract.');}
     };
     const descriptors=listTargets();
-    for(const targetId of ['portable','macos-arm64','macos-x64']){
+    for(const targetId of ['portable','windows-msix','macos-arm64','macos-x64']){
         descriptors.push(await createNativeTargetAdapter({targetId,nativeBuilder}).describe());
     }
     for(const descriptor of descriptors){
@@ -273,7 +275,7 @@ test('public target descriptors use the declared schema platforms and formats',a
 });
 
 test('unpaired native adapters reject plan and build without producing substitute output',async()=>{
-    for(const targetId of ['portable','windows-x64','macos-arm64','macos-x64','linux-x64','linux-arm64','android-arm64']){
+    for(const targetId of ['portable','windows-x64','windows-msix','macos-arm64','macos-x64','linux-x64','linux-arm64','android-arm64']){
         const adapter=getTargetAdapter(targetId);
         const status=await adapter.doctor();
         assert.equal(status.status,'pairing-required');

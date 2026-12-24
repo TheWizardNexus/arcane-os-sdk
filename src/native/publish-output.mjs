@@ -51,7 +51,7 @@ export async function publishNativeOutput({sourceRoot, outputRoot, appId, bundle
             }
             const manifestRoot = bundle ? path.join(destination, 'Contents', 'Resources') : destination;
             const manifest = JSON.parse(await readFile(path.join(manifestRoot, 'arcane-native.json'), 'utf8'));
-            if (manifest.app?.id !== appId || !['arcane-portable-native', 'arcane-windows-native', 'arcane-macos-native'].includes(manifest.kind)) {
+            if (manifest.app?.id !== appId || !['arcane-portable-native', 'arcane-windows-native', 'arcane-macos-native', 'arcane-windows-msix-native'].includes(manifest.kind)) {
                 throw new ArcaneError(ERROR_CODES.usage, `Native output belongs to a different artifact: ${destination}.`);
             }
             throwIfAborted(signal);

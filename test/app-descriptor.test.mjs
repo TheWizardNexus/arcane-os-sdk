@@ -326,7 +326,7 @@ test('registry projections expose every implemented native development target',a
     const loaded=await loadAppDescriptor({workspaceRoot,appRoot,appId:'registry-native',packageManifest:manifest});
     assert.equal(loaded.source,'registry-projection');
     assert.deepEqual(loaded.descriptor.targets,[
-        'android-arm64','browser','linux-arm64','linux-x64','macos-arm64','macos-x64','portable','windows-x64'
+        'android-arm64','browser','linux-arm64','linux-x64','macos-arm64','macos-x64','portable','windows-msix','windows-x64'
     ]);
 });
 

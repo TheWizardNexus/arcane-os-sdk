@@ -707,9 +707,9 @@ test('CLI creates macOS app requests for both native architectures', function ma
     }
 });
 
-for(const target of ['portable','windows-x64','macos-arm64','macos-x64']){
+for(const target of ['portable','windows-x64','windows-msix','macos-arm64','macos-x64']){
 test(`CLI pairs ${target} from the SDK package and forwards supported checkout selection`,async()=>{
-    const roots=target.startsWith('macos-')?[undefined]:[undefined,path.resolve('selected-arcane-os')];
+    const roots=(target.startsWith('macos-')||target==='windows-msix')?[undefined]:[undefined,path.resolve('selected-arcane-os')];
     for(const arcaneRoot of roots){
         const stdout=memoryStream();
         const stderr=memoryStream();

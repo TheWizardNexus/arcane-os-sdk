@@ -22,6 +22,10 @@ const NATIVE_TARGETS={
         platforms:new Set(['windows']),architectures:new Set(['x64']),format:'exe',
         signingMode:'unsigned-local-test',signingProfileId:null
     },
+    'windows-msix':{
+        platforms:new Set(['windows']),architectures:new Set(['x64']),format:'msix',
+        signingMode:'unsigned-local-test',signingProfileId:null
+    },
     'macos-arm64':{
         platforms:new Set(['macos']),architectures:new Set(['arm64']),format:'app',
         signingMode:'unsigned-local-test',signingProfileId:null
@@ -194,6 +198,7 @@ export async function createNativeBuildPlan({
     protectedRoots=[],
     outputRoot,
     targetRequest,
+    windowsStore,
     signal,
     onEvent
 }={}){
@@ -229,7 +234,8 @@ export async function createNativeBuildPlan({
         minimumCoreVersion:minimumCoreVersion??null,
         protectedRoots:protectedRoots.map(root=>path.resolve(root)),
         outputRoot:selectedOutput,
-        targetRequest:request
+        targetRequest:request,
+        ...(windowsStore===undefined?{}:{windowsStore})
     };
     await emit(onEvent,{type:'native.plan.created',target:request.target,outputRoot:selectedOutput});
     return plan;
@@ -271,6 +277,7 @@ export async function executeNativeBuildPlan(plan,{
         protectedRoots:[...plan.protectedRoots],
         outputRoot:plan.outputRoot,
         targetRequest:{...plan.targetRequest},
+        ...(plan.windowsStore===undefined?{}:{windowsStore:plan.windowsStore}),
         signal,
         onEvent
     });

@@ -339,7 +339,7 @@ test('explicit multi-app template lock contains only semantic SDK roots and prot
 // outputs do not collide.
 test('every native scaffold includes a real raster icon and declares browser plus its selected target',{timeout:60_000},async t=>{
     const parent=await temporaryDirectory(t);
-    for(const target of ['portable','windows-x64','macos-arm64','macos-x64','linux-x64','linux-arm64','android-arm64']){
+    for(const target of ['portable','windows-x64','windows-msix','macos-arm64','macos-x64','linux-x64','linux-arm64','android-arm64']){
         await t.test(target,async()=>{
             const appId=`scaffold-${target}`;
             const targetPath=path.join(parent,appId);
@@ -368,11 +368,11 @@ test('every native scaffold includes a real raster icon and declares browser plu
             assert.equal(packageDocument.scripts.build,`arcane build --target ${target}`);
             assert.equal(
                 packageDocument.scripts.run,
-                `arcane run --target ${target==='portable'?'browser':target}`
+                `arcane run --target ${target==='portable'||target==='windows-msix'?'browser':target}`
             );
             assert.equal(packageDocument.scripts['build:browser'],'arcane build --target browser');
             assert.equal(packageDocument.scripts['run:browser'],'arcane run --target browser');
-            if (target.startsWith('macos-')) {
+            if (target.startsWith('macos-')||target==='windows-msix') {
                 assert.match(readme,/installed SDK provider/u);
                 assert.doesNotMatch(readme,/--arcane-root/u);
             } else assert.match(readme,/npm run build -- --arcane-root/u);

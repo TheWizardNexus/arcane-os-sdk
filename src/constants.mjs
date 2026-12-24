@@ -27,6 +27,7 @@ export const TARGET_IDS=[
     'browser',
     'portable',
     'windows-x64',
+    'windows-msix',
     'macos-arm64',
     'macos-x64',
     'linux-x64',

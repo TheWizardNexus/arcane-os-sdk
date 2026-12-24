@@ -44,7 +44,8 @@
       "items": { "type": "string", "minLength": 1 }
     },
     "outputRoot": { "type": "string", "minLength": 1 },
-    "targetRequest": { "$ref": "#/$defs/targetRequest" }
+    "targetRequest": { "$ref": "#/$defs/targetRequest" },
+    "windowsStore": { "type": "object" }
   },
   "$defs": {
     "nativeBuilder": {
@@ -133,6 +134,19 @@
                 "platform": { "const": "windows" },
                 "architecture": { "const": "x64" },
                 "format": { "const": "exe" }
+              }
+            }
+          ]
+        },
+        {
+          "allOf": [
+            { "$ref": "#/$defs/unsignedTargetRequest" },
+            {
+              "properties": {
+                "target": { "const": "windows-msix" },
+                "platform": { "const": "windows" },
+                "architecture": { "const": "x64" },
+                "format": { "const": "msix" }
               }
             }
           ]

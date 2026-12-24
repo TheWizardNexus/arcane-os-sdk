@@ -314,6 +314,40 @@ export function validateRootConfig(value,configPath=ROOT_CONFIG_NAME){
     };
 }
 
+const WINDOWS_STORE_KEYS=new Set([
+    'identityName','publisher','publisherDisplayName','displayName',
+    'description','applicationId','version'
+]);
+
+function normalizeWindowsStoreConfig(value,label){
+    if(value===undefined)return undefined;
+    assertOnlyKeys(value,WINDOWS_STORE_KEYS,label);
+    const normalized={};
+    for(const [key,entry] of Object.entries(value)){
+        if(!is.string(entry)||!entry.trim()||TEXT_CONTROL_PATTERN.test(entry)){
+            fail(`${label}.${key} must be a non-empty string without control characters.`);
+        }
+        const trimmed=entry.trim();
+        if(key==='identityName'&&!/^[A-Za-z0-9.-]{3,50}$/u.test(trimmed)){
+            fail(`${label}.identityName must be 3-50 ASCII letters, digits, periods, or hyphens.`);
+        }
+        if(key==='publisher'&&!/^CN=.+$/u.test(trimmed)){
+            fail(`${label}.publisher must be a valid Distinguished Name starting with CN=.`);
+        }
+        if(key==='applicationId'&&!/^[A-Za-z][A-Za-z0-9]{0,63}$/u.test(trimmed)){
+            fail(`${label}.applicationId must be 1-64 ASCII letters or digits starting with a letter.`);
+        }
+        if(key==='version'){
+            const match=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u.exec(trimmed);
+            if(!match||match.slice(1,5).filter(Boolean).some(part=>Number(part)>65535)){
+                fail(`${label}.version must be a valid 3-part or 4-part version with components 0-65535.`);
+            }
+        }
+        normalized[key]=trimmed;
+    }
+    return normalized;
+}
+
 function normalizeOptionalRecord(value,label){
     if(value===undefined)return undefined;
     if(!isPlainObject(value))fail(`${label} must be an object.`);
@@ -323,7 +357,7 @@ function normalizeOptionalRecord(value,label){
 export function validateAppConfig(value,appId,rootConfig,configPath=path.posix.join(appRelativeRoot(rootConfig,appId),APP_CONFIG_NAME)){
     assertOnlyKeys(value,new Set([
         'schemaVersion','id','displayName','version','entry','strategy','security',
-        'localAIModelPolicy','localAI','include','exclude','shared','adapter','pwa','outputDirectory','documents','nativeResources'
+        'localAIModelPolicy','localAI','include','exclude','shared','adapter','pwa','outputDirectory','windowsStore','documents','nativeResources'
     ]),`${appId}/${APP_CONFIG_NAME}`);
     if(value.schemaVersion!==1)fail(`${appId}/${APP_CONFIG_NAME}.schemaVersion must be 1.`);
     if(!is.string(value.id)||value.id!==appId||!APP_ID_PATTERN.test(value.id)){
@@ -335,6 +369,9 @@ export function validateAppConfig(value,appId,rootConfig,configPath=path.posix.j
     const documents=normalizeAppDocuments(value.documents,`${appId}/${APP_CONFIG_NAME}.documents`);
     const outputDirectory=value.outputDirectory===undefined?undefined:normalizeRelativePath(
         value.outputDirectory,`${appId}/${APP_CONFIG_NAME}.outputDirectory`
+    );
+    const windowsStore=normalizeWindowsStoreConfig(
+        value.windowsStore,`${appId}/${APP_CONFIG_NAME}.windowsStore`
     );
     const include=validatePathList(value.include,`${appId}/${APP_CONFIG_NAME}.include`,{required:true});
     const exclude=validatePathList(value.exclude??[],`${appId}/${APP_CONFIG_NAME}.exclude`);
@@ -382,6 +419,7 @@ export function validateAppConfig(value,appId,rootConfig,configPath=path.posix.j
         entry,
         ...(documents===undefined?{}:{documents}),
         ...(outputDirectory===undefined?{}:{outputDirectory}),
+        ...(windowsStore===undefined?{}:{windowsStore}),
         strategy:value.strategy,
         ...(value.pwa===undefined?{}:{pwa:normalizePwaConfig(value.pwa)}),
         ...(value.security===undefined?{}:{security:normalizeOptionalRecord(
@@ -740,6 +778,7 @@ async function inspectContext(context,{signal,records}={}){
         entry:context.config.entry,
         ...(context.config.documents===undefined?{}:{documents:[...context.config.documents]}),
         ...(context.config.outputDirectory===undefined?{}:{outputDirectory:context.config.outputDirectory}),
+        ...(context.config.windowsStore===undefined?{}:{windowsStore:copyJson(context.config.windowsStore)}),
         strategy:context.config.strategy,
         ...(context.config.pwa===undefined?{}:{pwa:copyJson(context.config.pwa)}),
         include:[...context.config.include],
@@ -881,7 +920,8 @@ function releaseManifest(context,files,pwaArtifacts,rootDocument){
             ...(context.config.localAIModelPolicy===undefined?{}:{
                 localAIModelPolicy:copyJson(context.config.localAIModelPolicy)
             }),
-            ...(context.config.localAI===undefined?{}:{localAI:copyJson(context.config.localAI)})
+            ...(context.config.localAI===undefined?{}:{localAI:copyJson(context.config.localAI)}),
+            ...(context.config.windowsStore===undefined?{}:{windowsStore:copyJson(context.config.windowsStore)})
         },
         files:[...files]
     };

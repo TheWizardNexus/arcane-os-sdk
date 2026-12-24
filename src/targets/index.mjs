@@ -29,6 +29,11 @@ const DEFINITIONS=[
         reason:'Windows output requires an Arcane OS native provider.'
     },
     {
+        id:'windows-msix',displayName:'Windows x64 Microsoft Store MSIX package',status:'pairing-required',
+        platforms:['windows'],architectures:['x64'],formats:['msix'],signingModes:['unsigned-local-test'],
+        reason:'Windows MSIX output uses the SDK provider with the Windows x64 host and Windows SDK MakeAppx.'
+    },
+    {
         id:'macos-arm64',displayName:'macOS Apple silicon application',status:'pairing-required',
         platforms:['macos'],architectures:['arm64'],formats:['app'],signingModes:['unsigned-local-test'],
         reason:'macOS output uses the SDK provider with the selected architecture host asset.'
@@ -243,6 +248,7 @@ export function createNativeTargetAdapter({targetId,nativeBuilder}={}){
         protectedRoots,
         outputRoot,
         targetRequest,
+        windowsStore,
         signal,
         onEvent
     }={}){
@@ -260,6 +266,7 @@ export function createNativeTargetAdapter({targetId,nativeBuilder}={}){
             protectedRoots,
             outputRoot,
             targetRequest:selectedNativeRequest(targetId,targetRequest),
+            windowsStore,
             signal,
             onEvent
         });
@@ -272,13 +279,14 @@ export function createNativeTargetAdapter({targetId,nativeBuilder}={}){
             await requireProviderTarget();
             return {...describe(definition),status:'available',reason:null};
         },
-        async doctor({toolchainRoot,toolchain,targetRequest,signal,onEvent}={}){
+        async doctor({toolchainRoot,toolchain,targetRequest,windowsStore,signal,onEvent}={}){
             throwIfAborted(signal);
             await requireProviderTarget();
             return provider.doctor({
                 toolchainRoot,
                 toolchain,
                 targetRequest:selectedNativeRequest(targetId,targetRequest),
+                ...(windowsStore===undefined?{}:{windowsStore}),
                 signal,
                 onEvent
             });
