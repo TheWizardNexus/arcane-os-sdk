@@ -16,6 +16,10 @@
   <a href="https://thewizardnexus.github.io/arcane-os-sdk/"><strong>Visit the Arcane OS SDK site</strong></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/TheWizardNexus/arcane-os-sdk"><strong>Open the GitHub repository</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/TheWizardNexus/arcane-os-sdk/releases"><strong>GitHub Releases</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://www.npmjs.com/package/arcane-os"><strong>npm package</strong></a>
 </p>
 
 `arcane-os` is the application SDK and command-line toolchain for Arcane OS. It
@@ -855,6 +859,20 @@ caller explicitly selects `secure:true`. Required credential protection,
 malformed-request rejection, and unavoidable browser or operating-system safety
 remain in effect. Declared origins remain native policy input only when the app
 explicitly authors them.
+
+## Downloads and code signing
+
+Official `arcane-os` SDK packages and release archives are distributed at:
+
+- **GitHub Releases:** [https://github.com/TheWizardNexus/arcane-os-sdk/releases](https://github.com/TheWizardNexus/arcane-os-sdk/releases)
+- **npm package (`arcane-os`):** [https://www.npmjs.com/package/arcane-os](https://www.npmjs.com/package/arcane-os)
+
+Free code signing on Windows is provided by [SignPath.io](https://signpath.io/),
+using a certificate by [SignPath Foundation](https://signpath.org/). Signed
+Windows release artifacts are published through
+[GitHub Releases](https://github.com/TheWizardNexus/arcane-os-sdk/releases),
+while local development targets configured with `--signing unsigned-local-test`
+remain unsigned local test outputs.
 
 ## Licensing
 
