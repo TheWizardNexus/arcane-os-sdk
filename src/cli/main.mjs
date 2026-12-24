@@ -7,6 +7,7 @@ import {CLI_NAME,SDK_NAME,SDK_VERSION,OUTPUT_MODES} from '../constants.mjs';
 import {loadArcaneNativeProvider} from '../native-provider-loader.mjs';
 import {APP_BUNDLE_EXTENSION} from '../release-bundle.mjs';
 import {runAppControlCli} from './app-control.mjs';
+import {runSigningCli} from './signing.mjs';
 
 const is = new Is(false);
 
@@ -92,6 +93,7 @@ Usage:
   ${CLI_NAME} update-check
   ${CLI_NAME} targets
   ${CLI_NAME} app-control status|inspect|capture|act --endpoint <pipe-or-socket> [--help]
+  ${CLI_NAME} sign doctor|keygen|manifest|verify|plan [--dir <directory>] [--help]
   ${CLI_NAME} repo status|pull|push
   ${CLI_NAME} mail key set [profile] [--secret-stdin]
   ${CLI_NAME} mail key status [profile]
@@ -994,6 +996,9 @@ export async function runCli(argv=process.argv.slice(2),{
 }={}){
     if(argv[0]==='app-control'){
         return runAppControlCli(argv.slice(1),{cwd,stdout,stderr,controller});
+    }
+    if(argv[0]==='sign'){
+        return runSigningCli(argv.slice(1),{cwd,stdout,stderr,controller});
     }
     let reporter;
     let command='help';
