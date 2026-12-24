@@ -338,7 +338,15 @@ async function promoteHostCache(stagingRoot, outputRoot, sdkVersion) {
 }
 
 /** Compose a Microsoft Store-ready MSIX package from the Windows x64 host and app release. */
-export function createWindowsMsixNativeProvider({services, hostDirectory, makeappxPath} = {}) {
+export function createWindowsMsixNativeProvider({
+    services,
+    hostDirectory,
+    makeappxPath,
+    runProcess: runMakeAppx = runProcess
+} = {}) {
+    if (!is.function(runMakeAppx)) {
+        throw new TypeError('runProcess must be a function.');
+    }
     const baseWindowsProvider = createWindowsNativeProvider(
         services === undefined && hostDirectory === undefined
             ? {}
@@ -493,7 +501,7 @@ export function createWindowsMsixNativeProvider({services, hostDirectory, makeap
                 await writeFile(path.join(packageDir, MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`, {signal});
                 throwIfAborted(signal);
                 const stagedMsix = path.join(stagingRoot, msixFilename);
-                await runProcess(makeappx.path, ['pack', '/o', '/h', 'SHA256', '/d', packageDir, '/p', stagedMsix], {
+                await runMakeAppx(makeappx.path, ['pack', '/o', '/h', 'SHA256', '/d', packageDir, '/p', stagedMsix], {
                     cwd: stagingRoot,
                     signal,
                     onEvent

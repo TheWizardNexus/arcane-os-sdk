@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import {mkdir, mkdtemp, readFile, rm, stat, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {crc32, deflateSync, inflateRawSync} from 'node:zlib';
+import {crc32, deflateRawSync, deflateSync, inflateRawSync} from 'node:zlib';
 import test from '../src/testing.mjs';
 import defaultProvider, {
     arcaneNativeBuilderProvider,
@@ -174,14 +174,151 @@ async function writeContents(root, contents) {
     }
 }
 
+async function collectDirectoryFiles(directory, prefix = '') {
+    const collected = new Map();
+    const entries = await readdir(directory, {withFileTypes: true});
+    entries.sort((left, right) => left.name.localeCompare(right.name, 'en'));
+    for (const entry of entries) {
+        const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+        const fullPath = path.join(directory, entry.name);
+        if (entry.isDirectory()) {
+            for (const [childRelative, content] of await collectDirectoryFiles(fullPath, relative)) {
+                collected.set(childRelative, content);
+            }
+        } else if (entry.isFile()) {
+            collected.set(relative, await readFile(fullPath));
+        }
+    }
+    return collected;
+}
+
+/** Build a valid minimal ZIP archive buffer in pure Node for hermetic packer stub tests. */
+function createMinimalZipBuffer(entries) {
+    const localChunks = [];
+    const centralChunks = [];
+    let offset = 0;
+
+    for (const [rawName, rawContent] of entries) {
+        const name = rawName.split(path.sep).join('/');
+        const nameBuffer = Buffer.from(name, 'utf8');
+        const data = Buffer.isBuffer(rawContent) ? rawContent : Buffer.from(rawContent);
+        const compressed = deflateRawSync(data);
+        const checksum = crc32(data) >>> 0;
+
+        const local = Buffer.alloc(30 + nameBuffer.length);
+        local.writeUInt32LE(0x04034b50, 0);
+        local.writeUInt16LE(20, 4);
+        local.writeUInt16LE(0, 6);
+        local.writeUInt16LE(8, 8);
+        local.writeUInt16LE(0, 10);
+        local.writeUInt16LE(0, 12);
+        local.writeUInt32LE(checksum, 14);
+        local.writeUInt32LE(compressed.length, 18);
+        local.writeUInt32LE(data.length, 22);
+        local.writeUInt16LE(nameBuffer.length, 26);
+        local.writeUInt16LE(0, 28);
+        nameBuffer.copy(local, 30);
+
+        localChunks.push(local, compressed);
+
+        const central = Buffer.alloc(46 + nameBuffer.length);
+        central.writeUInt32LE(0x02014b50, 0);
+        central.writeUInt16LE(20, 4);
+        central.writeUInt16LE(20, 6);
+        central.writeUInt16LE(0, 8);
+        central.writeUInt16LE(8, 10);
+        central.writeUInt16LE(0, 12);
+        central.writeUInt16LE(0, 14);
+        central.writeUInt32LE(checksum, 16);
+        central.writeUInt32LE(compressed.length, 20);
+        central.writeUInt32LE(data.length, 24);
+        central.writeUInt16LE(nameBuffer.length, 28);
+        central.writeUInt16LE(0, 30);
+        central.writeUInt16LE(0, 32);
+        central.writeUInt16LE(0, 34);
+        central.writeUInt16LE(0, 36);
+        central.writeUInt32LE(0, 38);
+        central.writeUInt32LE(offset, 42);
+        nameBuffer.copy(central, 46);
+        centralChunks.push(central);
+
+        offset += local.length + compressed.length;
+    }
+
+    const centralDirectory = Buffer.concat(centralChunks);
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(0, 4);
+    eocd.writeUInt16LE(0, 6);
+    eocd.writeUInt16LE(centralChunks.length, 8);
+    eocd.writeUInt16LE(centralChunks.length, 10);
+    eocd.writeUInt32LE(centralDirectory.length, 12);
+    eocd.writeUInt32LE(offset, 16);
+    eocd.writeUInt16LE(0, 20);
+
+    return Buffer.concat([...localChunks, centralDirectory, eocd]);
+}
+
+async function assertMsixArtifact({provider, fixture, artifact, events}) {
+    const expectedMsix = path.join(fixture.outputRoot, 'moon-cheese-hotline-1.2.3.0-windows-x64.msix');
+    assert.equal(artifact.msixPath, expectedMsix);
+    assert.equal(artifact.target.msixPath, expectedMsix);
+    assert.equal(artifact.manifest.kind, 'arcane-windows-msix-native');
+    assert.equal(artifact.store.partnerCenterConfigured, true);
+    assert.equal(artifact.store.version, '1.2.3.0');
+    assert.ok(events.some(event => event.type === 'native.payload.completed' && event.target === 'windows-msix'));
+
+    const msixStat = await stat(expectedMsix);
+    assert.ok(msixStat.isFile() && msixStat.size > 0, 'Generated .msix file must be non-empty.');
+
+    const zipBuffer = await readFile(expectedMsix);
+    assert.deepEqual([...zipBuffer.subarray(0, 4)], [0x50, 0x4b, 0x03, 0x04]);
+
+    const entries = readZipEntries(zipBuffer);
+    assert.ok(entries.has('AppxManifest.xml'), 'MSIX must contain AppxManifest.xml.');
+    assert.ok(entries.has('AppxBlockMap.xml'), 'MSIX must contain AppxBlockMap.xml.');
+    assert.ok(entries.has('[Content_Types].xml'), 'MSIX must contain [Content_Types].xml.');
+
+    const manifestXml = entries.get('AppxManifest.xml').toString('utf8');
+    assert.match(manifestXml, /Name="TheWizardNexus\.MoonCheese"/u);
+    assert.match(manifestXml, /Publisher="CN=12345678-1234-1234-1234-123456789012"/u);
+    assert.match(manifestXml, /Version="1\.2\.3\.0"/u);
+    assert.match(manifestXml, /Executable="Moon &amp; Cheese _Store_\.exe"/u);
+    assert.match(manifestXml, /<rescap:Capability Name="runFullTrust" \/>/u);
+
+    for (const [assetPath, [width, height]] of [
+        ['Assets/Square44x44Logo.png', [44, 44]],
+        ['Assets/Square150x150Logo.png', [150, 150]],
+        ['Assets/StoreLogo.png', [50, 50]],
+        ['Assets/Wide310x150Logo.png', [310, 150]]
+    ]) {
+        assert.ok(entries.has(assetPath), `MSIX must contain ${assetPath}.`);
+        const ihdr = readPngIhdr(entries.get(assetPath));
+        assert.equal(ihdr.width, width, assetPath);
+        assert.equal(ihdr.height, height, assetPath);
+    }
+
+    assert.ok(entries.has('Moon & Cheese _Store_.exe'), 'MSIX must contain executable payload.');
+    assert.ok(entries.get('Moon & Cheese _Store_.exe').length > 0);
+    assert.ok(entries.has('app/index.html'), 'MSIX must contain packaged app/index.html.');
+    assert.ok(entries.has('arcane-native.json'), 'MSIX must contain arcane-native.json.');
+
+    const verified = await provider.verify({artifact, targetRequest: target});
+    assert.equal(verified.target, 'windows-msix');
+    assert.equal(verified.msix, true);
+    assert.equal(verified.executable, false);
+    assert.equal(verified.msixPath, expectedMsix);
+}
+
 async function createFixture(t, {iconPath = 'img/icon.png', iconContent = testPng(), displayName = 'Moon Cheese Hotline'} = {}) {
     await mkdir(fixtureDirectory, {recursive: true});
     const root = await mkdtemp(path.join(fixtureDirectory, 'case-'));
-    t.after(async function removeOwnedFixture() {
+    async function cleanup() {
         const relative = path.relative(fixtureDirectory, root);
         assert.ok(relative && !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith(`..${path.sep}`));
         await rm(root, {recursive: true, force: true});
-    });
+    }
+    t.after(cleanup);
     const hostDirectory = path.join(root, 'selected-host');
     const appReleaseRoot = path.join(root, 'selected-app');
     const outputRoot = path.join(root, 'native-output');
@@ -225,6 +362,7 @@ async function createFixture(t, {iconPath = 'img/icon.png', iconContent = testPn
         outputRoot,
         contents,
         assets,
+        cleanup,
         request: {
             appDescriptor,
             appReleaseRoot,
@@ -422,6 +560,15 @@ test('findMakeAppxPath honors ARCANE_MAKEAPPX_PATH and picks highest Windows SDK
     assert.equal(overridden.exists, true);
     assert.equal(overridden.source, 'env');
     assert.equal(overridden.path, customExe);
+
+    const missingOnWin = await findMakeAppxPath({
+        platform: 'win32',
+        env: {'ProgramFiles(x86)': path.join(root, 'EmptyProgramFiles')}
+    });
+    assert.deepEqual(missingOnWin, {path: null, source: 'not-found', exists: false});
+
+    const missingOnLinux = await findMakeAppxPath({platform: 'linux', env: {}});
+    assert.deepEqual(missingOnLinux, {path: null, source: 'unsupported-platform', exists: false});
 });
 
 test('windows-msix provider loads via loadArcaneNativeProvider, runs doctor, and rejects direct run()', async t => {
@@ -448,6 +595,10 @@ test('windows-msix provider loads via loadArcaneNativeProvider, runs doctor, and
         serviceConfiguration: 'explicit release module factories'
     });
 
+    const detected = await findMakeAppxPath();
+    const expectedMissingReason = process.platform === 'win32'
+        ? 'makeappx.exe (Windows 10/11 SDK)'
+        : 'windows-host-os (makeappx.exe requires Windows)';
     const doctor = await provider.doctor({
         targetRequest: target,
         appDescriptor: fixture.request.appDescriptor
@@ -457,21 +608,114 @@ test('windows-msix provider loads via loadArcaneNativeProvider, runs doctor, and
     assert.equal(doctor.store.partnerCenterConfigured, false);
     assert.deepEqual(doctor.store.placeholders, ['identityName', 'publisher']);
     assert.ok(doctor.warnings.length >= 1);
-    if (process.platform === 'win32') {
+    assert.equal(doctor.makeappxSource, detected.source);
+    if (detected.exists) {
         assert.equal(doctor.ready, true);
-        assert.ok(doctor.makeappxPath && doctor.makeappxPath.toLowerCase().endsWith('makeappx.exe'));
+        assert.equal(doctor.makeappxPath, detected.path);
         assert.deepEqual(doctor.missing, []);
+    } else {
+        assert.equal(doctor.ready, false);
+        assert.equal(doctor.makeappxPath, null);
+        assert.deepEqual(doctor.missing, [expectedMissingReason]);
     }
 
+    const missingExe = path.join(fixture.root, 'missing-sdk', 'makeappx.exe');
+    const missingProvider = createWindowsMsixNativeProvider({
+        hostDirectory: fixture.hostDirectory,
+        makeappxPath: missingExe
+    });
+    const missingDoctor = await missingProvider.doctor({
+        targetRequest: target,
+        appDescriptor: fixture.request.appDescriptor
+    });
+    assert.equal(missingDoctor.ready, false);
+    assert.equal(missingDoctor.makeappxPath, null);
+    assert.equal(missingDoctor.makeappxSource, 'option');
+    assert.deepEqual(missingDoctor.missing, [expectedMissingReason]);
+    await assert.rejects(
+        () => missingProvider.build(fixture.request),
+        {code: ERROR_CODES.prerequisiteMissing}
+    );
+
+    const stubExe = path.join(fixture.root, 'stub-sdk', 'makeappx.exe');
+    await writeContents(fixture.root, new Map([['stub-sdk/makeappx.exe', 'stub']]));
+    const presentProvider = createWindowsMsixNativeProvider({
+        hostDirectory: fixture.hostDirectory,
+        makeappxPath: stubExe
+    });
+    const presentDoctor = await presentProvider.doctor({
+        targetRequest: target,
+        appDescriptor: fixture.request.appDescriptor
+    });
+    assert.equal(presentDoctor.ready, true);
+    assert.equal(presentDoctor.makeappxPath, stubExe);
+    assert.equal(presentDoctor.makeappxSource, 'option');
+    assert.deepEqual(presentDoctor.missing, []);
+    const prepared = await presentProvider.prepare({targetRequest: target});
+    assert.equal(prepared.makeappxPath, stubExe);
+
     await assert.rejects(() => provider.run({targetRequest: target}), {code: ERROR_CODES.nativeRunUnsupported});
+    await fixture.cleanup();
 });
 
-test('windows-msix provider builds a real non-empty .msix package via makeappx.exe with valid manifest, tiles, and payload', async t => {
-    assert.equal(process.platform, 'win32', 'This host must be Windows to run the real makeappx.exe E2E test.');
-    const makeappx = await findMakeAppxPath();
-    assert.equal(makeappx.exists, true, 'makeappx.exe must be installed in Windows Kits 10.');
-
+test('windows-msix provider stages Store assets, AppxManifest.xml, and packs .msix via packer runner on all hosts', async t => {
     const fixture = await createFixture(t, {displayName: 'Moon & Cheese <Store>'});
+    const stubMakeAppx = path.join(fixture.root, 'tools', 'makeappx.exe');
+    await writeContents(fixture.root, new Map([['tools/makeappx.exe', 'stub']]));
+
+    const packerCalls = [];
+    const provider = createWindowsMsixNativeProvider({
+        hostDirectory: fixture.hostDirectory,
+        makeappxPath: stubMakeAppx,
+        async runProcess(command, args, options) {
+            packerCalls.push({command, args, cwd: options?.cwd});
+            assert.equal(command, stubMakeAppx);
+            assert.equal(args[0], 'pack');
+            assert.equal(args[1], '/o');
+            assert.equal(args[2], '/h');
+            assert.equal(args[3], 'SHA256');
+            assert.equal(args[4], '/d');
+            assert.equal(args[6], '/p');
+
+            const stagedDir = args[5];
+            const outMsix = args[7];
+            const stagedEntries = await collectDirectoryFiles(stagedDir);
+            stagedEntries.set('AppxBlockMap.xml', Buffer.from('<?xml version="1.0" encoding="utf-8"?><BlockMap/>'));
+            stagedEntries.set('[Content_Types].xml', Buffer.from('<?xml version="1.0" encoding="utf-8"?><Types/>'));
+            await writeFile(outMsix, createMinimalZipBuffer(stagedEntries));
+            return {command, args, cwd: options?.cwd, code: 0, signal: null, stdout: 'Succeeded.', stderr: ''};
+        }
+    });
+
+    const events = [];
+    const artifact = await provider.build({
+        ...fixture.request,
+        windowsStore: {
+            identityName: 'TheWizardNexus.MoonCheese',
+            publisher: 'CN=12345678-1234-1234-1234-123456789012',
+            publisherDisplayName: 'Wizard & Nexus'
+        },
+        onEvent: event => events.push(event)
+    });
+
+    assert.equal(packerCalls.length, 1);
+    await assertMsixArtifact({provider, fixture, artifact, events});
+    await fixture.cleanup();
+});
+
+test('windows-msix provider builds a real non-empty .msix package via Windows Kits makeappx.exe when installed', async t => {
+    const makeappx = await findMakeAppxPath();
+    const fixture = await createFixture(t, {displayName: 'Moon & Cheese <Store>'});
+    if (process.platform !== 'win32' || !makeappx.exists) {
+        const provider = createWindowsMsixNativeProvider({hostDirectory: fixture.hostDirectory});
+        await assert.rejects(
+            () => provider.build(fixture.request),
+            {code: ERROR_CODES.prerequisiteMissing}
+        );
+        await fixture.cleanup();
+        return;
+    }
+
     const provider = createWindowsMsixNativeProvider({
         hostDirectory: fixture.hostDirectory,
         makeappxPath: makeappx.path
@@ -487,52 +731,6 @@ test('windows-msix provider builds a real non-empty .msix package via makeappx.e
         onEvent: event => events.push(event)
     });
 
-    const expectedMsix = path.join(fixture.outputRoot, 'moon-cheese-hotline-1.2.3.0-windows-x64.msix');
-    assert.equal(artifact.msixPath, expectedMsix);
-    assert.equal(artifact.target.msixPath, expectedMsix);
-    assert.equal(artifact.manifest.kind, 'arcane-windows-msix-native');
-    assert.equal(artifact.store.partnerCenterConfigured, true);
-    assert.equal(artifact.store.version, '1.2.3.0');
-    assert.ok(events.some(event => event.type === 'native.payload.completed' && event.target === 'windows-msix'));
-
-    const msixStat = await stat(expectedMsix);
-    assert.ok(msixStat.isFile() && msixStat.size > 0, 'Generated .msix file must be non-empty.');
-
-    const zipBuffer = await readFile(expectedMsix);
-    assert.deepEqual([...zipBuffer.subarray(0, 4)], [0x50, 0x4b, 0x03, 0x04]);
-
-    const entries = readZipEntries(zipBuffer);
-    assert.ok(entries.has('AppxManifest.xml'), 'MSIX must contain AppxManifest.xml.');
-    assert.ok(entries.has('AppxBlockMap.xml'), 'MSIX must contain AppxBlockMap.xml.');
-    assert.ok(entries.has('[Content_Types].xml'), 'MSIX must contain [Content_Types].xml.');
-
-    const manifestXml = entries.get('AppxManifest.xml').toString('utf8');
-    assert.match(manifestXml, /Name="TheWizardNexus\.MoonCheese"/u);
-    assert.match(manifestXml, /Publisher="CN=12345678-1234-1234-1234-123456789012"/u);
-    assert.match(manifestXml, /Version="1\.2\.3\.0"/u);
-    assert.match(manifestXml, /Executable="Moon &amp; Cheese _Store_\.exe"/u);
-    assert.match(manifestXml, /<rescap:Capability Name="runFullTrust" \/>/u);
-
-    for (const [assetPath, [width, height]] of [
-        ['Assets/Square44x44Logo.png', [44, 44]],
-        ['Assets/Square150x150Logo.png', [150, 150]],
-        ['Assets/StoreLogo.png', [50, 50]],
-        ['Assets/Wide310x150Logo.png', [310, 150]]
-    ]) {
-        assert.ok(entries.has(assetPath), `MSIX must contain ${assetPath}.`);
-        const ihdr = readPngIhdr(entries.get(assetPath));
-        assert.equal(ihdr.width, width, assetPath);
-        assert.equal(ihdr.height, height, assetPath);
-    }
-
-    assert.ok(entries.has('Moon & Cheese _Store_.exe'), 'MSIX must contain executable payload.');
-    assert.ok(entries.get('Moon & Cheese _Store_.exe').length > 0);
-    assert.ok(entries.has('app/index.html'), 'MSIX must contain packaged app/index.html.');
-    assert.ok(entries.has('arcane-native.json'), 'MSIX must contain arcane-native.json.');
-
-    const verified = await provider.verify({artifact, targetRequest: target});
-    assert.equal(verified.target, 'windows-msix');
-    assert.equal(verified.msix, true);
-    assert.equal(verified.executable, false);
-    assert.equal(verified.msixPath, expectedMsix);
+    await assertMsixArtifact({provider, fixture, artifact, events});
+    await fixture.cleanup();
 });
