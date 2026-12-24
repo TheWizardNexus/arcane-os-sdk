@@ -981,3 +981,66 @@ test('portable output cannot recursively enter a selected dependency release', a
     await assert.rejects(readdir(outputRoot), {code: 'ENOENT'});
     await assertReleasePreserved(fixture.releaseRoot, fixture.contents);
 });
+
+test('portable assembly resolves app-relative services and app entries in multi-app workspaces', async function multiAppServicesAndEntries(t) {
+    const fixture = await createFixture(t);
+    const appDir = 'apps/moon-cheese-post';
+    const releaseRoot = path.join(fixture.root, 'multi-app-release');
+    const selected = new Map([
+        [`${appDir}/index.html`, Buffer.from('<!doctype html><main>Multi-app</main>\n')],
+        [`${appDir}/${eventModule}`, Buffer.from('export const events = {label: "multi-app event owner"};\n')],
+        [`${appDir}/native/dispatch.mjs`, Buffer.from([
+            'export default function createDispatch(options, context) {',
+            "    return {name: 'dispatch', methods: {'dispatch.read': function read() { return {options, appRoot: context.appRoot}; }}};",
+            '}',
+            ''
+        ].join('\n'))],
+        [`${appDir}/native/cli-entry.mjs`, Buffer.from([
+            "import path from 'node:path';",
+            "process.stdout.write(JSON.stringify({argv: process.argv.slice(2), cwdRel: path.basename(import.meta.dirname)}));",
+            ''
+        ].join('\n'))]
+    ]);
+    for (const [relative, content] of selected) {
+        const destination = path.join(releaseRoot, relative);
+        await mkdir(path.dirname(destination), {recursive: true});
+        await writeFile(destination, content);
+    }
+    const appDescriptor = {
+        ...application,
+        native: {services: [{module: 'native/dispatch.mjs', options: {desk: 'lunar'}}]}
+    };
+    const artifact = await createPortableNativeProvider().build({
+        ...fixture.request,
+        appDescriptor,
+        appReleaseRoot: releaseRoot,
+        release: {
+            appId: application.id,
+            files: [...selected.keys()],
+            manifest: {app: {entry: 'index.html', start: `./${appDir}/index.html`}}
+        }
+    });
+    assert.deepEqual(artifact.manifest.core.services, [{module: 'native/dispatch.mjs', options: {desk: 'lunar'}}]);
+    const entryPath = path.join(artifact.target.rootDir, 'runtime', 'arcane-core.mjs');
+    const coreResult = await runGeneratedCoreEntry(
+        entryPath,
+        [],
+        [{protocol: CORE_PROTOCOL, type: 'request', id: 'req-multi', method: 'dispatch.read', params: {}}]
+    );
+    assert.equal(coreResult.code, 0, coreResult.stderr);
+    const dispatchResult = coreResult.responses.get('req-multi')?.result;
+    assert.deepEqual(dispatchResult.options, {desk: 'lunar'});
+    assert.equal(
+        await realpath(dispatchResult.appRoot),
+        await realpath(path.join(artifact.target.rootDir, 'app', appDir))
+    );
+    const cliEntry = await runProcess(
+        process.execPath,
+        [entryPath, '--arcane-app-entry', 'native/cli-entry.mjs', '--flag', 'ok'],
+        {cwd: fixture.root}
+    );
+    assert.deepEqual(JSON.parse(cliEntry.stdout), {
+        argv: ['--arcane-app-entry', 'native/cli-entry.mjs', '--flag', 'ok'],
+        cwdRel: 'native'
+    });
+});

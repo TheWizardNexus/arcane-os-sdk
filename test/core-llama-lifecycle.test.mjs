@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
+import {mkdir,mkdtemp,rm} from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import test from '../src/testing.mjs';
 import {createLocalAIService} from '../src/core/services/local-ai.mjs';
+import {ensureLocalAIRuntimes} from '../src/local-ai/install.mjs';
 
 function deferred() {
     let resolve;
@@ -372,4 +376,76 @@ test('llama selected startup failure releases its projection and recovery retain
     assert.deepEqual(retainedIds, ['moon-projection', 'moon-projection', 'moon-projection']);
     assert.deepEqual(requests, ['/health', '/health']);
     assert.deepEqual(processEvents, []);
+});
+
+test('llama Windows CUDA selection pairs current 13.5, legacy 13.4, and newer upstream archives', async function selectCudaPairs(t) {
+    const directory = await mkdtemp(path.join(os.tmpdir(), 'arcane-llama-cuda-'));
+    const previousFetch = globalThis.fetch;
+    t.after(async function cleanupCudaSelection() {
+        globalThis.fetch = previousFetch;
+        await rm(directory, {recursive: true, force: true});
+    });
+
+    async function observeSelection(release, version) {
+        const downloads = [];
+        globalThis.fetch = async function mockReleaseFetch(url) {
+            if (url.startsWith('https://api.github.com/repos/ggml-org/llama.cpp/releases/')) {
+                return new Response(JSON.stringify(release), {status: 200, headers: {'content-type': 'application/json'}});
+            }
+            downloads.push(url);
+            return new Response('archive-probe-stop', {status: 503});
+        };
+        await assert.rejects(
+            ensureLocalAIRuntimes({
+                runtimes: [{id: 'llama.cpp', backend: 'cuda', ...(version ? {version} : {})}],
+                directory,
+                platform: 'win32',
+                architecture: 'x64',
+                onEvent() {}
+            }),
+            /Download of llama\.cpp archives failed\./u
+        );
+        return downloads.sort();
+    }
+
+    assert.deepEqual(
+        await observeSelection({
+            tag_name: 'b13683',
+            assets: [
+                {name: 'llama-b13683-bin-win-cuda-12.4-x64.zip', browser_download_url: 'https://example.invalid/12.4.zip'},
+                {name: 'cudart-llama-bin-win-cuda-12.4-x64.zip', browser_download_url: 'https://example.invalid/cudart-12.4.zip'},
+                {name: 'llama-b13683-bin-win-cuda-13.5-x64.zip', browser_download_url: 'https://example.invalid/13.5.zip'},
+                {name: 'cudart-llama-bin-win-cuda-13.5-x64.zip', browser_download_url: 'https://example.invalid/cudart-13.5.zip'}
+            ]
+        }),
+        ['https://example.invalid/13.5.zip', 'https://example.invalid/cudart-13.5.zip']
+    );
+
+    assert.deepEqual(
+        await observeSelection({
+            tag_name: 'b5000',
+            assets: [
+                {name: 'llama-b5000-bin-win-cuda-13.4-x64.zip', browser_download_url: 'https://example.invalid/13.4.zip'},
+                {name: 'cudart-llama-bin-win-cuda-13.4-x64.zip', browser_download_url: 'https://example.invalid/cudart-13.4.zip'}
+            ]
+        }, 'b5000'),
+        ['https://example.invalid/13.4.zip', 'https://example.invalid/cudart-13.4.zip']
+    );
+
+    globalThis.fetch = async function mockUnpairedRelease() {
+        return new Response(JSON.stringify({
+            tag_name: 'b13683',
+            assets: [{name: 'llama-b13683-bin-win-cuda-13.5-x64.zip', browser_download_url: 'https://example.invalid/13.5.zip'}]
+        }), {status: 200, headers: {'content-type': 'application/json'}});
+    };
+    await assert.rejects(
+        ensureLocalAIRuntimes({
+            runtimes: [{id: 'llama.cpp', backend: 'cuda'}],
+            directory,
+            platform: 'win32',
+            architecture: 'x64',
+            onEvent() {}
+        }),
+        {code: 'ARCANE_TARGET_UNAVAILABLE'}
+    );
 });

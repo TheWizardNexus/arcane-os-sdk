@@ -48,12 +48,28 @@ async function outputDirectory(request) {
     return output;
 }
 
-function serviceSelection(services, release) {
+function releaseAppDirectory(release, appDescriptor) {
+    const entry = release.manifest?.app?.entry ?? appDescriptor?.package?.entry;
+    const start = release.manifest?.app?.start;
+    if (!is.string(entry) || !entry || !is.string(start) || !start) return '';
+    const startPath = decodeURIComponent(new URL(start, 'https://arcane.invalid/').pathname).replace(/^\//u, '');
+    return startPath.endsWith(entry) ? startPath.substring(0, startPath.length - entry.length) : '';
+}
+
+function serviceSelection(services, release, appDirectory = '') {
     return services.map(function selectService(service) {
-        if (!is.string(service?.module) || !release.files.includes(service.module)) {
+        if (!is.string(service?.module)) {
             throw new ArcaneError(ERROR_CODES.prerequisiteMissing, `The selected release does not contain service module ${String(service?.module)}.`);
         }
-        return {...service, options: service.options === undefined ? {} : service.options};
+        const resolvedModule = release.files.includes(service.module)
+            ? service.module
+            : appDirectory && release.files.includes(`${appDirectory}${service.module}`)
+                ? `${appDirectory}${service.module}`
+                : null;
+        if (resolvedModule === null) {
+            throw new ArcaneError(ERROR_CODES.prerequisiteMissing, `The selected release does not contain service module ${String(service?.module)}.`);
+        }
+        return {...service, resolvedModule, options: service.options === undefined ? {} : service.options};
     });
 }
 
@@ -78,7 +94,11 @@ export async function assemblePortable(request = {}, {services, packagedWeb = fa
     throwIfAborted(signal);
     const target = {...request.targetRequest};
     const localAI = appDescriptor.native?.localAI;
-    const selectedServices = serviceSelection(services ?? appDescriptor.native?.services ?? [], release);
+    const appDirectory = releaseAppDirectory(release, appDescriptor);
+    const selectedServices = serviceSelection(services ?? appDescriptor.native?.services ?? [], release, appDirectory);
+    const manifestServices = selectedServices.map(function publicService({resolvedModule: _resolved, ...service}) {
+        return service;
+    });
     const eventOwnerModuleURL = eventOwnerPath(release);
     const output = await outputDirectory(request);
     throwIfAborted(signal);
@@ -140,7 +160,7 @@ export async function assemblePortable(request = {}, {services, packagedWeb = fa
         }
         await writeOutput(root, 'package.json', '{"type":"module"}\n', files, signal);
         await writeOutput(root, 'runtime/arcane-core.mjs', coreEntrySource(appDescriptor, sdk.version, selectedServices,
-            {localAI, runtimes: bundled.runtimes, packagedWeb}), files, signal);
+            {localAI, runtimes: bundled.runtimes, packagedWeb, appDirectory}), files, signal);
         await writeOutput(root, 'runtime/arcane-api.js', await createCoreClassicSource({
             eventOwnerModuleURL, replayRuntimeState: true, webKitDocumentLifecycle
         }), files, signal);
@@ -156,7 +176,7 @@ export async function assemblePortable(request = {}, {services, packagedWeb = fa
             ...(appDescriptor.native?.window === undefined ? {} : {window: {...appDescriptor.native.window}}),
             ...(appDescriptor.native?.launchContext === undefined ? {} : {launchContext: appDescriptor.native.launchContext}),
             core: {
-                entry: 'runtime/arcane-core.mjs', transport: 'stdio', protocol: 'arcane/1', services: selectedServices,
+                entry: 'runtime/arcane-core.mjs', transport: 'stdio', protocol: 'arcane/1', services: manifestServices,
                 ...(localAI === undefined ? {} : {localAIRuntimes: bundled.runtimes})
             },
             client: {

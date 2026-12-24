@@ -92,6 +92,32 @@ function selectedDirectory(directory){
     return path.resolve(directory);
 }
 
+const LLAMA_WINDOWS_CUDA_VERSIONS=['13.5','13.4','12.4'];
+
+function selectLlamaCudaAssets(release){
+    const assets=release.assets??[];
+    const prefix=`llama-${release.tag_name}-bin-win-cuda-`;
+    const suffix='-x64.zip';
+    const byName=new Map(assets.map(function assetByName(candidate){return [candidate.name,candidate];}));
+    for(const cudaVersion of LLAMA_WINDOWS_CUDA_VERSIONS){
+        const engine=byName.get(`${prefix}${cudaVersion}${suffix}`);
+        const companion=byName.get(`cudart-llama-bin-win-cuda-${cudaVersion}${suffix}`);
+        if(engine&&companion)return {asset:engine,companionAsset:companion};
+    }
+    const discovered=[];
+    for(const candidate of assets){
+        if(!candidate.name.startsWith(prefix)||!candidate.name.endsWith(suffix))continue;
+        const cudaVersion=candidate.name.slice(prefix.length,candidate.name.length-suffix.length);
+        if(!/^\d+(?:\.\d+)*$/u.test(cudaVersion))continue;
+        const companion=byName.get(`cudart-llama-bin-win-cuda-${cudaVersion}${suffix}`);
+        if(companion)discovered.push({cudaVersion,asset:candidate,companionAsset:companion});
+    }
+    discovered.sort(function newestCudaFirst(left,right){
+        return right.cudaVersion.localeCompare(left.cudaVersion,'en',{numeric:true});
+    });
+    return discovered[0]??null;
+}
+
 function releaseAssetNames(id,version,platform,architecture,backend){
     if(id==='nemo-speech'){
         if(!['x64','arm64'].includes(architecture))return [];
@@ -111,7 +137,9 @@ function releaseAssetNames(id,version,platform,architecture,backend){
         return [];
     }
     if(id==='llama.cpp'&&backend==='cuda'){
-        return platform==='win32'&&architecture==='x64'?[`llama-${version}-bin-win-cuda-13.4-x64.zip`]:[];
+        return platform==='win32'&&architecture==='x64'
+            ?LLAMA_WINDOWS_CUDA_VERSIONS.map(cuda=>`llama-${version}-bin-win-cuda-${cuda}-x64.zip`)
+            :[];
     }
     if(!['x64','arm64'].includes(architecture))return [];
     if(platform==='win32')return [`llama-${version}-bin-win-cpu-${architecture}.zip`];
@@ -177,18 +205,20 @@ async function selectRelease(runtime,platform,architecture,signal){
     }
     // Select only published format variants for this exact target distribution.
     const names=releaseAssetNames(runtime.id,release.tag_name,platform,architecture,backend);
-    const asset=release.assets?.find(function isSelectedAsset(candidate){return names.includes(candidate.name);});
-    if(!asset){
-        throw new ArcaneError(ERROR_CODES.targetUnavailable,`${runtime.id} ${release.tag_name} has no published ${platform}/${architecture} runtime archive${names.length?` named ${names.join(' or ')}`:''}.`);
-    }
+    let asset;
     let companion;
-    if(backend==='cuda'){
-        const companionName='cudart-llama-bin-win-cuda-13.4-x64.zip';
-        const companionAsset=release.assets?.find(function selectedCudaRuntime(candidate){return candidate.name===companionName;});
-        if(!companionAsset){
-            throw new ArcaneError(ERROR_CODES.targetUnavailable,`llama.cpp ${release.tag_name} has no matching CUDA runtime archive named ${companionName}.`);
+    if(runtime.id==='llama.cpp'&&backend==='cuda'){
+        const pair=selectLlamaCudaAssets(release);
+        if(!pair){
+            throw new ArcaneError(ERROR_CODES.targetUnavailable,`llama.cpp ${release.tag_name} has no published ${platform}/${architecture} CUDA runtime archive pair${names.length?` (such as ${names.join(' or ')})`:''}.`);
         }
-        companion={url:companionAsset.browser_download_url,name:companionAsset.name};
+        asset=pair.asset;
+        companion={url:pair.companionAsset.browser_download_url,name:pair.companionAsset.name};
+    }else{
+        asset=release.assets?.find(function isSelectedAsset(candidate){return names.includes(candidate.name);});
+        if(!asset){
+            throw new ArcaneError(ERROR_CODES.targetUnavailable,`${runtime.id} ${release.tag_name} has no published ${platform}/${architecture} runtime archive${names.length?` named ${names.join(' or ')}`:''}.`);
+        }
     }
     return {
         version:release.tag_name,url:asset.browser_download_url,name:asset.name,

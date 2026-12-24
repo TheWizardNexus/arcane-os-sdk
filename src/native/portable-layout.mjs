@@ -150,8 +150,11 @@ export async function copyCoreRuntime(root, files, signal, {
     return metadata;
 }
 
-export function coreEntrySource(application, version, services, {localAI, runtimes = [], packagedWeb = false} = {}) {
+export function coreEntrySource(application, version, services, {localAI, runtimes = [], packagedWeb = false, appDirectory = ''} = {}) {
     const launchDefaults = application.native?.launchContext;
+    const appRootRelative = appDirectory
+        ? '../app/' + appDirectory.split('/').filter(Boolean).map(segment => encodeURIComponent(segment).replaceAll("'", '%27')).join('/') + '/'
+        : '../app/';
     const imageSelected = localAI?.runtimes?.some(function selectedImage(requirement) {
         return (typeof requirement === 'string' ? requirement : requirement.id) === 'stable-diffusion.cpp';
     }) ?? false;
@@ -169,7 +172,8 @@ export function coreEntrySource(application, version, services, {localAI, runtim
         return (typeof requirement === 'string' ? requirement : requirement.id) === 'onnx';
     }) ?? false;
     const imports = services.map(function serviceImport(service, index) {
-        const specifier = '../app/' + service.module.split('/').map(encodeURIComponent).join('/');
+        const modulePath = service.resolvedModule ?? service.module;
+        const specifier = '../app/' + modulePath.split('/').map(encodeURIComponent).join('/');
         return {binding: `{default: createService${index}}`, specifier};
     });
     // JSON parsing retains authored field names that have object-literal syntax.
@@ -234,7 +238,7 @@ export function coreEntrySource(application, version, services, {localAI, runtim
         'if (appEntryFlag !== -1) {',
         '    const appEntry = process.argv[appEntryFlag + 1];',
         "    if (appEntry === undefined || appEntry === '') throw new TypeError('--arcane-app-entry requires an app-relative module path.');",
-        "    const appRoot = fileURLToPath(new URL('../app/', import.meta.url));",
+        `    const appRoot = fileURLToPath(new URL('${appRootRelative}', import.meta.url));`,
         '    await import(pathToFileURL(path.resolve(appRoot, appEntry)).href);',
         '} else {',
         ...[
@@ -248,7 +252,7 @@ export function coreEntrySource(application, version, services, {localAI, runtim
         '// Factories share launch context as their second argument; authored options stay first.',
         '// Explicit launch fields override artifact-relative defaults unchanged.',
         'const context = {',
-        "    appRoot: fileURLToPath(new URL('../app/', import.meta.url)),",
+        `    appRoot: fileURLToPath(new URL('${appRootRelative}', import.meta.url)),`,
         ...(localAI === undefined ? [] : [
             `    runtimes: JSON.parse(${JSON.stringify(JSON.stringify(runtimes))}).map(function runtimeLocation(runtime) {`,
             '        const resolved = {...runtime};',

@@ -3,6 +3,7 @@ import path from 'node:path';
 import {access,lstat,readdir,realpath} from 'node:fs/promises';
 import {loadRuntimeRelease} from './runtime.mjs';
 import {loadSdkBrowserRuntimeRelease} from './sdk-browser-runtime.mjs';
+import {installedRuntimeFiles,readInstalledSdkLayout} from './sdk-runtime-layout.mjs';
 import {validateWorkspace} from './workspace.mjs';
 import {runProcess} from './process.mjs';
 import {ARCANE_PROTOCOL,SDK_VERSION} from './constants.mjs';
@@ -231,6 +232,53 @@ export async function runDoctor({
                 'The physical workspace runtime was not checked because workspace validation failed.',
                 {required:false,details:{workspaceRoot:resolvedWorkspace}}
             ));
+        }else if(result.workspaceMode==='external'&&result.config.browserRuntimeLayout==='installed-v1'){
+            try{
+                const {runtimeRoot,browserRuntimeRoot}=result.sdkInstallation;
+                const installed=await readInstalledSdkLayout(result.workspaceRoot,result.config);
+                if(!installed){
+                    throw new Error('Installed SDK runtime layout could not be resolved.');
+                }
+                const [,,installedRuntime]=await Promise.all([
+                    loadRuntimeRelease({runtimeRoot,signal}),
+                    loadSdkBrowserRuntimeRelease({browserRuntimeRoot,signal}),
+                    installedRuntimeFiles(result.workspaceRoot,installed,signal),
+                    listPhysicalFiles(
+                        path.join(runtimeRoot,'strong-type'),
+                        'Installed strong-type runtime'
+                    )
+                ]);
+                const legalFiles=[];
+                for(const legalName of installed.routes[3].include){
+                    throwIfAborted(signal);
+                    const legalPath=path.join(
+                        result.workspaceRoot,
+                        ...installed.routes[3].source.split('/'),
+                        legalName
+                    );
+                    const info=await lstat(legalPath);
+                    if(info.isSymbolicLink()||!info.isFile()){
+                        throw new Error(`Installed SDK legal file is invalid: ${legalName}.`);
+                    }
+                    legalFiles.push(`${installed.routes[3].source}/${legalName}`);
+                }
+                checks.push(check(
+                    'workspace-runtime',
+                    'pass',
+                    'The installed SDK browser runtime layout is present.',
+                    {details:{
+                        layout:'installed-v1',
+                        packageSource:result.sdkInstallation.packageSource,
+                        files:[...installedRuntime.files,...legalFiles].sort(compareText)
+                    }}
+                ));
+            }catch(error){
+                checks.push(check(
+                    'workspace-runtime',
+                    'fail',
+                    `The installed SDK runtime could not be read: ${error.message}`
+                ));
+            }
         }else if(result.workspaceMode==='external'){
             try{
                 const {runtimeRoot,browserRuntimeRoot}=result.sdkInstallation;
