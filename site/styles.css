@@ -2223,10 +2223,35 @@ tbody tr:last-child td {
     padding-inline: 15px;
   }
 
+  .site-header[data-nav-ready="true"] .nav-toggle {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 13px 10px;
+    cursor: pointer;
+  }
+
+  .site-header[data-nav-ready="true"] .nav-toggle-line {
+    margin: 0;
+  }
+
   .primary-navigation {
     flex-wrap: wrap;
     gap: 8px 20px;
     width: 100%;
+  }
+
+  .site-header[data-nav-ready="true"] .primary-navigation:not(.is-open) {
+    display: none;
+  }
+
+  .site-header[data-nav-ready="true"] .primary-navigation.is-open {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
   }
 
   .primary-navigation a {

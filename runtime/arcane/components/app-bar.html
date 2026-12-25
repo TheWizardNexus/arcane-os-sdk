@@ -48,6 +48,24 @@
         color:var(--app-bar-active-text);
         background:var(--app-bar-accent);
         font:800 1.15rem/1 system-ui,sans-serif;
+        overflow:hidden;
+    }
+
+    .brand-mark:has(#defaultBrandMark[data-mode="sigil"]){
+        background:transparent;
+        border-color:color-mix(in srgb,var(--app-bar-accent) 45%,transparent);
+    }
+
+    #defaultBrandMark[data-mode="sigil"]{
+        display:block;
+        width:100%;
+        height:100%;
+    }
+
+    #defaultBrandMark[data-mode="sigil"] svg{
+        display:block;
+        width:100%;
+        height:100%;
     }
 
     .product-name{
@@ -162,6 +180,44 @@
         gap:.4rem;
     }
 
+    .nav-toggle{
+        display:none;
+        align-items:center;
+        justify-content:center;
+        gap:.4rem;
+        min-width:2.6rem;
+        min-height:2.6rem;
+        padding:.45rem .65rem;
+        border:1px solid var(--app-bar-border);
+        border-radius:.55rem;
+        background:color-mix(in srgb,var(--app-bar-surface) 82%,var(--app-bar-accent) 18%);
+        color:inherit;
+        font:700 .78rem/1 system-ui,sans-serif;
+        cursor:pointer;
+    }
+
+    .nav-toggle[hidden]{
+        display:none;
+    }
+
+    .nav-toggle:focus-visible{
+        outline:.18rem solid var(--focus-color,var(--app-bar-accent));
+        outline-offset:.14rem;
+    }
+
+    .nav-toggle-bars{
+        display:grid;
+        gap:.22rem;
+        width:1.05rem;
+    }
+
+    .nav-toggle-bars span{
+        display:block;
+        height:2px;
+        border-radius:99px;
+        background:currentColor;
+    }
+
     @media(max-width:48rem){
         nav{
             flex-wrap:wrap;
@@ -173,10 +229,24 @@
             flex:1 1 auto;
         }
 
+        :host([data-nav-ready="true"]) .nav-toggle:not([hidden]){
+            display:inline-flex;
+        }
+
+        :host([data-nav-ready="true"]) .routes:not(.is-open){
+            display:none;
+        }
+
         .routes{
             order:3;
             flex-basis:100%;
             overflow-x:visible;
+        }
+
+        :host([data-nav-ready="true"]) .routes.is-open{
+            display:block;
+            padding-top:.45rem;
+            border-top:1px solid var(--app-bar-border);
         }
 
         #navigationSlot,
@@ -198,11 +268,11 @@
 
 <nav aria-label="Primary navigation" part="nav">
     <a class="brand" id="brandLink" href="./" part="brand">
-        <span class="brand-mark" part="brand-mark"><slot name="brand-mark"><span id="defaultBrandMark">A</span></slot></span>
+        <span class="brand-mark" part="brand-mark"><slot name="brand-mark"><span id="defaultBrandMark" data-mode="sigil"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="arcaneAppBarSigilGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#e6efff"/><stop offset="45%" stop-color="#9eb8ff"/><stop offset="75%" stop-color="#a684ff"/><stop offset="100%" stop-color="#e8b96d"/></linearGradient><radialGradient id="arcaneAppBarSigilBg"><stop stop-color="#10172b"/><stop offset="1" stop-color="#03050a"/></radialGradient></defs><rect width="200" height="200" rx="42" fill="url(#arcaneAppBarSigilBg)"/><circle cx="100" cy="100" r="72" fill="none" stroke="url(#arcaneAppBarSigilGrad)" stroke-width="2.4" opacity=".9"/><circle cx="100" cy="100" r="50" fill="none" stroke="#8ea6ff" stroke-width="1" opacity=".25"/><path d="M100 24 L45 148 M100 24 L155 148 M45 148 Q100 176 155 148" fill="none" stroke="url(#arcaneAppBarSigilGrad)" stroke-width="3.4" stroke-linecap="round"/><line x1="100" y1="24" x2="100" y2="176" stroke="#dfe8ff" stroke-width="2.5" opacity=".9"/><circle cx="100" cy="120" r="20" fill="none" stroke="#dce5ff" stroke-width="2.4"/><circle cx="100" cy="120" r="5" fill="none" stroke="#a890ff" stroke-width="2.3"/><circle cx="100" cy="24" r="4" fill="#eef4ff"/></svg></span></slot></span>
         <span class="product-name" part="product-name"><slot name="product-name"><span id="defaultProductName">Application</span></slot></span>
     </a>
 
-    <div class="routes" part="routes">
+    <div class="routes" id="routesRegion" part="routes">
         <slot name="navigation" id="navigationSlot"><div id="generatedNavigation" part="navigation"></div></slot>
     </div>
 
@@ -215,6 +285,10 @@
                 </span>
             </slot>
         </div>
+        <button class="nav-toggle" id="navToggle" part="nav-toggle" type="button" aria-expanded="false" aria-controls="routesRegion" aria-label="Toggle navigation" hidden>
+            <span class="nav-toggle-bars" aria-hidden="true"><span></span><span></span><span></span></span>
+            <span>Menu</span>
+        </button>
         <div class="trailing" part="trailing"><slot name="trailing"></slot></div>
     </div>
 </nav>
@@ -232,13 +306,78 @@
     const lifecycleController=new AbortController();
     const nav=root.querySelector('nav');
     const brandLink=root.querySelector('#brandLink');
+    const routesRegion=root.querySelector('#routesRegion');
+    const navToggle=root.querySelector('#navToggle');
     const navigationSlot=root.querySelector('#navigationSlot');
     const generatedNavigation=root.querySelector('#generatedNavigation');
     const statusText=root.querySelector('#statusText');
     const statusTones=new Set(['default','success','warning','error','muted']);
+    const SVG_NS='http://www.w3.org/2000/svg';
 
     let navigation=[];
     let destroyed=false;
+
+    function createDefaultSigilSVG(){
+        const svg=document.createElementNS(SVG_NS,'svg');
+        svg.setAttribute('viewBox','0 0 200 200');
+        svg.setAttribute('aria-hidden','true');
+
+        const defs=document.createElementNS(SVG_NS,'defs');
+        const grad=document.createElementNS(SVG_NS,'linearGradient');
+        grad.setAttribute('id','arcaneAppBarSigilGrad');
+        grad.setAttribute('x1','0');
+        grad.setAttribute('y1','0');
+        grad.setAttribute('x2','1');
+        grad.setAttribute('y2','1');
+        for(const [offset,color] of [['0%','#e6efff'],['45%','#9eb8ff'],['75%','#a684ff'],['100%','#e8b96d']]){
+            const stop=document.createElementNS(SVG_NS,'stop');
+            stop.setAttribute('offset',offset);
+            stop.setAttribute('stop-color',color);
+            grad.append(stop);
+        }
+        const bg=document.createElementNS(SVG_NS,'radialGradient');
+        bg.setAttribute('id','arcaneAppBarSigilBg');
+        for(const [offset,color] of [['0%','#10172b'],['100%','#03050a']]){
+            const stop=document.createElementNS(SVG_NS,'stop');
+            stop.setAttribute('offset',offset);
+            stop.setAttribute('stop-color',color);
+            bg.append(stop);
+        }
+        defs.append(grad,bg);
+        svg.append(defs);
+
+        const add=(tag,attrs)=>{
+            const el=document.createElementNS(SVG_NS,tag);
+            for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+            svg.append(el);
+        };
+        add('rect',{width:'200',height:'200',rx:'42',fill:'url(#arcaneAppBarSigilBg)'});
+        add('circle',{cx:'100',cy:'100',r:'72',fill:'none',stroke:'url(#arcaneAppBarSigilGrad)','stroke-width':'2.4',opacity:'.9'});
+        add('circle',{cx:'100',cy:'100',r:'50',fill:'none',stroke:'#8ea6ff','stroke-width':'1',opacity:'.25'});
+        add('path',{d:'M100 24 L45 148 M100 24 L155 148 M45 148 Q100 176 155 148',fill:'none',stroke:'url(#arcaneAppBarSigilGrad)','stroke-width':'3.4','stroke-linecap':'round'});
+        add('line',{x1:'100',y1:'24',x2:'100',y2:'176',stroke:'#dfe8ff','stroke-width':'2.5',opacity:'.9'});
+        add('circle',{cx:'100',cy:'120',r:'20',fill:'none',stroke:'#dce5ff','stroke-width':'2.4'});
+        add('circle',{cx:'100',cy:'120',r:'5',fill:'none',stroke:'#a890ff','stroke-width':'2.3'});
+        add('circle',{cx:'100',cy:'24',r:'4',fill:'#eef4ff'});
+        return svg;
+    }
+
+    function setNavOpen(open){
+        const next=Boolean(open);
+        routesRegion.classList.toggle('is-open',next);
+        navToggle.setAttribute('aria-expanded',String(next));
+    }
+
+    function syncNavToggle(){
+        const hasLinks=navigationLinks().length>0;
+        navToggle.hidden=!hasLinks;
+        if(hasLinks){
+            host.setAttribute('data-nav-ready','true');
+        }else{
+            host.removeAttribute('data-nav-ready');
+            setNavOpen(false);
+        }
+    }
 
     host.setNavigation=setNavigation;
     host.setActiveRoute=setActiveRoute;
@@ -267,7 +406,25 @@
         }
     );
 
-    navigationSlot.addEventListener('slotchange',updateCurrent,{signal:lifecycleController.signal});
+    navigationSlot.addEventListener('slotchange',()=>{updateCurrent();syncNavToggle();},{signal:lifecycleController.signal});
+    navToggle.addEventListener('click',()=>{
+        setNavOpen(!routesRegion.classList.contains('is-open'));
+    },{signal:lifecycleController.signal});
+    routesRegion.addEventListener('click',event=>{
+        if(event.target?.closest?.('a')){
+            setNavOpen(false);
+        }
+    },{signal:lifecycleController.signal});
+    root.addEventListener('keydown',event=>{
+        if(event.key==='Escape'&&routesRegion.classList.contains('is-open')){
+            setNavOpen(false);
+            navToggle.focus();
+        }
+    },{signal:lifecycleController.signal});
+    const wideMedia=globalThis.matchMedia?.('(min-width: 48.01rem)');
+    wideMedia?.addEventListener?.('change',event=>{
+        if(event.matches)setNavOpen(false);
+    },{signal:lifecycleController.signal});
     window.addEventListener('hashchange',onLocationChange,{signal:lifecycleController.signal});
     window.addEventListener('popstate',onLocationChange,{signal:lifecycleController.signal});
 
@@ -299,7 +456,15 @@
     );
 
     function syncBrand(){
-        root.querySelector('#defaultBrandMark').textContent=host.dataset.brandMark||'A';
+        const defaultBrandMark=root.querySelector('#defaultBrandMark');
+        const brandMark=host.dataset.brandMark;
+        if(brandMark){
+            defaultBrandMark.textContent=brandMark;
+            defaultBrandMark.dataset.mode='text';
+        }else{
+            defaultBrandMark.replaceChildren(createDefaultSigilSVG());
+            defaultBrandMark.dataset.mode='sigil';
+        }
         root.querySelector('#defaultProductName').textContent=host.dataset.productName||'Application';
         brandLink.href=host.dataset.brandHref||'./';
         nav.setAttribute('aria-label',host.dataset.label||'Primary navigation');
@@ -338,6 +503,7 @@
             )
         );
         updateCurrent();
+        syncNavToggle();
         return navigation.slice();
     }
 
@@ -475,6 +641,7 @@
     syncStatus();
     readNavigationAttribute();
     updateCurrent();
+    syncNavToggle();
 
     host.ready=true;
     const readyPublication=events.dispatch('app-bar-ready',{appBar:host},{publicDetail:{ready:true}});

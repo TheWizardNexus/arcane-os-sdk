@@ -55,6 +55,7 @@ function setupNavigation() {
   const navigation = document.querySelector("[data-navigation]");
   if (!header || !toggle || !navigation) return;
 
+  header.setAttribute("data-nav-ready", "true");
   const label = toggle.querySelector(".visually-hidden");
   const close = () => {
     toggle.setAttribute("aria-expanded", "false");
