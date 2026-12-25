@@ -15,6 +15,8 @@
 <p align="center">
   <a href="https://thewizardnexus.github.io/arcane-os-sdk/"><strong>Visit the Arcane OS SDK site</strong></a>
   &nbsp;·&nbsp;
+  <a href="https://thewizardnexus.com/technology.html"><strong>The Wizard Nexus Technology</strong></a>
+  &nbsp;·&nbsp;
   <a href="https://github.com/TheWizardNexus/arcane-os-sdk"><strong>Open the GitHub repository</strong></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/TheWizardNexus/arcane-os-sdk/releases"><strong>GitHub Releases</strong></a>
@@ -873,6 +875,18 @@ Windows release artifacts are published through
 [GitHub Releases](https://github.com/TheWizardNexus/arcane-os-sdk/releases),
 while local development targets configured with `--signing unsigned-local-test`
 remain unsigned local test outputs.
+
+## The Wizard Nexus ecosystem
+
+`arcane-os` is built and maintained by **[The Wizard Nexus](https://thewizardnexus.com/)** (*Where WiZdom Meets Innovation*). Explore the connected platform, local-first data layer, and shipped applications:
+
+- **Platform & Tools Catalog:** [thewizardnexus.com/technology.html](https://thewizardnexus.com/technology.html)
+- **ARCANE OS:** [thewizardnexus.github.io/ARCANE-OS/](https://thewizardnexus.github.io/ARCANE-OS/) — AI-native operating environment for governed capabilities and accountable human-AI collaboration
+- **DBOPFS & DBOPFS Studio:** [DBOPFS](https://thewizardnexus.github.io/DBOPFS/) · [DBOPFS Studio](https://thewizardnexus.github.io/DBOPFS-Studio/) — browser-native OPFS database and Chromium workspace
+- **Redress:** [redress.thewizardnexus.com](https://redress.thewizardnexus.com/) — local-first legal practice and source-grounded evidence workbench
+- **Sentinel:** [sentinel.thewizardnexus.com](https://sentinel.thewizardnexus.com/) — investigative intelligence and legal evidence preparation
+- **PreCrisis:** [precrisis.ai](https://precrisis.ai/) — local-first crisis support and safety planning
+- **Roshi's Local MCP Suite:** [thewizardnexus.com/technology.html](https://thewizardnexus.com/technology.html) — 31+ local-first Model Context Protocol servers (`AGPL-3.0-only` non-commercial; separate commercial licensing and support available)
 
 ## Licensing
 
