@@ -881,8 +881,8 @@ remain unsigned local test outputs.
 `arcane-os` is built and maintained by **[The Wizard Nexus](https://thewizardnexus.com/)** (*Where WiZdom Meets Innovation*). Explore the connected platform, local-first data layer, and shipped applications:
 
 - **Platform & Tools Catalog:** [thewizardnexus.com/technology.html](https://thewizardnexus.com/technology.html)
-- **ARCANE OS:** [thewizardnexus.github.io/ARCANE-OS/](https://thewizardnexus.github.io/ARCANE-OS/) — AI-native operating environment for governed capabilities and accountable human-AI collaboration
-- **DBOPFS & DBOPFS Studio:** [DBOPFS](https://thewizardnexus.github.io/DBOPFS/) · [DBOPFS Studio](https://thewizardnexus.github.io/DBOPFS-Studio/) — browser-native OPFS database and Chromium workspace
+- **ARCANE OS:** [arcane-os.thewizardnexus.com/](https://arcane-os.thewizardnexus.com/) — AI-native operating environment for governed capabilities and accountable human-AI collaboration
+- **DBOPFS & DBOPFS Studio:** [DBOPFS](https://dbopfs.thewizardnexus.com/) · [DBOPFS Studio](https://dbopfs-studio.thewizardnexus.com/) — browser-native OPFS database and Chromium workspace
 - **Redress:** [redress.thewizardnexus.com](https://redress.thewizardnexus.com/) — local-first legal practice and source-grounded evidence workbench
 - **Sentinel:** [sentinel.thewizardnexus.com](https://sentinel.thewizardnexus.com/) — investigative intelligence and legal evidence preparation
 - **PreCrisis:** [precrisis.ai](https://precrisis.ai/) — local-first crisis support and safety planning
