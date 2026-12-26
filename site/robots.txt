@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://thewizardnexus.github.io/arcane-os-sdk/sitemap.xml
+Sitemap: https://arcane-os-sdk.thewizardnexus.com/sitemap.xml

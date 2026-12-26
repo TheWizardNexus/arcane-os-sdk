@@ -1,4 +1,4 @@
-[![Arcane OS SDK — external application SDK and command-line toolchain](https://raw.githubusercontent.com/TheWizardNexus/arcane-os-sdk/main/site/assets/arcane-os-sdk-readme-header.png)](https://thewizardnexus.github.io/arcane-os-sdk/)
+[![Arcane OS SDK — external application SDK and command-line toolchain](https://raw.githubusercontent.com/TheWizardNexus/arcane-os-sdk/main/site/assets/arcane-os-sdk-readme-header.png)](https://arcane-os-sdk.thewizardnexus.com/)
 
 # Arcane OS SDK
 
@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://thewizardnexus.github.io/arcane-os-sdk/"><strong>Visit the Arcane OS SDK site</strong></a>
+  <a href="https://arcane-os-sdk.thewizardnexus.com/"><strong>Visit the Arcane OS SDK site</strong></a>
   &nbsp;·&nbsp;
   <a href="https://thewizardnexus.com/technology.html"><strong>The Wizard Nexus Technology</strong></a>
   &nbsp;·&nbsp;

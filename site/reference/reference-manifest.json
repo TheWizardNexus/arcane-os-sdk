@@ -1,7 +1,7 @@
 {
   "schema": "arcane-reference-site/1",
   "generatedBy": "tools/build-reference-site.mjs",
-  "canonicalRoot": "https://thewizardnexus.github.io/arcane-os-sdk/",
+  "canonicalRoot": "https://arcane-os-sdk.thewizardnexus.com/",
   "versions": {
     "sdk": "1.1.2",
     "runtime": "0.8.12",

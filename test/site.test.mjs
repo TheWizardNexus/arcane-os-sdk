@@ -22,7 +22,7 @@ import {repositoryRoot} from './helpers.mjs';
 
 const siteRoot=path.join(repositoryRoot,'site');
 const exampleRoot=path.join(repositoryRoot,'examples','hello-world');
-const canonicalRoot='https://thewizardnexus.github.io/arcane-os-sdk/';
+const canonicalRoot='https://arcane-os-sdk.thewizardnexus.com/';
 const expectedCapabilityStrings=[
     'ai.inference',
     'ai.models.manage',
@@ -518,11 +518,11 @@ test('the complete API reference is a first-party generated Pages corpus',async 
             assert.match(html,/<a[^>]*>API<\/a>/u,page.output);
         }
         assert.equal(
-            (sitemap.match(/<loc>https:\/\/thewizardnexus[.]github[.]io\/arcane-os-sdk\/reference\/ai\/browser-wasm\/<\/loc>/gu)??[]).length,
+            (sitemap.match(/<loc>https:\/\/arcane-os-sdk[.]thewizardnexus[.]com\/reference\/ai\/browser-wasm\/<\/loc>/gu)??[]).length,
             1
         );
         assert.equal(
-            (sitemap.match(/<loc>https:\/\/thewizardnexus[.]github[.]io\/arcane-os-sdk\/reference\/ai\/browser-speech\/<\/loc>/gu)??[]).length,
+            (sitemap.match(/<loc>https:\/\/arcane-os-sdk[.]thewizardnexus[.]com\/reference\/ai\/browser-speech\/<\/loc>/gu)??[]).length,
             1
         );
         assert.match(referenceCss,/@media \(max-width: 1280px\)[\s\S]*[.]reference-toc[\s\S]*display: none/u);
@@ -1284,7 +1284,7 @@ test('Pages workflow deploys one authenticated main static artifact',async t=>{
     await t.test('publishes every canonical route outside the npm package',async()=>{
         assert.equal(packageDocument.homepage,canonicalRoot);
         assert.equal(packageDocument.files.some(entry=>entry.startsWith('site')),false);
-        assert.match(robots,/Sitemap: https:\/\/thewizardnexus[.]github[.]io\/arcane-os-sdk\/sitemap[.]xml/u);
+        assert.match(robots,/Sitemap: https:\/\/arcane-os-sdk[.]thewizardnexus[.]com\/sitemap[.]xml/u);
         const locations=[...sitemap.matchAll(/<loc>([^<]+)<\/loc>/gu)].map(match=>match[1]).sort();
         assert.equal(locations.length,175);
         assert.equal(new Set(locations).size,175);
@@ -1304,8 +1304,8 @@ test('Pages workflow deploys one authenticated main static artifact',async t=>{
         assert.deepEqual(locations,expected);
     });
     await t.test('README points to the canonical site and repository',()=>{
-        assert.match(readme,/https:\/\/thewizardnexus[.]github[.]io\/arcane-os-sdk\//u);
-        assert.doesNotMatch(readme,/https:\/\/thewizardnexus[.]github[.]io\/arcane-os-sdk\/dev\//u);
+        assert.match(readme,/https:\/\/arcane-os-sdk[.]thewizardnexus[.]com\//u);
+        assert.doesNotMatch(readme,/https:\/\/arcane-os-sdk[.]thewizardnexus[.]com\/dev\//u);
         assert.match(readme,/main\/site\/assets\/arcane-os-sdk-readme-header[.]png/u);
         assert.match(readme,/https:\/\/github[.]com\/TheWizardNexus\/arcane-os-sdk/u);
     });

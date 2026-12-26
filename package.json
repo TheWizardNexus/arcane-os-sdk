@@ -164,7 +164,7 @@
     "type": "git",
     "url": "git+https://github.com/TheWizardNexus/arcane-os-sdk.git"
   },
-  "homepage": "https://thewizardnexus.github.io/arcane-os-sdk/",
+  "homepage": "https://arcane-os-sdk.thewizardnexus.com/",
   "bugs": {
     "url": "https://github.com/TheWizardNexus/arcane-os-sdk/issues"
   },
