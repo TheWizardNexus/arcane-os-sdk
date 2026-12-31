@@ -31,6 +31,10 @@ const runtimePackageImports=new Map([
         path.join(repositoryRoot,'browser-runtime','ai','tool-text-stream.mjs')
     ],
     [
+        'arcane-os/ai/token-accounting',
+        path.join(repositoryRoot,'browser-runtime','ai','token-accounting.mjs')
+    ],
+    [
         'arcane-os/ai/twin-cloud',
         path.join(repositoryRoot,'browser-runtime','ai','twin-cloud.mjs')
     ],

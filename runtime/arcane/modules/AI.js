@@ -33,6 +33,10 @@ import {
 import {MarkdownSpeech,stripSpeechFormatting} from 'arcane-os/speech-text';
 import {prepareSpeech, readPreparedSpeech} from './PreparedSpeech.js';
 import {createToolTextObserver} from 'arcane-os/ai/tool-text-stream';
+import {
+    countTextTokens as countSdkTextTokens,
+    validateMaxInputTokens
+} from 'arcane-os/ai/token-accounting';
 import createNativeSpeechCapture from './NativeSpeechCapture.js';
 import prepareNativeSpeechPlayback from './NativeSpeechPlayback.js';
 
@@ -2186,6 +2190,14 @@ class AI {
                     );
                 }
                 busy=true;
+                const requestedMaxInputTokens=validateMaxInputTokens(context.payload?.maxInputTokens);
+                if(requestedMaxInputTokens!==null){
+                    busy=false;
+                    throw aiProviderError(
+                        `Exact pre-request assembled-input token accounting is unavailable for built-in provider "${providerId}" (maxInputTokens=${requestedMaxInputTokens}). No character-length estimate or text-only count was substituted for provider framing, tools, schemas, or template overhead.`,
+                        'ARCANE_AI_TOKEN_COUNT_UNSUPPORTED'
+                    );
+                }
                 const watch=nativeWatch;
                 if(context.operation==='chat'){
                     return (async function requestLoadedBuiltInLLM(){
@@ -5969,6 +5981,7 @@ class AI {
         id=Date.now(),
         seeThinking=false,
         signal=null,
+        maxInputTokens,
         maxOutputTokens,
         maxTokens,
         temperature,
@@ -6012,6 +6025,7 @@ class AI {
         };
         const effectiveRefreshApiKey=refreshApiKey??this.#refreshApiKey;
         const effectiveRetry=retry!==undefined?retry:this.#retryPolicy;
+        const validatedMaxInputTokens=validateMaxInputTokens(maxInputTokens);
         const normalizedReasoningEffort=normalizeAIReasoningEffort(
             reasoningEffort===undefined?this.reasoningEffort:reasoningEffort
         );
@@ -6044,6 +6058,9 @@ class AI {
                 ...(continuationPrompt!==undefined?{continuationPrompt}:{}),
                 id,
                 seeThinking,
+                ...(validatedMaxInputTokens!==null
+                    ?{maxInputTokens:validatedMaxInputTokens}
+                    :{}),
                 ...(maxOutputTokens!==undefined
                     ?{maxTokens:maxOutputTokens}
                     :maxTokens!==undefined?{maxTokens}:{}),
@@ -6161,6 +6178,12 @@ class AI {
         }
 
         try{
+            if(validatedMaxInputTokens!==null){
+                throw aiProviderError(
+                    `Exact pre-request assembled-input token accounting is unavailable for built-in provider "${this.llmService}" (maxInputTokens=${validatedMaxInputTokens}). No character-length estimate or text-only count was substituted for provider framing, tools, schemas, or template overhead.`,
+                    'ARCANE_AI_TOKEN_COUNT_UNSUPPORTED'
+                );
+            }
             const completion=await this.#streamBuiltInMessage(
                 messages,
                 onChunk,
@@ -7092,6 +7115,7 @@ class AI {
         onRequest=function ignoreFetchRequest(){},
         onResponse=function ignoreFetchResponse(){},
         onRetry = null,
+        maxInputTokens,
         maxOutputTokens,
         maxTokens,
         temperature,
@@ -7126,6 +7150,7 @@ class AI {
         };
         const effectiveRefreshApiKey=refreshApiKey??this.#refreshApiKey;
         const effectiveRetry=retry!==undefined?retry:this.#retryPolicy;
+        const validatedMaxInputTokens=validateMaxInputTokens(maxInputTokens);
         const normalizedReasoningEffort=normalizeAIReasoningEffort(
             reasoningEffort===undefined?this.reasoningEffort:reasoningEffort
         );
@@ -7164,6 +7189,9 @@ class AI {
                 ...(trailingAssistantTurn!==undefined?{trailingAssistantTurn}:{}),
                 ...(continuationPrompt!==undefined?{continuationPrompt}:{}),
                 id,
+                ...(validatedMaxInputTokens!==null
+                    ?{maxInputTokens:validatedMaxInputTokens}
+                    :{}),
                 ...(maxOutputTokens!==undefined
                     ?{maxTokens:maxOutputTokens}
                     :maxTokens!==undefined?{maxTokens}:{}),
@@ -7212,6 +7240,13 @@ class AI {
             return response;
         }
 
+        if(validatedMaxInputTokens!==null){
+            throw aiProviderError(
+                `Exact pre-request assembled-input token accounting is unavailable for built-in provider "${this.llmService}" (maxInputTokens=${validatedMaxInputTokens}). No character-length estimate or text-only count was substituted for provider framing, tools, schemas, or template overhead.`,
+                'ARCANE_AI_TOKEN_COUNT_UNSUPPORTED'
+            );
+        }
+
         return this.#fetchBuiltIn(
             messages,
             onResponse,
@@ -7234,6 +7269,15 @@ class AI {
                 retry:effectiveRetry
             }
         );
+    }
+
+    countTextTokens({text,model=this.model,signal=null,...options}={}){
+        return countSdkTextTokens({
+            ...options,
+            text,
+            model,
+            signal
+        });
     }
 
     async fetch(

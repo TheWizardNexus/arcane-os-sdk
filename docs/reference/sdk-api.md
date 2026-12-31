@@ -13482,6 +13482,120 @@ const service = createRoshiActionsService();
 console.log(service.name);
 ```
 
+## TOKEN_ACCOUNTING_ERROR_CODES
+
+### Overview
+
+Named error codes for exact token accounting (`ARCANE_AI_MAX_INPUT_TOKENS_INVALID`, `ARCANE_AI_TOKEN_COUNT_UNSUPPORTED`, `ARCANE_AI_TOKEN_COUNT_UNAVAILABLE`, `ARCANE_AI_INPUT_TOKEN_LIMIT_EXCEEDED`, and `ARCANE_AI_REQUEST_ABORTED`).
+
+### Availability and normalization
+
+**Browser and Node ESM.** Exported from `arcane-os/ai/token-accounting`.
+
+### Example
+
+```javascript
+import {TOKEN_ACCOUNTING_ERROR_CODES} from 'arcane-os/ai/token-accounting';
+
+console.log(TOKEN_ACCOUNTING_ERROR_CODES.inputTokenLimitExceeded);
+```
+
+## resolveTokenEncoding()
+
+### Overview
+
+Maps recognized GPT-OSS (`o200k_harmony`) and OpenAI model identifiers and `openai-`/`openai/` aliases to their exact `gpt-tokenizer` encoding name.
+
+### Availability and normalization
+
+**Browser and Node ESM.** Returns `null` for unrecognized or non-OpenAI models so callers never guess an encoding.
+
+### Example
+
+```javascript
+import {resolveTokenEncoding} from 'arcane-os/ai/token-accounting';
+
+console.log(resolveTokenEncoding('openai-gpt-oss-120b'));
+```
+
+## validateMaxInputTokens()
+
+### Overview
+
+Validates an optional input-only maximum (`maxInputTokens`) as a positive safe integer without conflating it with `maxTokens` or `maxOutputTokens`.
+
+### Availability and normalization
+
+**Browser and Node ESM.** Returns `null` when omitted or `null`, returns the exact integer when valid, or throws `TypeError` with `ARCANE_AI_MAX_INPUT_TOKENS_INVALID`.
+
+### Example
+
+```javascript
+import {validateMaxInputTokens} from 'arcane-os/ai/token-accounting';
+
+console.log(validateMaxInputTokens(131072));
+```
+
+## countTextTokens()
+
+### Overview
+
+Counts exact tokens for complete, unchanged text using an explicit callback, a `llama.cpp`/Roshi `/tokenize` endpoint, or dynamically imported `gpt-tokenizer` encodings.
+
+### Availability and normalization
+
+**Browser and Node ESM.** Reports `scope: 'text'` and `providerFramingIncluded: false`. Defaults `disallowedSpecial` to an empty `Set`, clears/disables merge caching so zero content is retained, supports `AbortSignal`, and fails honestly with `ARCANE_AI_TOKEN_COUNT_UNSUPPORTED` or `ARCANE_AI_TOKEN_COUNT_UNAVAILABLE` rather than guessing from character length.
+
+### Example
+
+```javascript
+import {countTextTokens} from 'arcane-os/ai/token-accounting';
+
+const result = await countTextTokens({text: 'Hello, world!', model: 'openai-gpt-oss-120b'});
+console.log(result.count, result.encoding);
+```
+
+## countAssembledInputTokens()
+
+### Overview
+
+Counts exact pre-request assembled input tokens across complete messages, tools, tool choice, response format, reasoning effort, and chat template options.
+
+### Availability and normalization
+
+**Browser and Node ESM with a provider tokenizer/template endpoint or callback.** Uses `/apply-template` + `/tokenize` for `llama.cpp`/Roshi endpoints and fails honestly when unavailable rather than substituting text-only counts or character heuristics.
+
+### Example
+
+```javascript
+import {countAssembledInputTokens} from 'arcane-os/ai/token-accounting';
+
+const result = await countAssembledInputTokens({
+    model: 'qwen3-8b-q4_k_m',
+    messages: [{role: 'user', content: 'Hello'}],
+    endpoint: 'http://127.0.0.1:8080'
+});
+console.log(result.count, result.providerFramingIncluded);
+```
+
+## enforceMaxInputTokens()
+
+### Overview
+
+Enforces an optional input-only `maxInputTokens` maximum against an exact non-negative token count without truncating content or changing `maxTokens`/`maxOutputTokens`.
+
+### Availability and normalization
+
+**Browser and Node ESM.** Throws `ARCANE_AI_INPUT_TOKEN_LIMIT_EXCEEDED` with `inputTokens` and `maxInputTokens` metadata when `count > maxInputTokens`.
+
+### Example
+
+```javascript
+import {enforceMaxInputTokens} from 'arcane-os/ai/token-accounting';
+
+console.log(enforceMaxInputTokens({maxInputTokens: 131072, count: 42, model: 'qwen3-8b-q4_k_m'}));
+```
+
 ## Data export subpaths
 
 The package also exposes eight JSON Schemas (including `arcane-os/schemas/event-stack.json`) and its package manifest. These are data contracts, not callable JavaScript members. See [schema contracts](../architecture.md) and the files under `schemas/`.

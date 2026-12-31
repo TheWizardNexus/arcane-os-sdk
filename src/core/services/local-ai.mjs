@@ -3,6 +3,12 @@ import Is from 'strong-type';
 import path from 'node:path';
 import {CoreError, serializeCoreError} from '../../../browser-runtime/core/contracts.mjs';
 import {structuredOutputFormat, openAIResponseFormat} from '../../../browser-runtime/ai/twin-cloud.mjs';
+import {
+    countAssembledInputTokens,
+    countTextTokens,
+    enforceMaxInputTokens,
+    validateMaxInputTokens
+} from '../../../browser-runtime/ai/token-accounting.mjs';
 import {normalizeLocalAIConfig} from '../../local-ai/config.mjs';
 import {createLocalAIServer} from '../../local-ai/server.mjs';
 import {createONNXRuntime} from '../../local-ai/onnx.mjs';
@@ -59,6 +65,8 @@ function llamaPayload(payload, model, stream) {
     // These fields identify the SDK request and its presentation, not model input.
     delete result.id;
     delete result.seeThinking;
+    // maxInputTokens is an input-only guard, never an output cap (max_tokens).
+    delete result.maxInputTokens;
     return result;
 }
 
@@ -588,8 +596,35 @@ export function createLocalAIService(configuration, {appRoot, runtimes = [], sig
         return {...engine.state, models: [...engine.models], released: true, unloaded: true};
     }
 
+    async function tokenizeLlama({model, text, payload, addSpecial, parseSpecial} = {}, request) {
+        model = payload?.model ?? model;
+        const engine = await engineReady('llama.cpp', request.signal, {retryLoading: true});
+        await loadLlama({model}, request);
+        const signal = AbortSignal.any([request.signal, engine.signal]);
+        if (is.string(text)) {
+            return countTextTokens({
+                text,
+                model,
+                endpoint: engine.server.url,
+                addSpecial,
+                parseSpecial,
+                signal
+            });
+        }
+        const body = llamaPayload(payload ?? {}, model, false);
+        return countAssembledInputTokens({
+            ...body,
+            model,
+            endpoint: engine.server.url,
+            ...(addSpecial !== undefined ? {addSpecial} : {}),
+            ...(parseSpecial !== undefined ? {parseSpecial} : {}),
+            signal
+        });
+    }
+
     async function chatLlama({model, payload, stream = false, streamId}, request) {
         model = payload?.model ?? model;
+        const maxInputTokens = validateMaxInputTokens(payload?.maxInputTokens);
         const engine = await engineReady('llama.cpp', request.signal, {retryLoading: true});
         await loadLlama({model}, request);
         const controller = new AbortController();
@@ -604,6 +639,22 @@ export function createLocalAIService(configuration, {appRoot, runtimes = [], sig
         try {
             signal.throwIfAborted();
             const body = llamaPayload(payload, model, stream);
+            if (maxInputTokens !== null) {
+                const accounting = await countAssembledInputTokens({
+                    ...body,
+                    model,
+                    endpoint: engine.server.url,
+                    signal
+                });
+                enforceMaxInputTokens({
+                    maxInputTokens,
+                    count: accounting.count,
+                    model,
+                    source: 'llama.cpp',
+                    accounting
+                });
+                signal.throwIfAborted();
+            }
             if (!stream) {
                 const result = await requestLocalJSON({url: engine.server.url, path: '/v1/chat/completions', method: 'POST', payload: body, signal});
                 signal.throwIfAborted();
@@ -884,6 +935,7 @@ export function createLocalAIService(configuration, {appRoot, runtimes = [], sig
                 await requestLocalJSON({url: engine.server.url, path: '/models/unload', method: 'POST', payload: {model}, signal: request.signal});
                 return refreshModels(engine, request.signal);
             },
+            'llama.tokenize': tokenizeLlama,
             'llama.chat': chatLlama,
             'ollama.version': function version(parameters, request) { return ollamaRequest('version', parameters, request, 'GET'); },
             'ollama.models': function models(parameters, request) { return ollamaRequest('tags', parameters, request, 'GET'); },

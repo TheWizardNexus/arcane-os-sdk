@@ -550,6 +550,7 @@ const navigationGroups=[
         items:[
             ['Normalized AI','@reference/ai'],
             ['TWiN Cloud quick start','docs/reference/ai/twin-cloud.md'],
+            ['Exact input-token accounting','docs/reference/ai/token-accounting.md','',true],
             ['Browser-WASM AI','docs/reference/ai/browser-wasm.md'],
             ['Browser typed decisions','docs/reference/ai/browser-decisions.md'],
             ['Browser speech','docs/reference/ai/browser-speech.md'],

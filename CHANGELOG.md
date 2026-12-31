@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.1.3
+
+- **Exact input-token accounting and input-only `maxInputTokens` maximum (`arcane-os/ai/token-accounting`, `runtime/arcane/modules/AI.js`, `src/core/services/local-ai.mjs`, `browser-runtime/ai/core-local.mjs`, `browser-runtime/ai/roshi-models.mjs`)**:
+  - Add pure-JS exact text token counting (`countTextTokens({text, model, signal})`) backed by `gpt-tokenizer@4.0.0` with per-encoding dynamic imports supporting GPT-OSS 20B/120B (`o200k_harmony`, including `openai-`/`openai/` aliases), modern OpenAI models (`o200k_base`, `cl100k_base`), legacy encodings, explicit `tokenize` callbacks, and `llama.cpp`/Roshi `/tokenize` endpoints.
+  - Preserve literal special tokens as ordinary text by default, clear/disable merge caching so zero input content is retained, honor `AbortSignal`, and fail honestly with `ARCANE_AI_TOKEN_COUNT_UNSUPPORTED` / `ARCANE_AI_TOKEN_COUNT_UNAVAILABLE` rather than substituting character-length heuristics or silently truncating input.
+  - Add `countAssembledInputTokens` (using `/apply-template` + `/tokenize` when a provider endpoint supports it, preserving complete messages, tools, tool choice, template options, reasoning effort, and response format) and `enforceMaxInputTokens` / `validateMaxInputTokens`, keeping `maxInputTokens` strictly separate from `maxTokens`/`maxOutputTokens`.
+  - Add `llama.tokenize` and pre-request `maxInputTokens` enforcement to Core `local-ai` (`chatLlama`), `core-local`, and `roshi-models` (with Bearer auth forwarding on both `chat` and `stream`), and expose `ai.countTextTokens` on `AI.js` (honestly rejecting `maxInputTokens` on built-in `TWIN`/`OLLAMA` routes without silent substitution).
+  - Add reference guide `docs/reference/ai/token-accounting.md`, import-map entry, runtime inventory mapping, and tests in `test/token-accounting.test.mjs`.
+- **Standalone portable Core doctor, layout paths, and `llama.cpp` CUDA asset matching (`src/doctor.mjs`, `src/local-ai/install.mjs`, `src/native/portable-assembly.mjs`, `src/native/portable-layout.mjs`)**:
+  - Improve standalone portable Core diagnostics and layout resolution and pair matching Windows x64 `llama.cpp` CUDA archives (`13.5`, `13.4`, `12.4`, plus dynamic fallback).
+- **Microsoft Store `windows-msix` packaging provider (`src/native/windows-msix-provider.mjs`, `test/native-windows-msix-provider.test.mjs`)**:
+  - Add Microsoft Store MSIX target support (`windows-msix`) with portable cross-host tests.
+- **Shared native-OS artifact signing and `--signing development|production` (`src/cli/signing.mjs`, `docs/artifact-signing.md`, `src/native/windows-provider.mjs`, `src/native/macos-provider.mjs`)**:
+  - Add shared native-OS artifact signing/verification for Arcane OS apps and Roshi MCPs and wire `--signing development/production` into `windows-x64` and `macos` build/verify flows.
+- **Brand, SignPath Foundation, and canonical custom-domain alignment (`README.md`, `package.json`, `site/`)**:
+  - Document SignPath Foundation code signing and download links, align README with The Wizard Nexus brand and ecosystem, restore the official app-bar sigil and mobile nav toggle, and migrate canonical SDK/ecosystem URLs to `https://arcane-os-sdk.thewizardnexus.com/` and `*.thewizardnexus.com`.
+- **Windows x64 native dependency tarball verification**:
+  - Verified all five unchanged Windows x64 release tarballs from `1.1.1` (`arcane-native-windows-x64.tar.gz`, `arcane-whisper-windows-x64.tar.gz`, `arcane-kokoro-windows-x64.tar.gz`, `arcane-kokoro-source.tar.gz`, `arcane-onnx-runtime-windows-x64.tar.gz`) remain source-identical at `HEAD` and are ready to carry forward onto GitHub Release `1.1.3`.
+
 ## 1.1.2
 
 - **Continuous voice capture local-only fallback fix (`runtime/arcane/components/voice-transcription.html`, `test/voice-transcription-live-output.test.mjs`)**:

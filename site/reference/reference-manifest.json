@@ -3,16 +3,16 @@
   "generatedBy": "tools/build-reference-site.mjs",
   "canonicalRoot": "https://arcane-os-sdk.thewizardnexus.com/",
   "versions": {
-    "sdk": "1.1.2",
+    "sdk": "1.1.3",
     "runtime": "0.8.12",
     "protocol": "arcane/1"
   },
   "counts": {
-    "markdownPages": 64,
+    "markdownPages": 65,
     "collectionPages": 2,
     "generatedPages": 97,
     "runtimeModulePages": 95,
-    "htmlPages": 163,
+    "htmlPages": 164,
     "inventories": 4
   },
   "pages": [
@@ -38,6 +38,12 @@
       "source": "docs/reference/ai/browser-wasm.md",
       "output": "site/reference/ai/browser-wasm/index.html",
       "route": "reference/ai/browser-wasm/",
+      "kind": "markdown"
+    },
+    {
+      "source": "docs/reference/ai/token-accounting.md",
+      "output": "site/reference/ai/token-accounting/index.html",
+      "route": "reference/ai/token-accounting/",
       "kind": "markdown"
     },
     {
@@ -511,7 +517,7 @@
       "contractCounts": {
         "exports": 9,
         "reviewedCallables": 23,
-        "publicMembers": 53,
+        "publicMembers": 54,
         "literalCustomEvents": 0,
         "directCodedFailures": 33,
         "exportedErrorSubclasses": 0

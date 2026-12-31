@@ -11,6 +11,12 @@ import {
     roshiFetchResponse,
     roshiRequestJson
 } from './roshi-http.mjs';
+import {
+    countAssembledInputTokens,
+    countTextTokens,
+    enforceMaxInputTokens,
+    validateMaxInputTokens
+} from './token-accounting.mjs';
 
 const is = new Is(false);
 
@@ -1053,6 +1059,38 @@ export function createRoshiModelsProvider(options = {}) {
         };
     }
 
+    async function countInputTokens(input = {}, {signal} = {}) {
+        if (signal?.aborted) throw normalizeRoshiAbort(signal.reason);
+        if (disposed || disposeOperation) {
+            throw createRoshiError('The Roshi Model Manager provider is disposed.', 'ARCANE_AI_PROVIDER_DISPOSED');
+        }
+        if (state !== 'ready' || !activeEndpoint || !activeInferenceBase || !activeModelId) {
+            throw createRoshiError('Load a model with Roshi Model Manager before counting tokens.', 'ARCANE_AI_MODEL_NOT_READY');
+        }
+        const targetModel = input.model ?? activeModelId;
+        const targetEndpoint = createInferenceEndpointDescriptor(activeInferenceBase);
+        if (is.string(input.text)) {
+            return countTextTokens({
+                text: input.text,
+                model: targetModel,
+                endpoint: targetEndpoint,
+                fetch: fetchImpl,
+                addSpecial: input.addSpecial,
+                parseSpecial: input.parseSpecial,
+                signal
+            });
+        }
+        return countAssembledInputTokens({
+            ...(input.payload ?? input),
+            model: targetModel,
+            endpoint: targetEndpoint,
+            fetch: fetchImpl,
+            ...(input.addSpecial !== undefined ? {addSpecial: input.addSpecial} : {}),
+            ...(input.parseSpecial !== undefined ? {parseSpecial: input.parseSpecial} : {}),
+            signal
+        });
+    }
+
     async function request({selection, operation = 'chat', payload = {}, signal} = {}) {
         if (signal?.aborted) throw normalizeRoshiAbort(signal.reason);
         if (disposed || disposeOperation) {
@@ -1067,6 +1105,8 @@ export function createRoshiModelsProvider(options = {}) {
                 'ARCANE_AI_PROVIDER_OPERATION_UNAVAILABLE'
             );
         }
+
+        const maxInputTokens = validateMaxInputTokens(payload?.maxInputTokens);
 
         const controller = new AbortController();
         function onCallerAbort() {
@@ -1092,7 +1132,31 @@ export function createRoshiModelsProvider(options = {}) {
             model: targetModel,
             stream: operation === 'stream'
         };
+        // Keep maxInputTokens strictly separate from max_tokens / maxTokens / maxOutputTokens.
+        delete requestBody.maxInputTokens;
         const targetEndpoint = createInferenceEndpointDescriptor(activeInferenceBase);
+
+        if (maxInputTokens !== null) {
+            try {
+                const accounting = await countAssembledInputTokens({
+                    ...requestBody,
+                    model: targetModel,
+                    endpoint: targetEndpoint,
+                    fetch: fetchImpl,
+                    signal: controller.signal
+                });
+                enforceMaxInputTokens({
+                    maxInputTokens,
+                    count: accounting.count,
+                    model: targetModel,
+                    source: id,
+                    accounting
+                });
+            } catch (error) {
+                requestRecord.cleanup();
+                throw error;
+            }
+        }
 
         if (operation === 'stream') {
             return openStreamRequest({requestBody, targetEndpoint, signal, requestRecord});
@@ -1170,6 +1234,7 @@ export function createRoshiModelsProvider(options = {}) {
         status,
         load,
         request,
+        countInputTokens,
         unload,
         dispose,
         discover,

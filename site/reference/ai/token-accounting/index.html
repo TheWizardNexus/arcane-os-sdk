@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#040915"><meta name="color-scheme" content="dark">
+  <meta name="description" content="Use arcane-os/ai/token-accounting for exact text token counting, provider-supported pre-request assembled-input token accounting, and optional input-only maxInputTokens enforcement in Node or a browser. Importing the module loads no vocabulary tables, starts no inference, retains no input content, and never substitutes character-length heuristics or silently truncates input.">
+  <meta name="robots" content="index, follow"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+  <link rel="canonical" href="https://arcane-os-sdk.thewizardnexus.com/reference/ai/token-accounting/"><link rel="icon" type="image/png" href="../../../assets/arcane-sigil-512.png"><link rel="stylesheet" href="../../../styles.css"><link rel="stylesheet" href="../../reference.css">
+  <meta property="og:type" content="article"><meta property="og:site_name" content="Arcane OS SDK"><meta property="og:title" content="Exact input-token accounting and input-only maximum · Arcane OS SDK"><meta property="og:description" content="Use arcane-os/ai/token-accounting for exact text token counting, provider-supported pre-request assembled-input token accounting, and optional input-only maxInputTokens enforcement in Node or a browser. Importing the module loads no vocabulary tables, starts no inference, retains no input content, and never substitutes character-length heuristics or silently truncates input."><meta property="og:url" content="https://arcane-os-sdk.thewizardnexus.com/reference/ai/token-accounting/"><meta property="og:image" content="https://arcane-os-sdk.thewizardnexus.com/assets/arcane-os-sdk-readme-header.png"><meta property="og:image:alt" content="Arcane OS SDK — external application SDK and command-line toolchain">
+  <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Exact input-token accounting and input-only maximum · Arcane OS SDK"><meta name="twitter:description" content="Use arcane-os/ai/token-accounting for exact text token counting, provider-supported pre-request assembled-input token accounting, and optional input-only maxInputTokens enforcement in Node or a browser. Importing the module loads no vocabulary tables, starts no inference, retains no input content, and never substitutes character-length heuristics or silently truncates input."><meta name="twitter:image" content="https://arcane-os-sdk.thewizardnexus.com/assets/arcane-os-sdk-readme-header.png"><meta name="twitter:image:alt" content="Arcane OS SDK — external application SDK and command-line toolchain">
+  <title>Exact input-token accounting and input-only maximum | Arcane OS SDK</title><script src="../../../app.js" defer></script><script src="../../reference.js" type="module"></script>
+</head>
+<body data-page="reference">
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header" data-site-header><a class="brand" href="../../../" aria-label="Arcane OS SDK documentation home"><img src="../../../assets/arcane-sigil-512.png" alt="" width="48" height="48"><span><strong>Arcane OS</strong><small>SDK docs</small></span></a><button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-navigation" data-nav-toggle><span class="nav-toggle-line" aria-hidden="true"></span><span class="nav-toggle-line" aria-hidden="true"></span><span class="nav-toggle-line" aria-hidden="true"></span><span class="visually-hidden">Open navigation</span></button><nav id="primary-navigation" class="primary-navigation" aria-label="Primary navigation" data-navigation><a href="../../../examples/">Hello World</a><a href="../../../guides/">Guides</a><a href="../../sdk-api/">API</a><a href="../../" aria-current="page">Reference</a><a class="repo-link" href="https://github.com/TheWizardNexus/arcane-os-sdk" target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a></nav></header>
+  <main id="main-content">
+    <header class="doc-hero section-shell"><nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../../">Docs</a><span aria-hidden="true">/</span><a href="../../">Reference</a><span aria-hidden="true">/</span><a href="../">Normalized AI</a><span aria-hidden="true">/</span><span aria-current="page">Exact input-token accounting and input-only maximum</span></nav><p class="eyebrow">Capability first · transport second</p><h1 id="exact-input-token-accounting-and-input-only-maximum">Exact input-token accounting and input-only maximum</h1><p class="doc-lead">Use arcane-os/ai/token-accounting for exact text token counting, provider-supported pre-request assembled-input token accounting, and optional input-only maxInputTokens enforcement in Node or a browser. Importing the module loads no vocabulary tables, starts no inference, retains no input content, and never substitutes character-length heuristics or silently truncates input.</p><div class="doc-meta"><span>SDK 1.1.3</span><span>Runtime 0.8.12</span><span>Protocol arcane/1</span></div></header>
+    <div class="docs-layout section-shell">
+      <aside class="docs-sidebar reference-sidebar" aria-label="Reference navigation"><section><h2>Start here</h2><nav aria-label="Start here reference navigation"><a href="../../overview/">Overview</a><a href="../../sdk-api/">SDK JavaScript API</a><a href="../../cli/">CLI</a><a href="../../event-manager/">EventManager</a><a href="../../availability-and-normalization/">Availability</a><a href="../../protocols/">Protocols</a><a href="../../file-browser-output/">Browser folder without a host</a><a href="../../behavioral-testing/">Behavioral testing</a></nav></section><section><h2>Runtime</h2><nav aria-label="Runtime reference navigation"><a href="../">Normalized AI</a><a href="../twin-cloud/">TWiN Cloud quick start</a><a href="./" aria-current="page">Exact input-token accounting</a><a href="../browser-wasm/">Browser-WASM AI</a><a href="../browser-decisions/">Browser typed decisions</a><a href="../browser-speech/">Browser speech</a><a href="../../roshi-providers/">Roshi HTTP &amp; LAN AI</a><a href="../../websocket-client/">Shared WebSocket clients</a><a href="../../runtime-modules/">Modules</a><a href="../../runtime-entities/">Entities</a><a href="../../runtime-components/">Components</a><a href="../../arcane-ollama/">Ollama provider API (advanced)</a></nav></section><section><h2>Core</h2><nav aria-label="Core reference navigation"><a href="../../core/">Core map</a><a href="../../core-client/">Core browser client</a><a href="../../core-runtime/">Native Core runtime</a><a href="../../core-development/">Development Core services</a><a href="../../core-shared-host/">Shared Core host</a><a href="../../native-app-control/">Native app control</a><a href="../../codex-app-server/">Codex App Server</a><a href="../../antigravity-acp/">Antigravity CLI ACP</a><a href="../../roshi-bootstrap/">Roshi MCP Bootstrap &amp; Actions</a><a href="../../mcp-stdio/">MCP STDIO server</a><a href="../../local-ai/">Local AI through Core</a><a href="../../model-observation/">Existing model observation</a><a href="../../document-acquisition/">Native document acquisition</a><a href="../../execution-devices/">Physical execution devices</a><a href="../../native-decisions/">Native typed decisions</a><a href="../../local-image-flux/">FLUX.2 Klein 4B</a><a href="../../local-image-sdxl/">SDXL Base 1.0</a><a href="../../native-speech/">Native speech service</a><a href="../../native-nemotron/">Native Nemotron</a><a href="../../native-magpie/">Native Magpie</a><a href="../../local-whisper/">Native Whisper</a><a href="../../guides/native-whisper-openvino/">Intel NPU Whisper</a><a href="../../core-repositories/">Native repository workspaces</a><a href="../../core-native-packaging/">Portable Core packaging</a><a href="../../core/arcane-api/">Arcane API</a><a href="../../core/capabilities/">Capabilities and admission</a><a href="../../core/reference/arcane-api/ai-and-ollama/#arcaneaichat">Arcane.ai.chat()</a><a href="../../core/arcane-events/">Events</a><a href="../../core/arcane-ai-contracts/">AI contracts</a><a href="../../core/arcane-entities/">Entity exports</a><a href="../../core/ollama-module/">Ollama internals (advanced)</a><a href="../../core/reference/arcane-api/">Focused member guides</a></nav></section><section><h2>Data</h2><nav aria-label="Data reference navigation"><a href="../../inventory/">Machine inventories</a></nav></section></aside>
+      <article class="prose reference-prose" data-reference-source="docs/reference/ai/token-accounting.md"><details class="reference-toc-compact"><summary>On this page</summary><nav aria-label="On this page"><a href="#counting-complete-text">Counting complete text</a><a href="#pre-request-assembled-input-accounting-and-maxinputtokens">Pre-request assembled-input accounting and maxInputTokens</a></nav></details><p>Use <code>arcane-os/ai/token-accounting</code> for exact text token counting,
+provider-supported pre-request assembled-input token accounting, and optional
+input-only <code>maxInputTokens</code> enforcement in Node or a browser. Importing the
+module loads no vocabulary tables, starts no inference, retains no input
+content, and never substitutes character-length heuristics or silently
+truncates input.</p>
+<div class="table-wrap" data-columns="2" role="region" aria-label="Scrollable reference table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Public export</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>resolveTokenEncoding(model)</code></td>
+<td>Maps recognized GPT-OSS (<code>o200k_harmony</code>) and OpenAI model identifiers (<code>o200k_base</code>, <code>cl100k_base</code>, <code>p50k_base</code>, <code>r50k_base</code>), including <code>openai-</code> and <code>openai/</code> aliases; returns <code>null</code> otherwise.</td>
+</tr>
+<tr>
+<td><code>validateMaxInputTokens(value)</code></td>
+<td>Accepts <code>undefined</code>/<code>null</code> (no limit) or a positive safe integer; rejects invalid values with <code>ARCANE_AI_MAX_INPUT_TOKENS_INVALID</code>. Never conflates with <code>maxTokens</code> or <code>maxOutputTokens</code>.</td>
+</tr>
+<tr>
+<td><code>countTextTokens(options)</code></td>
+<td>Counts exact tokens for complete, unchanged text (<code>scope: &#39;text&#39;</code>, <code>providerFramingIncluded: false</code>). Supports <code>tokenize</code> callback, <code>llama.cpp</code>/Roshi <code>/tokenize</code> <code>endpoint</code>, or local <code>gpt-tokenizer</code> for recognized models.</td>
+</tr>
+<tr>
+<td><code>countAssembledInputTokens(options)</code></td>
+<td>Counts exact pre-request assembled input preserving complete <code>messages</code>, <code>tools</code>, <code>tool_choice</code>, <code>response_format</code>, <code>chat_template_kwargs</code>, and <code>reasoning_effort</code> (<code>scope: &#39;assembled-input&#39;</code>, <code>providerFramingIncluded: true</code>).</td>
+</tr>
+<tr>
+<td><code>enforceMaxInputTokens(options)</code></td>
+<td>Throws <code>ARCANE_AI_INPUT_TOKEN_LIMIT_EXCEEDED</code> when <code>count &gt; maxInputTokens</code> without truncating content or changing <code>maxTokens</code>/<code>maxOutputTokens</code>.</td>
+</tr>
+<tr>
+<td><code>TOKEN_ACCOUNTING_ERROR_CODES</code></td>
+<td>Named error codes for validation, unsupported/unavailable counting, limit exceeded, and abort cancellation.</td>
+</tr></tbody>
+</table>
+</div>
+<h2 id="counting-complete-text">Counting complete text</h2>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {countTextTokens} from &#39;arcane-os/ai/token-accounting&#39;;
+
+const result = await countTextTokens({
+    text: completeDocumentText,
+    model: &#39;openai-gpt-oss-120b&#39;,
+    signal: abortController.signal
+});
+
+console.log(result.count, result.encoding, result.exact);
+</code></pre></div>
+<ul>
+<li>Recognizes <code>gpt-oss-20b</code>, <code>gpt-oss-120b</code>, <code>openai-gpt-oss-20b</code>,
+<code>openai-gpt-oss-120b</code>, <code>openai/gpt-oss-20b</code>, and <code>openai/gpt-oss-120b</code> using
+<code>o200k_harmony</code>.</li>
+<li>Recognizes modern OpenAI models (<code>gpt-5*</code>, <code>gpt-4.1*</code>, <code>gpt-4o*</code>, <code>o1*</code>,
+<code>o3*</code>, <code>o4*</code>) using <code>o200k_base</code>, and <code>gpt-4*</code>/<code>gpt-3.5-turbo*</code> using
+<code>cl100k_base</code>.</li>
+<li>Dynamically imports only the single selected encoding module.</li>
+<li>Defaults <code>disallowedSpecial</code> to an empty <code>Set</code> so literal special-token
+strings in documents (such as <code>&lt;|endoftext|&gt;</code>) are counted verbatim rather
+than throwing or being dropped.</li>
+<li>Disables and clears the <code>gpt-tokenizer</code> merge cache in a <code>finally</code> block so
+zero input-derived artifacts remain in memory.</li>
+<li>For non-OpenAI local models (<code>qwen*</code>, <code>llama*</code>, <code>gemma*</code>, etc.), supply an
+explicit <code>llama.cpp</code>/Roshi <code>endpoint</code> or <code>tokenize</code> callback; otherwise
+<code>countTextTokens</code> rejects with <code>ARCANE_AI_TOKEN_COUNT_UNSUPPORTED</code> without
+substituting a character estimate.</li>
+</ul>
+<h2 id="pre-request-assembled-input-accounting-and-maxinputtokens">Pre-request assembled-input accounting and <code>maxInputTokens</code></h2>
+<p>Provider request framing (role tags, tool schemas, JSON schema formatting, and
+model chat templates) is explicitly outside <code>countTextTokens</code>. Use
+<code>countAssembledInputTokens</code> with a provider/server <code>/apply-template</code> +
+<code>/tokenize</code> endpoint or an explicit <code>tokenize</code> callback.</p>
+<div class="code-block reference-code"><div class="code-bar"><span>javascript</span><span data-copy-status role="status" aria-live="polite" aria-atomic="true"></span><button type="button" data-copy-button>Copy</button></div><pre><code class="language-javascript">import {
+    countAssembledInputTokens,
+    enforceMaxInputTokens
+} from &#39;arcane-os/ai/token-accounting&#39;;
+
+const accounting = await countAssembledInputTokens({
+    model: &#39;qwen3-8b-q4_k_m&#39;,
+    messages,
+    tools,
+    toolChoice: &#39;auto&#39;,
+    reasoningEffort: &#39;low&#39;,
+    endpoint: &#39;http://127.0.0.1:8080&#39;,
+    signal: abortController.signal
+});
+
+enforceMaxInputTokens({
+    maxInputTokens: 131072,
+    count: accounting.count,
+    model: &#39;qwen3-8b-q4_k_m&#39;,
+    source: &#39;llama.cpp&#39;,
+    accounting
+});
+</code></pre></div>
+<ul>
+<li><strong>Default <code>addSpecial</code> for <code>/apply-template</code> output</strong>: <code>addSpecial</code> defaults
+to <code>false</code> and <code>parseSpecial</code> defaults to <code>true</code> so template control tokens
+parse as single control token IDs without double-prepending BOS when the
+model template already emits BOS. Callers targeting a template that omits
+BOS may pass <code>addSpecial: true</code>.</li>
+<li><strong>Core <code>local-ai</code> (<code>llama.cpp</code>)</strong>: Exposes <code>llama.tokenize</code> for text-only and
+assembled-input counting. <code>llama.chat</code> enforces <code>payload.maxInputTokens</code>
+before calling <code>/v1/chat/completions</code> and strips <code>maxInputTokens</code> from the
+upstream HTTP body while preserving <code>max_tokens</code> strictly for output tokens.</li>
+<li><strong>Core local provider (<code>arcane-os/ai/core-local</code>)</strong>: Exposes
+<code>countInputTokens(input, {signal})</code> and validates <code>payload.maxInputTokens</code>
+before dispatching to Core.</li>
+<li><strong>Roshi Model Manager provider (<code>arcane-os/ai/roshi-models</code>)</strong>: Exposes
+<code>countInputTokens(input, {signal})</code> and enforces <code>payload.maxInputTokens</code>
+before both <code>chat</code> and <code>stream</code> requests over <code>/apply-template</code> +
+<code>/tokenize</code> with Bearer token forwarding, stripping <code>maxInputTokens</code> before
+calling <code>/v1/chat/completions</code>.</li>
+<li><strong><code>AI.js</code></strong>: Exposes <code>ai.countTextTokens({text, model, signal})</code> and forwards
+validated <code>maxInputTokens</code> separately from <code>maxOutputTokens</code>/<code>maxTokens</code>.
+Built-in <code>TWIN</code> and <code>OLLAMA</code> routes have no assembled-input tokenizer
+endpoint and therefore reject <code>maxInputTokens</code> with
+<code>ARCANE_AI_TOKEN_COUNT_UNSUPPORTED</code> rather than silently ignoring the limit
+or guessing from character length.</li>
+</ul>
+</article>
+      <aside class="on-this-page reference-toc" aria-label="On this page"><p>On this page</p><nav aria-label="On this page"><a href="#counting-complete-text">Counting complete text</a><a href="#pre-request-assembled-input-accounting-and-maxinputtokens">Pre-request assembled-input accounting and maxInputTokens</a></nav></aside>
+    </div>
+  </main>
+  <footer class="site-footer section-shell"><a class="brand footer-brand" href="../../../" aria-label="Arcane OS SDK documentation home"><img src="../../../assets/arcane-sigil-512.png" alt="" width="40" height="40"><span><strong>Arcane OS SDK</strong><small>The Wizard Nexus</small></span></a><p>Reference describes SDK 1.1.3, Core reference 0.8.12, and protocol arcane/1. Check npm for the current registry channel.</p><nav aria-label="Footer navigation"><a href="../../../architecture/">Architecture</a><a href="../../../compatibility/">Compatibility</a><span>AGPL-3.0-only · commercial terms available</span></nav></footer>
+</body>
+</html>

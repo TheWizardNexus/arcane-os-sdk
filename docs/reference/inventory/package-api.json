@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "sdkVersion": "1.1.2",
+  "sdkVersion": "1.1.3",
   "environment": {
     "runtime": "Node.js for Node entrypoints; browser for browser-only entrypoints",
     "minimumVersion": "22.23.2 for Node entrypoints",
     "moduleSystem": "ESM"
   },
-  "memberCount": 370,
+  "memberCount": 376,
   "runtimeSubpathPatterns": {
     "arcane-os/modules/*": "./runtime/arcane/modules/*",
     "arcane-os/entities/*": "./runtime/arcane/entities/*"
@@ -5663,6 +5663,102 @@
       "availability": "Node Native Desktop Core",
       "protocol": "arcane/1 roshi.actions.*",
       "normalization": "Direct reference to createRoshiActionsService"
+    },
+    {
+      "id": "ai-token-accounting:TOKEN_ACCOUNTING_ERROR_CODES",
+      "name": "TOKEN_ACCOUNTING_ERROR_CODES",
+      "displayName": "TOKEN_ACCOUNTING_ERROR_CODES",
+      "kind": "constant",
+      "signature": "const TOKEN_ACCOUNTING_ERROR_CODES",
+      "entrypoints": [
+        "arcane-os/ai/token-accounting"
+      ],
+      "primaryImport": "arcane-os/ai/token-accounting",
+      "group": "AI provider integration",
+      "summary": "Structured error codes for exact token accounting validation, unsupported or unavailable tokenizers, input-limit rejection, and abort cancellation.",
+      "availability": "Browser and Node ESM",
+      "protocol": "arcane-ai token accounting",
+      "normalization": "Enumerates ARCANE_AI_MAX_INPUT_TOKENS_INVALID, ARCANE_AI_TOKEN_COUNT_UNSUPPORTED, ARCANE_AI_TOKEN_COUNT_UNAVAILABLE, ARCANE_AI_INPUT_TOKEN_LIMIT_EXCEEDED, and ARCANE_AI_REQUEST_ABORTED"
+    },
+    {
+      "id": "ai-token-accounting:resolveTokenEncoding",
+      "name": "resolveTokenEncoding",
+      "displayName": "resolveTokenEncoding()",
+      "kind": "function",
+      "signature": "resolveTokenEncoding(model)",
+      "entrypoints": [
+        "arcane-os/ai/token-accounting"
+      ],
+      "primaryImport": "arcane-os/ai/token-accounting",
+      "group": "AI provider integration",
+      "summary": "Maps recognized GPT-OSS (o200k_harmony) and OpenAI model identifiers and aliases to their exact gpt-tokenizer encoding name, returning null otherwise.",
+      "availability": "Browser and Node ESM",
+      "protocol": "gpt-tokenizer BPE encoding mapping",
+      "normalization": "Strips optional openai- or openai/ prefixes; never guesses an OpenAI encoding for non-matching local models such as Qwen, Llama, or Gemma"
+    },
+    {
+      "id": "ai-token-accounting:validateMaxInputTokens",
+      "name": "validateMaxInputTokens",
+      "displayName": "validateMaxInputTokens()",
+      "kind": "function",
+      "signature": "validateMaxInputTokens(value)",
+      "entrypoints": [
+        "arcane-os/ai/token-accounting"
+      ],
+      "primaryImport": "arcane-os/ai/token-accounting",
+      "group": "AI provider integration",
+      "summary": "Validates an optional positive safe-integer input-only token maximum without conflating it with maxTokens or maxOutputTokens.",
+      "availability": "Browser and Node ESM",
+      "protocol": "arcane-ai input-only limit validation",
+      "normalization": "Returns null for undefined or null, the exact integer for safe integers >= 1, or throws TypeError with ARCANE_AI_MAX_INPUT_TOKENS_INVALID"
+    },
+    {
+      "id": "ai-token-accounting:countTextTokens",
+      "name": "countTextTokens",
+      "displayName": "countTextTokens()",
+      "kind": "function",
+      "signature": "countTextTokens({text,model,signal,tokenize,endpoint,headers,fetch,addSpecial,parseSpecial,allowedSpecial,disallowedSpecial}={})",
+      "entrypoints": [
+        "arcane-os/ai/token-accounting"
+      ],
+      "primaryImport": "arcane-os/ai/token-accounting",
+      "group": "AI provider integration",
+      "summary": "Counts exact tokens for complete unchanged text via explicit callback, llama.cpp/Roshi /tokenize endpoint, or dynamically loaded gpt-tokenizer encoding.",
+      "availability": "Browser and Node ESM",
+      "protocol": "gpt-tokenizer BPE or llama.cpp /tokenize",
+      "normalization": "Reports scope 'text' and providerFramingIncluded false; treats literal special tokens as ordinary text by default; retains zero input content; honors AbortSignal; never substitutes character heuristics"
+    },
+    {
+      "id": "ai-token-accounting:countAssembledInputTokens",
+      "name": "countAssembledInputTokens",
+      "displayName": "countAssembledInputTokens()",
+      "kind": "function",
+      "signature": "countAssembledInputTokens({model,messages,tools,toolChoice,structuredOutput,responseFormat,templateOptions,reasoningEffort,parallelToolCalls,payload,signal,tokenize,endpoint,headers,fetch,addSpecial,parseSpecial}={})",
+      "entrypoints": [
+        "arcane-os/ai/token-accounting"
+      ],
+      "primaryImport": "arcane-os/ai/token-accounting",
+      "group": "AI provider integration",
+      "summary": "Counts exact pre-request assembled input tokens preserving complete messages, tools, schemas, reasoning options, and chat template overhead.",
+      "availability": "Browser and Node ESM with provider tokenizer/template endpoint or callback",
+      "protocol": "llama.cpp /apply-template + /tokenize or provider callback",
+      "normalization": "Reports scope 'assembled-input' and providerFramingIncluded true; strips maxInputTokens from template payload; never substitutes text-only counts or character estimates"
+    },
+    {
+      "id": "ai-token-accounting:enforceMaxInputTokens",
+      "name": "enforceMaxInputTokens",
+      "displayName": "enforceMaxInputTokens()",
+      "kind": "function",
+      "signature": "enforceMaxInputTokens({maxInputTokens,count,model,source,accounting}={})",
+      "entrypoints": [
+        "arcane-os/ai/token-accounting"
+      ],
+      "primaryImport": "arcane-os/ai/token-accounting",
+      "group": "AI provider integration",
+      "summary": "Rejects requests whose exact input token count exceeds maxInputTokens without truncating content or altering output token limits.",
+      "availability": "Browser and Node ESM",
+      "protocol": "arcane-ai input-only limit enforcement",
+      "normalization": "Throws ARCANE_AI_INPUT_TOKEN_LIMIT_EXCEEDED with inputTokens and maxInputTokens metadata when count > maxInputTokens"
     }
   ]
 }

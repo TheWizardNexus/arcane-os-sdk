@@ -1,5 +1,6 @@
 import Is from '../dependencies/strong-type/index.js';
 import {subscribeCoreClient} from '../core/client.mjs';
+import {validateMaxInputTokens} from './token-accounting.mjs';
 
 const is = new Is(false);
 const PROVIDER_PROTOCOL = 'arcane-ai-provider/2';
@@ -404,6 +405,7 @@ export function createCoreLocalAIProvider({client: suppliedClient, id = 'llama.c
             }
         }
         assertAcceptedLoad();
+        validateMaxInputTokens(payload?.maxInputTokens);
         const model = payload?.model ?? value.modelId;
         if (!models.some(function knownModel(record) { return record.id === model; })) {
             const revision = lifecycleRevision;
@@ -522,6 +524,32 @@ export function createCoreLocalAIProvider({client: suppliedClient, id = 'llama.c
         bindClient({client: suppliedClient});
     }
 
+    async function countInputTokens(input = {}, {signal} = {}) {
+        const core = requireClient();
+        const currentConnection = connection;
+        if (signal?.aborted) throw cancelled(signal.reason);
+        const model = input.model ?? selection?.modelId;
+        if (!is.string(model) || !model) {
+            throw localAIError('ARCANE_AI_MODEL_NOT_READY', 'Select or supply a local model before counting tokens.');
+        }
+        const parameters = is.string(input.text)
+            ? {
+                model,
+                text: input.text,
+                ...(input.addSpecial !== undefined ? {addSpecial: input.addSpecial} : {}),
+                ...(input.parseSpecial !== undefined ? {parseSpecial: input.parseSpecial} : {})
+            }
+            : {
+                model,
+                payload: input.payload ?? input,
+                ...(input.addSpecial !== undefined ? {addSpecial: input.addSpecial} : {}),
+                ...(input.parseSpecial !== undefined ? {parseSpecial: input.parseSpecial} : {})
+            };
+        const result = await invokeOwned(core, 'llama.tokenize', parameters, signal);
+        assertCurrentConnection(currentConnection);
+        return result;
+    }
+
     return {
         protocol: PROVIDER_PROTOCOL,
         role: 'llm',
@@ -532,6 +560,7 @@ export function createCoreLocalAIProvider({client: suppliedClient, id = 'llama.c
         inspect,
         load,
         request,
+        countInputTokens,
         unload,
         dispose
     };

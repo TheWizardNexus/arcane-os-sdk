@@ -60,6 +60,7 @@ const SDK_BROWSER_SELF_IMPORTS=new Map([
     ['arcane-os/ai/model-observation','sdk/ai/model-observation.mjs'],
     ['arcane-os/ai/browser-decisions','sdk/ai/browser-decisions.mjs'],
     ['arcane-os/ai/tool-text-stream','sdk/ai/tool-text-stream.mjs'],
+    ['arcane-os/ai/token-accounting','sdk/ai/token-accounting.mjs'],
     ['arcane-os/ai/twin-cloud','sdk/ai/twin-cloud.mjs'],
     ['arcane-os/ai/roshi-models','sdk/ai/roshi-models.mjs'],
     ['arcane-os/ai/roshi-speech','sdk/ai/roshi-speech.mjs'],
